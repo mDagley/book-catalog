@@ -18,10 +18,10 @@
 // Date is YYYY-MM-DD (the purchase date; optional).
 
 import { prisma } from "@/lib/prisma";
-import { createBookWithCopyData, type BookFormat } from "@/lib/books";
+import type { BookFormat } from "@/lib/books";
 import { normalizeIsbn } from "@/lib/isbn";
-import { findBestTitleMatch } from "@/lib/matching";
-import { markTbrItemsOwnedByTitle } from "@/lib/tbrGap";
+import { createTitleIndex, type TitleIndex } from "@/lib/matching";
+import { markTbrItemsOwnedByTitles } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { parseSeriesFromTitle } from "@/lib/series";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
@@ -226,77 +226,143 @@ export async function fetchSheetCsv(csvUrl: string): Promise<string> {
   return response.text();
 }
 
-// Records an ebook or audiobook purchase. Matches an existing book by ISBN
-// (oldest first, same rule as createBookWithCopyData), then by fuzzy title
-// against EVERY book -- unlike a physical scan, a purchase of a title already
-// owned in any format belongs on that same Book row, which is also how the
-// ABS sync attaches a new ebook/audiobook to an existing physical book.
-async function importDigitalPurchase(row: SheetRow & { format: "EBOOK" | "AUDIOBOOK" }): Promise<{
-  bookId: string;
-}> {
-  const isbn = normalizeIsbn(row.isbn) || null;
-  const flag = row.format === "EBOOK" ? { hasEbook: true } : { hasAudiobook: true };
-  const purchase = { format: row.format, store: row.store, purchasedAt: row.purchasedAt };
+// A sheet row's own book match, decided BEFORE any write so the writes for a
+// row (plus its SheetImportRow marker) fit in one short transaction.
+type RowPlan =
+  | { kind: "attach"; bookId: string; title: string }
+  | { kind: "create" };
 
-  let existing: { id: string } | null = null;
-  if (isbn) {
-    existing = await prisma.book.findFirst({
-      where: { isbn },
-      orderBy: { createdAt: "asc" },
-      select: { id: true },
-    });
-  }
-  if (!existing) {
-    const candidates = await prisma.book.findMany({
-      select: { id: true, title: true },
-      orderBy: { createdAt: "asc" },
-    });
-    existing = findBestTitleMatch(candidates, row.title);
-  }
-
-  if (existing) {
-    await prisma.$transaction([
-      prisma.digitalPurchase.create({ data: { ...purchase, bookId: existing.id } }),
-      prisma.book.update({ where: { id: existing.id }, data: flag }),
-    ]);
-    return { bookId: existing.id };
-  }
-
-  const series = parseSeriesFromTitle(row.title);
-  const book = await prisma.book.create({
-    data: {
-      title: row.title,
-      author: row.author || null,
-      isbn,
-      // seriesManual stays false: this is a derived value, not a hand-edit.
-      seriesName: series?.seriesName ?? null,
-      seriesPosition: series?.seriesPosition ?? null,
-      ...flag,
-      digitalPurchases: { create: purchase },
-    },
-    select: { id: true },
-  });
-  await markTbrItemsOwnedByTitle(row.title);
-  return { bookId: book.id };
+interface PoolBook {
+  id: string;
+  title: string;
 }
 
-async function importRow(row: SheetRow): Promise<{ bookId: string }> {
-  if (row.format === "EBOOK" || row.format === "AUDIOBOOK") {
-    return importDigitalPurchase({ ...row, format: row.format });
-  }
-  const result = await createBookWithCopyData({
-    title: row.title,
-    author: row.author,
-    isbn: row.isbn,
-    format: row.format,
-    publisher: "",
-    publishYear: "",
-    specialNotes: "",
+// The candidate pool GROWS during a sync (books created by earlier rows are
+// added), so this keeps an incrementally-extended index rather than a frozen
+// snapshot -- the same shape as ownedPhysicalSync's createPoolMatcher. The
+// title index is built lazily on the first fuzzy lookup and reused until
+// add() invalidates it, instead of rebuilding titleForms()/charCounts() for
+// the whole catalog on every row (Copilot review finding on PR #57).
+interface PoolMatcher {
+  find(title: string): PoolBook | null;
+  add(book: PoolBook): void;
+}
+
+function createPoolMatcher(pool: PoolBook[]): PoolMatcher {
+  const books: PoolBook[] = [];
+  const ids = new Set<string>();
+  let cachedIndex: TitleIndex<PoolBook> | null = null;
+  const add = (book: PoolBook) => {
+    if (ids.has(book.id)) return;
+    ids.add(book.id);
+    books.push(book);
+    cachedIndex = null;
+  };
+  // `pool` is ordered createdAt asc, and books created during the run are
+  // appended, so findBest's first-candidate-wins tie-break keeps the OLDEST.
+  for (const book of pool) add(book);
+  return {
+    add,
+    find(title: string): PoolBook | null {
+      cachedIndex ??= createTitleIndex(books);
+      return cachedIndex.findBest(title);
+    },
+  };
+}
+
+interface SyncPools {
+  // Every book: a purchase of a title already owned in any format belongs on
+  // that same Book row, which is also how the ABS sync attaches a new
+  // ebook/audiobook to an existing physical book.
+  digital: PoolMatcher;
+  // Only books owned digitally: a physical row reattaches to an existing
+  // ebook/audiobook entry by title, but physical-only books are never
+  // deduplicated against each other -- the same rule as
+  // createBookWithCopyData's fuzzy fallback.
+  physical: PoolMatcher;
+}
+
+async function loadPools(): Promise<SyncPools> {
+  const books = await prisma.book.findMany({
+    select: { id: true, title: true, hasEbook: true, hasAudiobook: true },
+    orderBy: { createdAt: "asc" },
   });
-  if ("error" in result) {
-    throw new Error(result.error);
+  return {
+    digital: createPoolMatcher(books.map(({ id, title }) => ({ id, title }))),
+    physical: createPoolMatcher(
+      books.filter((b) => b.hasEbook || b.hasAudiobook).map(({ id, title }) => ({ id, title })),
+    ),
+  };
+}
+
+// Matches by ISBN first (oldest first, same rule as createBookWithCopyData),
+// then by fuzzy title against the row's pool.
+async function planRow(row: SheetRow, pools: SyncPools): Promise<RowPlan> {
+  const isbn = normalizeIsbn(row.isbn) || null;
+  if (isbn) {
+    const byIsbn = await prisma.book.findFirst({
+      where: { isbn },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, title: true },
+    });
+    if (byIsbn) return { kind: "attach", bookId: byIsbn.id, title: byIsbn.title };
   }
-  return result;
+  const isDigital = row.format === "EBOOK" || row.format === "AUDIOBOOK";
+  const match = (isDigital ? pools.digital : pools.physical).find(row.title);
+  return match ? { kind: "attach", bookId: match.id, title: match.title } : { kind: "create" };
+}
+
+// Writes one row's book, copy or purchase AND its SheetImportRow marker in a
+// single transaction, so a failure (or the process stopping) between them
+// can never leave an imported row unrecorded and re-imported next run
+// (Copilot review finding on PR #57). Never edits or removes anything else.
+async function writeRow(row: SheetRow, plan: RowPlan): Promise<{ bookId: string }> {
+  const isDigital = row.format === "EBOOK" || row.format === "AUDIOBOOK";
+  const flag = row.format === "EBOOK" ? { hasEbook: true } : { hasAudiobook: true };
+  const purchase = {
+    format: row.format as "EBOOK" | "AUDIOBOOK",
+    store: row.store,
+    purchasedAt: row.purchasedAt,
+  };
+  const copy = {
+    format: row.format as BookFormat,
+    publisher: null,
+    publishYear: null,
+    specialNotes: null,
+    coverImagePath: null,
+  };
+
+  return prisma.$transaction(async (tx) => {
+    let bookId: string;
+    if (plan.kind === "attach") {
+      bookId = plan.bookId;
+      if (isDigital) {
+        await tx.digitalPurchase.create({ data: { ...purchase, bookId } });
+        await tx.book.update({ where: { id: bookId }, data: flag });
+      } else {
+        await tx.physicalCopy.create({ data: { ...copy, bookId } });
+      }
+    } else {
+      const series = parseSeriesFromTitle(row.title);
+      const book = await tx.book.create({
+        data: {
+          title: row.title,
+          author: row.author || null,
+          isbn: normalizeIsbn(row.isbn) || null,
+          // seriesManual stays false: this is a derived value, not a hand-edit.
+          seriesName: series?.seriesName ?? null,
+          seriesPosition: series?.seriesPosition ?? null,
+          ...(isDigital
+            ? { ...flag, digitalPurchases: { create: purchase } }
+            : { copies: { create: copy } }),
+        },
+        select: { id: true },
+      });
+      bookId = book.id;
+    }
+    await tx.sheetImportRow.create({ data: { rowId: row.rowId, bookId } });
+    return { bookId };
+  });
 }
 
 export interface SheetImportResult {
@@ -306,10 +372,15 @@ export interface SheetImportResult {
 }
 
 // Reads the sheet and imports every row whose ID hasn't been imported
-// before. Only ever adds books and copies; never edits or removes anything.
+// before. Only ever adds books, copies and purchases; never edits or removes
+// anything.
 export async function syncSheetImports(csvUrl: string): Promise<SheetImportResult> {
   const csv = await fetchSheetCsv(csvUrl);
   const { rows, skipped } = parseSheetRows(parseCsv(csv));
+
+  for (const s of skipped) {
+    console.warn(`Books to add sheet: skipped row ${s.line} (${s.reason})`);
+  }
 
   const alreadyImported = new Set(
     (
@@ -319,17 +390,35 @@ export async function syncSheetImports(csvUrl: string): Promise<SheetImportResul
       })
     ).map((r) => r.rowId),
   );
+  const pending = rows.filter((r) => !alreadyImported.has(r.rowId));
+  // Steady state: every row already imported, so no catalog scan at all.
+  if (pending.length === 0) {
+    return { imported: 0, skipped, failed: [] };
+  }
 
+  const pools = await loadPools();
+  const createdTitles: string[] = [];
   let imported = 0;
   const failed: SkippedSheetRow[] = [];
-  for (const row of rows) {
-    if (alreadyImported.has(row.rowId)) continue;
+  for (const row of pending) {
     try {
-      const { bookId } = await importRow(row);
-      await prisma.sheetImportRow.create({ data: { rowId: row.rowId, bookId } });
+      const plan = await planRow(row, pools);
+      const { bookId } = await writeRow(row, plan);
       imported++;
+      // Only after the transaction commits, so a rolled-back row never
+      // becomes a match candidate for later rows.
+      const isDigital = row.format === "EBOOK" || row.format === "AUDIOBOOK";
+      if (plan.kind === "create") {
+        createdTitles.push(row.title);
+        pools.digital.add({ id: bookId, title: row.title });
+      }
+      if (isDigital) {
+        // Now owned digitally, so a later physical row may attach to it.
+        pools.physical.add({ id: bookId, title: plan.kind === "create" ? row.title : plan.title });
+      }
     } catch (error) {
-      // Not recorded in SheetImportRow, so the row is retried next run.
+      // Rolled back and not recorded in SheetImportRow, so the row is
+      // retried next run.
       console.error(`Books to add sheet: row ${row.line} (ID ${row.rowId}) failed:`, error);
       failed.push({
         line: row.line,
@@ -338,9 +427,9 @@ export async function syncSheetImports(csvUrl: string): Promise<SheetImportResul
     }
   }
 
-  for (const s of skipped) {
-    console.warn(`Books to add sheet: skipped row ${s.line} (${s.reason})`);
-  }
+  // One TBR ownership pass for the whole run, as the ABS and owned-physical
+  // syncs do -- see markTbrItemsOwnedByTitles for why sync paths must batch.
+  await markTbrItemsOwnedByTitles(createdTitles);
 
   // New books can duplicate an already-owned title, same as the other
   // syncs -- see the data freshness model note on refreshDuplicateGroupsCache().

@@ -188,9 +188,41 @@ describe("syncSheetImports", () => {
     ).toBe(1);
   });
 
+  it("attaches a physical row to an ebook created earlier in the same run", async () => {
+    mockSheetFetch(
+      `${HEADER}\n` +
+        `${ROW_PREFIX}6,${TITLE_PREFIX} Same Run,,,Ebook,,\n` +
+        `${ROW_PREFIX}7,${TITLE_PREFIX} Same Run,,,Paperback,,\n`,
+    );
+
+    const result = await syncSheetImports("https://example.com/sheet.csv");
+    expect(result.imported).toBe(2);
+
+    const books = await prisma.book.findMany({
+      where: { title: `${TITLE_PREFIX} Same Run` },
+      include: { copies: true, digitalPurchases: true },
+    });
+    expect(books).toHaveLength(1);
+    expect(books[0].copies.map((c) => c.format)).toEqual(["PAPERBACK"]);
+    expect(books[0].digitalPurchases.map((p) => p.format)).toEqual(["EBOOK"]);
+  });
+
+  it("rolls back a row's book when its import marker can't be recorded", async () => {
+    // The marker already exists, but the up-front check is made to miss it,
+    // so the marker insert fails on its primary key inside the transaction.
+    await prisma.sheetImportRow.create({ data: { rowId: `${ROW_PREFIX}5`, bookId: "none" } });
+    vi.spyOn(prisma.sheetImportRow, "findMany").mockResolvedValueOnce([]);
+    mockSheetFetch(`${HEADER}\n${ROW_PREFIX}5,${TITLE_PREFIX} Rolled Back,,,Ebook,,\n`);
+
+    const result = await syncSheetImports("https://example.com/sheet.csv");
+    expect(result.imported).toBe(0);
+    expect(result.failed).toHaveLength(1);
+    expect(await prisma.book.count({ where: { title: `${TITLE_PREFIX} Rolled Back` } })).toBe(0);
+  });
+
   it("leaves a failed row unrecorded so it is retried on the next run", async () => {
     // Force a database failure on the first attempt only.
-    vi.spyOn(prisma.book, "create").mockRejectedValueOnce(new Error("db down"));
+    vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(new Error("db down"));
     mockSheetFetch(`${HEADER}\n${ROW_PREFIX}4,${TITLE_PREFIX} Retry Me,,,Ebook,,\n`);
 
     const first = await syncSheetImports("https://example.com/sheet.csv");

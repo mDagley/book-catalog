@@ -131,6 +131,9 @@ describe("register", () => {
     delete process.env.BOOKS_TO_ADD_CSV_URL;
     const { register } = await import("@/instrumentation");
     const { syncSheetImports } = await import("@/lib/sheetImport");
+    // vi.resetModules() doesn't clear a mock's call history, and the test
+    // above already called this one.
+    vi.mocked(syncSheetImports).mockClear();
     await register();
 
     const [, callback] = scheduleMock.mock.calls[0];
