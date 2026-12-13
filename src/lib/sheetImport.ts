@@ -256,6 +256,12 @@ interface PoolMatcher {
   add(book: PoolBook): void;
 }
 
+// The exact-tier key: the normalized title, or the original title itself
+// when normalizing leaves nothing (see find()).
+function exactKey(title: string): string {
+  return normalizeTitle(title) || `raw:${title.trim().toLowerCase()}`;
+}
+
 function createPoolMatcher(pool: PoolBook[]): PoolMatcher {
   const books: PoolBook[] = [];
   const ids = new Set<string>();
@@ -267,9 +273,9 @@ function createPoolMatcher(pool: PoolBook[]): PoolMatcher {
     let at = books.length;
     while (at > 0 && books[at - 1].order > book.order) at--;
     books.splice(at, 0, book);
-    const normalized = normalizeTitle(book.title);
-    const current = byNormalizedTitle.get(normalized);
-    if (!current || current.order > book.order) byNormalizedTitle.set(normalized, book);
+    const key = exactKey(book.title);
+    const current = byNormalizedTitle.get(key);
+    if (!current || current.order > book.order) byNormalizedTitle.set(key, book);
     cachedIndex = null;
   };
   for (const book of pool) add(book);
@@ -279,8 +285,12 @@ function createPoolMatcher(pool: PoolBook[]): PoolMatcher {
       // Exact tier first: two books in one series ("Saga: Book One" and
       // "Saga: Book Two") can both score 100 in the fuzzy tier through their
       // shared pre-colon form, so an exact title must win outright.
-      const exact = byNormalizedTitle.get(normalizeTitle(title));
+      const exact = byNormalizedTitle.get(exactKey(title));
       if (exact) return exact;
+      // A title with no Latin letters or digits (三体, 雪国) normalizes to an
+      // empty string, and every such title would look identical to the
+      // fuzzy tier too -- so only an exact match of the original counts.
+      if (!normalizeTitle(title)) return null;
       cachedIndex ??= createTitleIndex(books);
       return cachedIndex.findBest(title);
     },
@@ -318,7 +328,11 @@ async function loadPools(): Promise<SyncPools> {
 }
 
 // Matches by ISBN first (oldest first, same rule as createBookWithCopyData),
-// then by fuzzy title against the row's pool.
+// then by title against the row's pool. Before concluding a row is a new
+// book, the pools are reloaded and checked again: they are a snapshot from
+// the start of the run, and a manual Goodreads refresh running at the same
+// time can create the same title in between -- the race ownedPhysicalSync's
+// fresh recheck guards against (duplicate rows seen in production).
 async function planRow(row: SheetRow, pools: SyncPools): Promise<RowPlan> {
   const isbn = normalizeIsbn(row.isbn) || null;
   if (isbn) {
@@ -330,7 +344,12 @@ async function planRow(row: SheetRow, pools: SyncPools): Promise<RowPlan> {
     if (byIsbn) return { kind: "attach", bookId: byIsbn.id, title: byIsbn.title };
   }
   const isDigital = row.format === "EBOOK" || row.format === "AUDIOBOOK";
-  const match = (isDigital ? pools.digital : pools.physical).find(row.title);
+  const pool = () => (isDigital ? pools.digital : pools.physical);
+  let match = pool().find(row.title);
+  if (!match) {
+    Object.assign(pools, await loadPools());
+    match = pool().find(row.title);
+  }
   return match ? { kind: "attach", bookId: match.id, title: match.title } : { kind: "create" };
 }
 

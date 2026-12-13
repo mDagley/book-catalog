@@ -248,6 +248,40 @@ describe("syncSheetImports", () => {
     expect(await prisma.physicalCopy.count({ where: { bookId: newer.id } })).toBe(0);
   });
 
+  it("keeps distinct titles with no Latin letters apart", async () => {
+    // These normalize to an empty string, so they can't use the title prefix
+    // the shared cleanup relies on.
+    const titles = ["三体测试书", "雪国测试书"];
+    try {
+      const existing = await prisma.book.create({ data: { title: titles[0], hasEbook: true } });
+      mockSheetFetch(`${HEADER}\n${ROW_PREFIX}11,${titles[1]},,,Ebook,,\n`);
+
+      await syncSheetImports("https://example.com/sheet.csv");
+
+      expect(await prisma.digitalPurchase.count({ where: { bookId: existing.id } })).toBe(0);
+      expect(await prisma.book.count({ where: { title: titles[1] } })).toBe(1);
+    } finally {
+      const scoped = { book: { title: { in: titles } } };
+      await prisma.digitalPurchase.deleteMany({ where: scoped });
+      await prisma.book.deleteMany({ where: { title: { in: titles } } });
+    }
+  });
+
+  it("rechecks the catalog before creating a book its snapshot missed", async () => {
+    // Stands in for a book another sync created after this run loaded its
+    // pools: the first catalog load doesn't see it.
+    const existing = await prisma.book.create({
+      data: { title: `${TITLE_PREFIX} Created Meanwhile`, hasEbook: true },
+    });
+    vi.spyOn(prisma.book, "findMany").mockResolvedValueOnce([]);
+    mockSheetFetch(`${HEADER}\n${ROW_PREFIX}12,${TITLE_PREFIX} Created Meanwhile,,,Ebook,,\n`);
+
+    await syncSheetImports("https://example.com/sheet.csv");
+
+    expect(await prisma.book.count({ where: { title: `${TITLE_PREFIX} Created Meanwhile` } })).toBe(1);
+    expect(await prisma.digitalPurchase.count({ where: { bookId: existing.id } })).toBe(1);
+  });
+
   it("rolls back a row's book when its import marker can't be recorded", async () => {
     // The marker already exists, but the up-front check is made to miss it,
     // so the marker insert fails on its primary key inside the transaction.
