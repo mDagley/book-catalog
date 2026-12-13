@@ -20,7 +20,7 @@
 import { prisma } from "@/lib/prisma";
 import type { BookFormat } from "@/lib/books";
 import { normalizeIsbn } from "@/lib/isbn";
-import { createTitleIndex, type TitleIndex } from "@/lib/matching";
+import { createTitleIndex, normalizeTitle, type TitleIndex } from "@/lib/matching";
 import { markTbrItemsOwnedByTitles } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { parseSeriesFromTitle } from "@/lib/series";
@@ -235,14 +235,22 @@ type RowPlan =
 interface PoolBook {
   id: string;
   title: string;
+  // Creation rank: the book's position in the createdAt-ordered catalog
+  // load, or past the end for books created during this run.
+  order: number;
 }
 
-// The candidate pool GROWS during a sync (books created by earlier rows are
-// added), so this keeps an incrementally-extended index rather than a frozen
-// snapshot -- the same shape as ownedPhysicalSync's createPoolMatcher. The
-// title index is built lazily on the first fuzzy lookup and reused until
-// add() invalidates it, instead of rebuilding titleForms()/charCounts() for
-// the whole catalog on every row (Copilot review finding on PR #57).
+// The candidate pool GROWS during a sync (books created by earlier rows, and
+// existing books that become digitally owned, are added), so this keeps an
+// incrementally-extended index rather than a frozen snapshot -- the same
+// shape as ownedPhysicalSync's createPoolMatcher. The title index is built
+// lazily on the first fuzzy lookup and reused until add() invalidates it,
+// instead of rebuilding titleForms()/charCounts() for the whole catalog on
+// every row.
+//
+// Books are kept in creation order however they arrive, so both tiers keep
+// the OLDEST match on a tie -- the same rule as createBookWithCopyData's
+// createdAt-ordered lookups.
 interface PoolMatcher {
   find(title: string): PoolBook | null;
   add(book: PoolBook): void;
@@ -251,19 +259,28 @@ interface PoolMatcher {
 function createPoolMatcher(pool: PoolBook[]): PoolMatcher {
   const books: PoolBook[] = [];
   const ids = new Set<string>();
+  const byNormalizedTitle = new Map<string, PoolBook>();
   let cachedIndex: TitleIndex<PoolBook> | null = null;
   const add = (book: PoolBook) => {
     if (ids.has(book.id)) return;
     ids.add(book.id);
-    books.push(book);
+    let at = books.length;
+    while (at > 0 && books[at - 1].order > book.order) at--;
+    books.splice(at, 0, book);
+    const normalized = normalizeTitle(book.title);
+    const current = byNormalizedTitle.get(normalized);
+    if (!current || current.order > book.order) byNormalizedTitle.set(normalized, book);
     cachedIndex = null;
   };
-  // `pool` is ordered createdAt asc, and books created during the run are
-  // appended, so findBest's first-candidate-wins tie-break keeps the OLDEST.
   for (const book of pool) add(book);
   return {
     add,
     find(title: string): PoolBook | null {
+      // Exact tier first: two books in one series ("Saga: Book One" and
+      // "Saga: Book Two") can both score 100 in the fuzzy tier through their
+      // shared pre-colon form, so an exact title must win outright.
+      const exact = byNormalizedTitle.get(normalizeTitle(title));
+      if (exact) return exact;
       cachedIndex ??= createTitleIndex(books);
       return cachedIndex.findBest(title);
     },
@@ -280,6 +297,8 @@ interface SyncPools {
   // deduplicated against each other -- the same rule as
   // createBookWithCopyData's fuzzy fallback.
   physical: PoolMatcher;
+  // Creation rank of every book seen this run, by id.
+  order: Map<string, number>;
 }
 
 async function loadPools(): Promise<SyncPools> {
@@ -287,11 +306,14 @@ async function loadPools(): Promise<SyncPools> {
     select: { id: true, title: true, hasEbook: true, hasAudiobook: true },
     orderBy: { createdAt: "asc" },
   });
+  const ranked = books.map((b, order) => ({ ...b, order }));
+  const toPoolBook = ({ id, title, order }: PoolBook): PoolBook => ({ id, title, order });
   return {
-    digital: createPoolMatcher(books.map(({ id, title }) => ({ id, title }))),
+    digital: createPoolMatcher(ranked.map(toPoolBook)),
     physical: createPoolMatcher(
-      books.filter((b) => b.hasEbook || b.hasAudiobook).map(({ id, title }) => ({ id, title })),
+      ranked.filter((b) => b.hasEbook || b.hasAudiobook).map(toPoolBook),
     ),
+    order: new Map(ranked.map((b) => [b.id, b.order])),
   };
 }
 
@@ -410,11 +432,18 @@ export async function syncSheetImports(csvUrl: string): Promise<SheetImportResul
       const isDigital = row.format === "EBOOK" || row.format === "AUDIOBOOK";
       if (plan.kind === "create") {
         createdTitles.push(row.title);
-        pools.digital.add({ id: bookId, title: row.title });
+        const order = pools.order.size;
+        pools.order.set(bookId, order);
+        pools.digital.add({ id: bookId, title: row.title, order });
       }
       if (isDigital) {
-        // Now owned digitally, so a later physical row may attach to it.
-        pools.physical.add({ id: bookId, title: plan.kind === "create" ? row.title : plan.title });
+        // Now owned digitally, so a later physical row may attach to it. An
+        // existing book keeps its original creation rank in that pool.
+        pools.physical.add({
+          id: bookId,
+          title: plan.kind === "create" ? row.title : plan.title,
+          order: pools.order.get(bookId) ?? pools.order.size,
+        });
       }
     } catch (error) {
       // Rolled back and not recorded in SheetImportRow, so the row is

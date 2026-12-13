@@ -207,6 +207,47 @@ describe("syncSheetImports", () => {
     expect(books[0].digitalPurchases.map((p) => p.format)).toEqual(["EBOOK"]);
   });
 
+  it("prefers an exact title over an older book in the same series", async () => {
+    const older = await prisma.book.create({
+      data: { title: `${TITLE_PREFIX} Saga: Book One`, hasEbook: true },
+    });
+    const newer = await prisma.book.create({
+      data: { title: `${TITLE_PREFIX} Saga: Book Two`, hasEbook: true },
+    });
+    mockSheetFetch(`${HEADER}\n${ROW_PREFIX}8,${TITLE_PREFIX} Saga: Book Two,,,Audiobook,,\n`);
+
+    await syncSheetImports("https://example.com/sheet.csv");
+
+    expect(await prisma.digitalPurchase.count({ where: { bookId: newer.id } })).toBe(1);
+    expect(await prisma.digitalPurchase.count({ where: { bookId: older.id } })).toBe(0);
+  });
+
+  it("keeps the oldest match when an existing book becomes digitally owned mid-run", async () => {
+    const older = await prisma.book.create({
+      data: {
+        title: `${TITLE_PREFIX} Twice Owned`,
+        isbn: "9780000000017",
+        copies: { create: { format: "HARDCOVER" } },
+      },
+    });
+    const newer = await prisma.book.create({
+      data: { title: `${TITLE_PREFIX} Twice Owned`, hasEbook: true },
+    });
+    mockSheetFetch(
+      `${HEADER}\n` +
+        `${ROW_PREFIX}9,${TITLE_PREFIX} Twice Owned,,9780000000017,Ebook,,\n` +
+        `${ROW_PREFIX}10,${TITLE_PREFIX} Twice Owned,,,Paperback,,\n`,
+    );
+
+    const result = await syncSheetImports("https://example.com/sheet.csv");
+    expect(result.imported).toBe(2);
+
+    // The ebook row matched the older book by ISBN, so the physical row
+    // joins that older book too rather than the newer one.
+    expect(await prisma.physicalCopy.count({ where: { bookId: older.id } })).toBe(2);
+    expect(await prisma.physicalCopy.count({ where: { bookId: newer.id } })).toBe(0);
+  });
+
   it("rolls back a row's book when its import marker can't be recorded", async () => {
     // The marker already exists, but the up-front check is made to miss it,
     // so the marker insert fails on its primary key inside the transaction.
