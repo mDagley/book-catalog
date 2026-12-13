@@ -1,0 +1,211 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { prisma } from "@/lib/prisma";
+import {
+  parseCsv,
+  parseSheetRows,
+  parseSheetFormat,
+  parseSheetDate,
+  syncSheetImports,
+} from "@/lib/sheetImport";
+
+const originalFetch = global.fetch;
+const TITLE_PREFIX = "Test Sheet Import";
+const ROW_PREFIX = "test-sheet-";
+
+afterEach(async () => {
+  global.fetch = originalFetch;
+  vi.restoreAllMocks();
+  const scoped = { book: { title: { startsWith: TITLE_PREFIX } } };
+  await prisma.physicalCopy.deleteMany({ where: scoped });
+  await prisma.ebookCopy.deleteMany({ where: scoped });
+  await prisma.digitalPurchase.deleteMany({ where: scoped });
+  await prisma.book.deleteMany({ where: { title: { startsWith: TITLE_PREFIX } } });
+  await prisma.sheetImportRow.deleteMany({ where: { rowId: { startsWith: ROW_PREFIX } } });
+});
+
+function mockSheetFetch(csv: string, contentType = "text/csv; charset=utf-8"): void {
+  global.fetch = vi.fn().mockResolvedValue({
+    ok: true,
+    headers: new Headers({ "content-type": contentType }),
+    text: async () => csv,
+  } as Response);
+}
+
+const HEADER = "ID,Title,Author,ISBN,Format,Store,Date";
+
+describe("parseCsv", () => {
+  it("handles quoted fields, escaped quotes, embedded commas and line breaks", () => {
+    const csv = 'a,"b, c","say ""hi""","line\nbreak"\r\nd,e,f,g';
+    expect(parseCsv(csv)).toEqual([
+      ["a", "b, c", 'say "hi"', "line\nbreak"],
+      ["d", "e", "f", "g"],
+    ]);
+  });
+
+  it("keeps empty trailing fields and ignores a final line break", () => {
+    expect(parseCsv("a,,\n")).toEqual([["a", "", ""]]);
+  });
+
+  it("strips a leading byte-order mark", () => {
+    expect(parseCsv("﻿ID,Title")).toEqual([["ID", "Title"]]);
+  });
+});
+
+describe("parseSheetFormat", () => {
+  it.each([
+    ["Hardcover", "HARDCOVER"],
+    ["paperback", "PAPERBACK"],
+    ["Mass  market", "MASS_MARKET"],
+    ["Other", "OTHER"],
+    ["Ebook", "EBOOK"],
+    ["Kindle", "EBOOK"],
+    ["Audiobook", "AUDIOBOOK"],
+  ])("maps %s to %s", (input, expected) => {
+    expect(parseSheetFormat(input)).toBe(expected);
+  });
+
+  it("returns null for an unknown format", () => {
+    expect(parseSheetFormat("scroll")).toBeNull();
+  });
+});
+
+describe("parseSheetDate", () => {
+  it("parses YYYY-MM-DD as midnight UTC", () => {
+    expect(parseSheetDate("2026-12-13")?.toISOString()).toBe("2026-12-13T00:00:00.000Z");
+  });
+
+  it("treats other formats and impossible dates as no date", () => {
+    expect(parseSheetDate("12/13/2026")).toBeNull();
+    expect(parseSheetDate("2026-02-30")).toBeNull();
+    expect(parseSheetDate("")).toBeNull();
+  });
+});
+
+describe("parseSheetRows", () => {
+  it("reads columns by header name in any order", () => {
+    const { rows, skipped } = parseSheetRows([
+      ["format", "TITLE", "id", "author"],
+      ["Paperback", "Some Book", "r1", "Someone"],
+    ]);
+    expect(skipped).toEqual([]);
+    expect(rows).toEqual([
+      {
+        line: 2,
+        rowId: "r1",
+        title: "Some Book",
+        author: "Someone",
+        isbn: "",
+        format: "PAPERBACK",
+        store: null,
+        purchasedAt: null,
+      },
+    ]);
+  });
+
+  it("throws when a required column is missing", () => {
+    expect(() => parseSheetRows([["Title", "Format"]])).toThrow(/missing column\(s\): id/);
+  });
+
+  it("skips blank rows silently and reports invalid ones with their sheet row number", () => {
+    const { rows, skipped } = parseSheetRows([
+      ["ID", "Title", "Format"],
+      ["", "", ""],
+      ["", "No Id", "Paperback"],
+      ["r2", "", "Paperback"],
+      ["r3", "Bad Format", "scroll"],
+      ["r4", "Good", "Ebook"],
+      ["r4", "Dup", "Ebook"],
+    ]);
+    expect(rows.map((r) => r.rowId)).toEqual(["r4"]);
+    expect(skipped).toEqual([
+      { line: 3, reason: "missing ID" },
+      { line: 4, reason: "missing Title" },
+      { line: 5, reason: 'unknown Format "scroll"' },
+      { line: 7, reason: "duplicate ID r4" },
+    ]);
+  });
+});
+
+describe("syncSheetImports", () => {
+  it("creates a book with a physical copy for a physical row, once", async () => {
+    mockSheetFetch(
+      `${HEADER}\n${ROW_PREFIX}1,${TITLE_PREFIX} Physical New,Jane Doe,,Hardcover,,2026-12-13\n`,
+    );
+
+    const first = await syncSheetImports("https://example.com/sheet.csv");
+    expect(first.imported).toBe(1);
+
+    const second = await syncSheetImports("https://example.com/sheet.csv");
+    expect(second.imported).toBe(0);
+
+    const books = await prisma.book.findMany({
+      where: { title: `${TITLE_PREFIX} Physical New` },
+      include: { copies: true },
+    });
+    expect(books).toHaveLength(1);
+    expect(books[0].author).toBe("Jane Doe");
+    expect(books[0].copies.map((c) => c.format)).toEqual(["HARDCOVER"]);
+  });
+
+  it("records an ebook purchase as a new book with hasEbook set", async () => {
+    mockSheetFetch(
+      `${HEADER}\n${ROW_PREFIX}2,${TITLE_PREFIX} Ebook New,,,Ebook,Amazon Kindle,2026-10-23\n`,
+    );
+
+    await syncSheetImports("https://example.com/sheet.csv");
+
+    const book = await prisma.book.findFirstOrThrow({
+      where: { title: `${TITLE_PREFIX} Ebook New` },
+      include: { digitalPurchases: true, ebookCopies: true },
+    });
+    expect(book.hasEbook).toBe(true);
+    expect(book.hasAudiobook).toBe(false);
+    expect(book.ebookCopies).toHaveLength(0);
+    expect(book.digitalPurchases).toHaveLength(1);
+    expect(book.digitalPurchases[0]).toMatchObject({ format: "EBOOK", store: "Amazon Kindle" });
+    expect(book.digitalPurchases[0].purchasedAt?.toISOString()).toBe("2026-10-23T00:00:00.000Z");
+  });
+
+  it("attaches an audiobook purchase to an existing physical book by title", async () => {
+    const existing = await prisma.book.create({
+      data: {
+        title: `${TITLE_PREFIX} Existing Physical`,
+        copies: { create: { format: "PAPERBACK" } },
+      },
+    });
+    mockSheetFetch(`${HEADER}\n${ROW_PREFIX}3,${TITLE_PREFIX} Existing Physical,,,Audiobook,,\n`);
+
+    await syncSheetImports("https://example.com/sheet.csv");
+
+    const updated = await prisma.book.findUniqueOrThrow({
+      where: { id: existing.id },
+      include: { digitalPurchases: true },
+    });
+    expect(updated.hasAudiobook).toBe(true);
+    expect(updated.digitalPurchases.map((p) => p.format)).toEqual(["AUDIOBOOK"]);
+    expect(
+      await prisma.book.count({ where: { title: `${TITLE_PREFIX} Existing Physical` } }),
+    ).toBe(1);
+  });
+
+  it("leaves a failed row unrecorded so it is retried on the next run", async () => {
+    // Force a database failure on the first attempt only.
+    vi.spyOn(prisma.book, "create").mockRejectedValueOnce(new Error("db down"));
+    mockSheetFetch(`${HEADER}\n${ROW_PREFIX}4,${TITLE_PREFIX} Retry Me,,,Ebook,,\n`);
+
+    const first = await syncSheetImports("https://example.com/sheet.csv");
+    expect(first.imported).toBe(0);
+    expect(first.failed).toEqual([{ line: 2, reason: "db down" }]);
+    expect(await prisma.sheetImportRow.count({ where: { rowId: `${ROW_PREFIX}4` } })).toBe(0);
+
+    const second = await syncSheetImports("https://example.com/sheet.csv");
+    expect(second.imported).toBe(1);
+  });
+
+  it("rejects a sign-in web page in place of CSV with a clear error", async () => {
+    mockSheetFetch("<html>Sign in</html>", "text/html; charset=utf-8");
+    await expect(syncSheetImports("https://example.com/sheet.csv")).rejects.toThrow(
+      /web page, not CSV/,
+    );
+  });
+});

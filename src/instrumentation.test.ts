@@ -34,6 +34,13 @@ vi.mock("@/lib/ownedPhysicalSync", () => ({
     return { synced: 0 };
   }),
 }));
+vi.mock("@/lib/sheetImport", () => ({
+  syncSheetImports: vi.fn(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+    order.push("sheet");
+    return { imported: 0, skipped: [], failed: [] };
+  }),
+}));
 vi.mock("@/lib/priceTracking", () => ({
   findRetailerMatches: vi.fn(async () => undefined),
   scrapePrices: vi.fn(async () => undefined),
@@ -107,6 +114,42 @@ describe("register", () => {
     // when run in isolation, sequential awaiting means they still complete
     // in call order -- abs, then goodreads, then owned-physical.
     expect(order).toEqual(["abs", "goodreads", "owned-physical"]);
+  });
+
+  it("runs the Books to add sheet sync after ABS and before Goodreads when its URL is set", async () => {
+    process.env.BOOKS_TO_ADD_CSV_URL = "https://docs.google.com/spreadsheets/d/e/x/pub?output=csv";
+    const { register } = await import("@/instrumentation");
+    await register();
+
+    const [, callback] = scheduleMock.mock.calls[0];
+    await callback();
+
+    expect(order).toEqual(["abs", "sheet", "goodreads", "owned-physical"]);
+  });
+
+  it("skips the Books to add sheet sync when its URL is unset", async () => {
+    delete process.env.BOOKS_TO_ADD_CSV_URL;
+    const { register } = await import("@/instrumentation");
+    const { syncSheetImports } = await import("@/lib/sheetImport");
+    await register();
+
+    const [, callback] = scheduleMock.mock.calls[0];
+    await callback();
+
+    expect(syncSheetImports).not.toHaveBeenCalled();
+    expect(order).toEqual(["abs", "goodreads", "owned-physical"]);
+  });
+
+  it("still runs the Books to add sheet sync when GOODREADS_USER_ID is unset", async () => {
+    process.env.BOOKS_TO_ADD_CSV_URL = "https://docs.google.com/spreadsheets/d/e/x/pub?output=csv";
+    delete process.env.GOODREADS_USER_ID;
+    const { register } = await import("@/instrumentation");
+    await register();
+
+    const [, callback] = scheduleMock.mock.calls[0];
+    await callback();
+
+    expect(order).toEqual(["abs", "sheet"]);
   });
 
   it("skips the daily price-tracking run and releases nothing when the shared lock is already held", async () => {

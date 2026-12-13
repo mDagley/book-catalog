@@ -273,7 +273,13 @@ async function removeStaleAbsLinks(
   // Aggregated per-table (one query each, not one per book) instead of
   // three count() queries per affected book -- a sync that drops stale
   // links for many books at once would otherwise fire 3xN queries here.
-  const [ebookGroups, audiobookGroups, physicalGroups] = await Promise.all([
+  //
+  // Ebook/audiobook purchases imported from the "Books to add" sheet
+  // (DigitalPurchase, see sheetImport.ts) count here too: a purchase that
+  // never reached Audiobookshelf still means the book is owned in that
+  // format, so losing an ABS link must neither clear the flag nor delete the
+  // book while a purchase row backs it.
+  const [ebookGroups, audiobookGroups, physicalGroups, purchaseGroups] = await Promise.all([
     prisma.ebookCopy.groupBy({
       by: ["bookId"],
       where: { bookId: { in: affectedIds } },
@@ -289,16 +295,28 @@ async function removeStaleAbsLinks(
       where: { bookId: { in: affectedIds } },
       _count: { bookId: true },
     }),
+    prisma.digitalPurchase.groupBy({
+      by: ["bookId", "format"],
+      where: { bookId: { in: affectedIds } },
+      _count: { bookId: true },
+    }),
   ]);
   const ebookCounts = new Map(ebookGroups.map((g) => [g.bookId, g._count.bookId]));
   const audiobookCounts = new Map(audiobookGroups.map((g) => [g.bookId, g._count.bookId]));
   const physicalCounts = new Map(physicalGroups.map((g) => [g.bookId, g._count.bookId]));
+  const purchasedEbookCounts = new Map(
+    purchaseGroups.filter((g) => g.format === "EBOOK").map((g) => [g.bookId, g._count.bookId]),
+  );
+  const purchasedAudiobookCounts = new Map(
+    purchaseGroups.filter((g) => g.format === "AUDIOBOOK").map((g) => [g.bookId, g._count.bookId]),
+  );
 
   let anyBookDeleted = false;
 
   for (const bookId of affectedIds) {
-    const ebookCount = ebookCounts.get(bookId) ?? 0;
-    const audiobookCount = audiobookCounts.get(bookId) ?? 0;
+    const ebookCount = (ebookCounts.get(bookId) ?? 0) + (purchasedEbookCounts.get(bookId) ?? 0);
+    const audiobookCount =
+      (audiobookCounts.get(bookId) ?? 0) + (purchasedAudiobookCounts.get(bookId) ?? 0);
     const physicalCount = physicalCounts.get(bookId) ?? 0;
 
     if (ebookCount === 0 && audiobookCount === 0 && physicalCount === 0) {

@@ -546,15 +546,18 @@ export async function mergeBooksData(
   // form of $transaction can't read intermediate results of its own
   // operations -- this app is single-user, so nothing else concurrently
   // modifies these specific rows in the interim.
-  const [keepEbookCount, keepAudiobookCount, mergeEbookCount, mergeAudiobookCount] =
+  // Sheet-imported purchases (DigitalPurchase) count toward the flags too,
+  // same as in absSync's removeStaleAbsLinks.
+  const allIds = [keepId, ...mergeIds];
+  const [ebookCount, audiobookCount, purchasedEbookCount, purchasedAudiobookCount] =
     await Promise.all([
-      prisma.ebookCopy.count({ where: { bookId: keepId } }),
-      prisma.audiobookCopy.count({ where: { bookId: keepId } }),
-      prisma.ebookCopy.count({ where: { bookId: { in: mergeIds } } }),
-      prisma.audiobookCopy.count({ where: { bookId: { in: mergeIds } } }),
+      prisma.ebookCopy.count({ where: { bookId: { in: allIds } } }),
+      prisma.audiobookCopy.count({ where: { bookId: { in: allIds } } }),
+      prisma.digitalPurchase.count({ where: { bookId: { in: allIds }, format: "EBOOK" } }),
+      prisma.digitalPurchase.count({ where: { bookId: { in: allIds }, format: "AUDIOBOOK" } }),
     ]);
-  const hasEbook = keepEbookCount + mergeEbookCount > 0;
-  const hasAudiobook = keepAudiobookCount + mergeAudiobookCount > 0;
+  const hasEbook = ebookCount + purchasedEbookCount > 0;
+  const hasAudiobook = audiobookCount + purchasedAudiobookCount > 0;
 
   await prisma.$transaction([
     prisma.physicalCopy.updateMany({
@@ -566,6 +569,12 @@ export async function mergeBooksData(
       data: { bookId: keepId },
     }),
     prisma.audiobookCopy.updateMany({
+      where: { bookId: { in: mergeIds } },
+      data: { bookId: keepId },
+    }),
+    // Must move before the deleteMany below: DigitalPurchase.bookId is
+    // ON DELETE RESTRICT, so a purchase left behind would fail the merge.
+    prisma.digitalPurchase.updateMany({
       where: { bookId: { in: mergeIds } },
       data: { bookId: keepId },
     }),

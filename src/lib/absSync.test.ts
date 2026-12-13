@@ -25,6 +25,9 @@ async function cleanupTestAbsSyncBooks(): Promise<void> {
   await prisma.physicalCopy.deleteMany({
     where: { book: { title: { startsWith: "Test Abs Sync" } } },
   });
+  await prisma.digitalPurchase.deleteMany({
+    where: { book: { title: { startsWith: "Test Abs Sync" } } },
+  });
   await prisma.book.deleteMany({ where: { title: { startsWith: "Test Abs Sync" } } });
   await prisma.goodreadsTbrItem.deleteMany({ where: { title: { startsWith: "Test Abs Sync" } } });
 }
@@ -467,6 +470,39 @@ describe("syncAbsCache", () => {
       where: { title: "Test Abs Sync Fully Removed" },
     });
     expect(remaining).toHaveLength(0);
+  });
+
+  it("keeps a Book and its ebook flag when a sheet-imported purchase still backs it after its ABS link goes stale", async () => {
+    const book = await prisma.book.create({
+      data: {
+        title: "Test Abs Sync Purchased Ebook",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "test-purchase-stale-1" } },
+        digitalPurchases: { create: { format: "EBOOK", store: "Amazon Kindle" } },
+      },
+    });
+
+    mockLibrariesAndItems(
+      {
+        "ebook-lib": [
+          {
+            id: "test-purchase-other",
+            media: { metadata: { title: "Test Abs Sync Unrelated Survivor" } },
+          },
+        ],
+      },
+      [{ id: "ebook-lib", name: "Panda EBooks" }],
+    );
+
+    await syncAbsCache("https://abs.example.com", "token");
+
+    const remaining = await prisma.book.findUniqueOrThrow({
+      where: { id: book.id },
+      include: { ebookCopies: true, digitalPurchases: true },
+    });
+    expect(remaining.ebookCopies).toHaveLength(0);
+    expect(remaining.digitalPurchases).toHaveLength(1);
+    expect(remaining.hasEbook).toBe(true);
   });
 
   it("unmarks a TBR item's owned flag when its Book is deleted for having zero copies left", async () => {
