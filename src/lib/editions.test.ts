@@ -71,27 +71,29 @@ describe("createBookWithCopyData with editions", () => {
     expect(copies.map((c) => c.isbn)).toEqual(["9780000000011", "9780000000028", "9780000000028"]);
   });
 
-  it("adds a new edition with the same title and author to the existing book, keeping its own ISBN", async () => {
+  it("saves the picked edition's ISBN on the new copy when a lookup pick joins an existing book", async () => {
     const first = await addBook(`${PREFIX} Same Work`, "Ann Author", "9780000000035");
-    const second = await addBook(`${PREFIX} same work`, "ann author", "9780000000042");
+    const second = await createBookWithCopyData({
+      title: `${PREFIX} same work`,
+      author: "ann author",
+      isbn: "9780000000042",
+      ...EMPTY_COPY,
+      matchExistingTitle: true,
+    });
 
-    expect(second).toBe(first);
+    expect(second).toEqual({ bookId: first });
     const book = await prisma.book.findUniqueOrThrow({ where: { id: first }, include: { copies: { orderBy: { createdAt: "asc" } } } });
     // The book's main ISBN is untouched; the new edition keeps its own.
     expect(book.isbn).toBe("9780000000035");
     expect(book.copies.map((c) => c.isbn)).toEqual(["9780000000035", "9780000000042"]);
   });
 
-  it("keeps same-title books apart when there's no author to confirm they're one work", async () => {
-    const first = await addBook(`${PREFIX} No Author`, "", "9780000000059");
-    const second = await addBook(`${PREFIX} No Author`, "", "9780000000066");
+  it("keeps a hand-typed same-title book separate, with its own ISBN", async () => {
+    const first = await addBook(`${PREFIX} Hand Typed`, "Ann Author", "9780000000059");
+    const second = await addBook(`${PREFIX} Hand Typed`, "Ann Author", "9780000000066");
     expect(second).not.toBe(first);
-  });
-
-  it("keeps same-title books by different authors apart", async () => {
-    const first = await addBook(`${PREFIX} Common Title`, "Ann Author", "");
-    const second = await addBook(`${PREFIX} Common Title`, "Bea Writer", "");
-    expect(second).not.toBe(first);
+    const copies = await prisma.physicalCopy.findMany({ where: { bookId: second } });
+    expect(copies.map((c) => c.isbn)).toEqual(["9780000000066"]);
   });
 });
 

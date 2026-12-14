@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
-import { findBestTitleMatch, normalizeTitle } from "@/lib/matching";
+import { findBestTitleMatch } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
 import { bookHasIsbnWhere } from "@/lib/editions";
 import { markTbrItemsOwnedByTitle, recheckOwnedTbrItems } from "@/lib/tbrGap";
@@ -133,21 +133,6 @@ export async function createBookWithCopyData(
 
   const author = input.author.trim() || null;
 
-  // Another edition of a book already in the catalog: same exact title (after
-  // the usual case/punctuation normalization) and the same author, but an
-  // ISBN the catalog doesn't know yet. It becomes another copy of that book,
-  // keeping its own ISBN, rather than a second Book row. Requires a
-  // non-empty author on both sides -- the same narrow signature
-  // findDuplicateBookGroups uses for physical-only books -- so two different
-  // books that merely share a title (and no author) stay separate.
-  const editionMatch = await findSameTitleAndAuthor(title, author);
-  if (editionMatch) {
-    await prisma.physicalCopy.create({
-      data: { ...copyData, bookId: editionMatch.id },
-    });
-    return { bookId: editionMatch.id };
-  }
-
   // Fuzzy title match fallback: a physical edition's ISBN almost always
   // differs from an ebook/audiobook edition's ISBN, so the ISBN check above
   // alone can't find a book you already own digitally when scanning in a
@@ -205,30 +190,6 @@ export async function createBookWithCopyData(
   await markTbrItemsOwnedByTitle(title);
 
   return { bookId: book.id };
-}
-
-async function findSameTitleAndAuthor(
-  title: string,
-  author: string | null,
-): Promise<{ id: string } | null> {
-  if (!author) return null;
-  const normalizedTitle = normalizeTitle(title);
-  const normalizedAuthor = normalizeTitle(author);
-  // normalizeTitle() strips non-Latin characters, so an all-non-Latin title
-  // or author normalizes to "" and would "match" any other such one.
-  if (!normalizedTitle || !normalizedAuthor) return null;
-  const books = await prisma.book.findMany({
-    where: { author: { not: null } },
-    select: { id: true, title: true, author: true },
-    orderBy: { createdAt: "asc" },
-  });
-  return (
-    books.find(
-      (book) =>
-        normalizeTitle(book.title) === normalizedTitle &&
-        normalizeTitle(book.author!) === normalizedAuthor,
-    ) ?? null
-  );
 }
 
 // Open Library is the only source CoverPicker ever populates selectedCoverDataUrl
