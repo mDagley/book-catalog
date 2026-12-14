@@ -11,6 +11,10 @@ import { removeTbrItem } from "@/lib/actions/tbr";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
 import { TicketCard } from "@/components/ui/TicketCard";
 import { SavedNotice } from "@/components/SavedNotice";
+import { openPreordersByTbrItem } from "@/lib/preorders";
+import { toggleTbrCandidate } from "@/lib/actions/preorders";
+import { PREORDER_STATUS_LABELS } from "@/lib/preorderFields";
+import type { PreorderStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +56,57 @@ function ManualItemControls({
   );
 }
 
+// The one-tap preorder flag on every TBR row (manual and Goodreads alike):
+// flags the book as a preorder candidate, or unflags it. Once it has been
+// ordered, the row links to the preorder instead, since unflagging would lose
+// the order details. Flagging never adds a copy to the catalog.
+function PreorderFlag({
+  tbrItemId,
+  title,
+  open,
+  query,
+  pendingOnly,
+}: {
+  tbrItemId: string;
+  title: string;
+  open: { id: string; status: PreorderStatus } | undefined;
+  query: string;
+  pendingOnly: boolean;
+}) {
+  if (open && open.status !== "CANDIDATE") {
+    return (
+      <p className="text-xs text-foreground/70">
+        <Link href={`/preorders/${open.id}`} className="text-link underline">
+          Preordered ({PREORDER_STATUS_LABELS[open.status]})
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <form
+      action={toggleTbrCandidate.bind(null, tbrItemId, open?.id ?? null)}
+      className="flex flex-wrap items-center gap-2 text-xs text-foreground/70"
+    >
+      {query && <input type="hidden" name="q" value={query} />}
+      {pendingOnly && <input type="hidden" name="pending" value="1" />}
+      {open && (
+        <Link href={`/preorders/${open.id}`} className="text-link underline">
+          Preorder candidate
+        </Link>
+      )}
+      <button
+        type="submit"
+        className="text-link underline"
+        aria-label={
+          open ? `Unflag ${title} as a preorder candidate` : `Flag ${title} as a preorder candidate`
+        }
+      >
+        {open ? "Unflag" : "Flag as preorder candidate"}
+      </button>
+    </form>
+  );
+}
+
 export default async function TbrGapPage({
   searchParams,
 }: {
@@ -67,6 +122,7 @@ export default async function TbrGapPage({
     ? fullGap.filter((item) => item.retailerMatches.some((match) => !match.confirmed))
     : fullGap;
   const groups = groupByInitial(gap);
+  const openPreorders = await openPreordersByTbrItem(gap.map((item) => item.id));
   const viewMode = await getViewMode("tbr");
   const toggleFilterHref = pendingOnly
     ? `/tbr${query ? `?q=${encodeURIComponent(query)}` : ""}`
@@ -85,6 +141,9 @@ export default async function TbrGapPage({
           </form>
           <Link href="/tbr/new" className="text-sm text-link underline">
             Add a book to buy
+          </Link>
+          <Link href="/preorders" className="text-sm text-link underline">
+            Preorders
           </Link>
           <RecomputeOwnershipButton />
           <RunPriceTrackingButton />
@@ -147,6 +206,15 @@ export default async function TbrGapPage({
                         ))}
                       </div>
                     )}
+                    <div className="mt-1 px-1">
+                      <PreorderFlag
+                        tbrItemId={item.id}
+                        title={item.title}
+                        open={openPreorders.get(item.id)}
+                        query={query}
+                        pendingOnly={pendingOnly}
+                      />
+                    </div>
                     {item.addedManually && (
                       <div className="mt-1 px-1">
                         <ManualItemControls
@@ -174,6 +242,15 @@ export default async function TbrGapPage({
                         ))}
                       </div>
                     )}
+                    <div className="mt-1">
+                      <PreorderFlag
+                        tbrItemId={item.id}
+                        title={item.title}
+                        open={openPreorders.get(item.id)}
+                        query={query}
+                        pendingOnly={pendingOnly}
+                      />
+                    </div>
                     {item.addedManually && (
                       <div className="mt-1">
                         <ManualItemControls

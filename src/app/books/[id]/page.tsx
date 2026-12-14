@@ -11,6 +11,8 @@ import { PandaStamp } from "@/components/PandaStamp";
 import { CoverThumbnail } from "@/components/CoverThumbnail";
 import { bookIsbns } from "@/lib/editions";
 import { SavedNotice } from "@/components/SavedNotice";
+import { toggleBookCandidate } from "@/lib/actions/preorders";
+import { OPEN_STATUSES, PREORDER_STATUS_LABELS, formatDateOnly } from "@/lib/preorderFields";
 import {
   describeAbsProgress,
   formatDay,
@@ -37,6 +39,7 @@ export default async function BookDetailPage({
       copies: { orderBy: { createdAt: "asc" } },
       ebookCopies: { orderBy: { createdAt: "asc" } },
       audiobookCopies: { orderBy: { createdAt: "asc" } },
+      preorders: { orderBy: { createdAt: "desc" } },
     },
   });
 
@@ -149,6 +152,8 @@ export default async function BookDetailPage({
           </ol>
         </section>
       )}
+
+      <BookPreorders bookId={book.id} title={book.title} preorders={book.preorders} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-lg font-medium text-foreground-strong">
@@ -310,4 +315,55 @@ function AbsProgressLine({
   const text = describeAbsProgress(copy);
   if (!text) return null;
   return <p className="mb-1 text-sm font-medium text-foreground">{text}</p>;
+}
+
+// Preorders linked to this book, and the one-tap preorder candidate flag (for
+// example for a new edition). Flagging never adds a copy; only marking a
+// preorder received does.
+function BookPreorders({
+  bookId,
+  title,
+  preorders,
+}: {
+  bookId: string;
+  title: string;
+  preorders: {
+    id: string;
+    status: keyof typeof PREORDER_STATUS_LABELS;
+    releaseDate: Date | null;
+  }[];
+}) {
+  const open = preorders.find((p) => (OPEN_STATUSES as readonly string[]).includes(p.status));
+  const showToggle = !open || open.status === "CANDIDATE";
+  return (
+    <section className="mb-4 text-sm" aria-label="Preorders">
+      {preorders.length > 0 && (
+        <ul className="mb-1 space-y-1">
+          {preorders.map((p) => (
+            <li key={p.id}>
+              <Link href={`/preorders/${p.id}`} className="text-link underline">
+                {p.status === "CANDIDATE" ? "Preorder candidate" : `Preorder: ${PREORDER_STATUS_LABELS[p.status]}`}
+              </Link>
+              {p.releaseDate && (
+                <span className="text-foreground/70"> · Releases {formatDateOnly(p.releaseDate)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {showToggle && (
+        <form action={toggleBookCandidate.bind(null, bookId, open?.id ?? null)}>
+          <button
+            type="submit"
+            className="text-link underline"
+            aria-label={
+              open ? `Unflag ${title} as a preorder candidate` : `Flag ${title} as a preorder candidate`
+            }
+          >
+            {open ? "Unflag as preorder candidate" : "Flag as preorder candidate"}
+          </button>
+        </form>
+      )}
+    </section>
+  );
 }

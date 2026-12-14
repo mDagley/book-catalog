@@ -650,6 +650,12 @@ export async function mergeBooksData(
       where: { bookId: { in: mergeIds } },
       data: { bookId: keepId },
     }),
+    // Preorders linked to a merged-away book follow it to the kept one,
+    // rather than losing the link when that row is deleted below.
+    prisma.preorder.updateMany({
+      where: { bookId: { in: mergeIds } },
+      data: { bookId: keepId },
+    }),
     prisma.book.update({
       where: { id: keepId },
       data: { hasEbook, hasAudiobook, ...(keepIsbn ? { isbn: keepIsbn } : {}) },

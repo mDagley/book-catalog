@@ -26,6 +26,7 @@ const FORBIDDEN_IMPORTS = [
   "@/lib/books",
   "@/lib/copies",
   "@/lib/stats",
+  "@/lib/preorders",
   "@/components/CatalogResultCard",
   "@/components/CoverGridCard",
   "@/components/CoverThumbnail",

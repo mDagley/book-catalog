@@ -30,6 +30,17 @@ export const SAVED_MESSAGES = {
   "read-status-synced": "Saved. Goodreads will manage the read status again.",
   "rating-synced": "Saved. Goodreads will manage the rating again.",
   "scan-added": "Saved. A copy of that book is now in your catalog. Scan the next one.",
+  "candidate-added": "Saved. The book is flagged as a preorder candidate.",
+  "candidate-removed": "Removed. The book is no longer a preorder candidate.",
+  "candidate-not-removed":
+    "Nothing was removed. That book is no longer a candidate, for example because it was already ordered.",
+  "candidate-not-added": "Nothing was flagged. That book was already gone.",
+  "preorder-added": "Saved. The preorder was added.",
+  preorder: "Saved. The preorder was updated.",
+  "preorder-received":
+    "Saved. The preorder was marked received, and a copy of the book is now in your catalog.",
+  "preorder-deleted": "Deleted. The preorder was removed.",
+  "preorder-not-found": "Nothing was deleted. That preorder was already gone.",
 } as const;
 
 export type SavedCode = keyof typeof SAVED_MESSAGES;

@@ -63,6 +63,8 @@ model Book {
   duplicateGroupId String?
   duplicateGroup   DuplicateGroup? @relation(fields: [duplicateGroupId], references: [id])
 
+  preorders Preorder[]
+
   @@index([isbn])
   @@index([duplicateGroupId])
 }
@@ -209,6 +211,7 @@ model GoodreadsTbrItem {
   // See TbrSource. Existing rows all came from Goodreads, hence the default.
   source                  TbrSource @default(GOODREADS)
   retailerMatches         RetailerMatch[]
+  preorders               Preorder[]
 
   // Looked up by file name on every public shelf cover request (see
   // isPublicCoverFile in src/lib/publicShelf.ts).
@@ -255,4 +258,61 @@ model PriceObservation {
   // getTbrGap/getPriceDrops both filter by retailerMatchId and take the 2
   // newest rows by observedAt on every /tbr page load and daily cron run.
   @@index([retailerMatchId, observedAt])
+}
+
+// Where a preorder is in its life: CANDIDATE (wanted, not ordered yet), then
+// ORDERED and SHIPPED (outstanding, money committed), then RECEIVED (an owned
+// copy was made, see src/lib/preorders.ts) or CANCELLED.
+enum PreorderStatus {
+  CANDIDATE
+  ORDERED
+  SHIPPED
+  RECEIVED
+  CANCELLED
+}
+
+// A preorder's own format list. Owned copies (Format) have no comic issue,
+// so a received COMIC_ISSUE becomes an OTHER copy marked "Comic issue" in its
+// special notes, which leaves the copy forms as they were.
+enum PreorderFormat {
+  HARDCOVER
+  PAPERBACK
+  MASS_MARKET
+  COMIC_ISSUE
+  OTHER
+}
+
+// A book the owner wants to preorder or has preordered. It keeps its own
+// title, author and ISBN rather than living on a Book or a TBR row: TBR rows
+// are not catalog books, and the Goodreads sync deletes a shelf row once it
+// leaves the shelf. The links below are optional and fall back to null when
+// the book or TBR row goes away, so the preorder survives either. A preorder
+// never makes an owned copy until it is marked received. Never shown on the
+// public shelf.
+model Preorder {
+  id          String          @id @default(cuid())
+  title       String
+  author      String?
+  isbn        String?
+  status      PreorderStatus  @default(CANDIDATE)
+  store       String?
+  orderNumber String?
+  // Calendar dates with no time of day, so a time zone can't move them.
+  orderDate   DateTime?       @db.Date
+  releaseDate DateTime?       @db.Date
+  // Total paid including shipping, in cents, so totals add up exactly.
+  priceCents  Int?
+  format      PreorderFormat?
+  notes       String?
+  bookId      String?
+  book        Book?             @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  tbrItemId   String?
+  tbrItem     GoodreadsTbrItem? @relation(fields: [tbrItemId], references: [id], onDelete: SetNull)
+  receivedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([status, releaseDate])
+  @@index([bookId])
+  @@index([tbrItemId])
 }
