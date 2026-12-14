@@ -20,6 +20,12 @@ import { EmptyState } from "@/components/Kawaii";
 
 export const dynamic = "force-dynamic";
 
+// How many recently added books the home page lists before any search. The
+// home page used to load the whole catalog, which was slow on the server, so
+// it became search-only. A fixed, small page (smaller than /books' 50) keeps
+// the first load cheap; "See all books" goes to the paginated list.
+const HOME_RECENT_COUNT = 24;
+
 export default async function HomePage({
   searchParams,
 }: {
@@ -46,11 +52,15 @@ export default async function HomePage({
 
   const density = await getDensity("home");
   const viewMode = await getViewMode("home");
-  const results = await searchCatalog({ query, types, format, status, statusMode });
   // Whether ANY search input is active (query included) -- used to decide
   // whether "No matches found" is meaningful (an empty, filter-less page
   // load should never show it).
   const hasActiveSearch = Boolean(query || types || format || status);
+  // With no search, the most recently added books, newest first, instead of
+  // an empty page.
+  const results = hasActiveSearch
+    ? await searchCatalog({ query, types, format, status, statusMode })
+    : await searchCatalog({ browseAll: true, sortBy: "createdAt", limit: HOME_RECENT_COUNT });
   // Whether the filter CHROME specifically is active -- deliberately
   // excludes `query`, per the design spec: the search box is always
   // visible regardless of the filter block's state, so typing a query
@@ -119,6 +129,17 @@ export default async function HomePage({
 
       {hasActiveSearch && results.length === 0 && (
         <EmptyState>No matches found.</EmptyState>
+      )}
+
+      {!hasActiveSearch && results.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="section-title font-display text-lg font-semibold text-foreground-strong">
+            Recently added
+          </h2>
+          <Link href="/books?sort=createdAt" className="text-sm text-link underline">
+            See all books
+          </Link>
+        </div>
       )}
 
       {results.length > 0 &&
