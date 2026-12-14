@@ -234,7 +234,7 @@ export function StationeryFooter() {
   return (
     <footer className="scallop-top mt-10 bg-accent-soft">
       <div className="relative mx-auto flex h-16 max-w-6xl items-center justify-center gap-3 px-4 text-accent-strong">
-        <SakuraSprig className="absolute bottom-1 left-0 h-14 w-24 sm:w-28" />
+        <SakuraSprig className="pointer-events-none absolute bottom-1 left-0 h-14 w-24 sm:w-28" />
         <div aria-hidden="true" className="flex items-center gap-3">
           {[0, 1, 2, 3, 4].map((step) => (
             <PawPrint
@@ -244,7 +244,7 @@ export function StationeryFooter() {
           ))}
         </div>
         <PetalsToggle />
-        <SakuraSprig flip className="absolute bottom-1 right-0 h-14 w-24 sm:w-28" />
+        <SakuraSprig flip className="pointer-events-none absolute bottom-1 right-0 h-14 w-24 sm:w-28" />
       </div>
     </footer>
   );

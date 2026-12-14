@@ -20,8 +20,25 @@ function subscribe(listener: () => void) {
   };
 }
 
+// Storage is best-effort: when the browser blocks localStorage (it can
+// throw), the choice still works for this page view from memory.
+let pausedInMemory = false;
+
 function readPaused() {
-  return window.localStorage.getItem(PETALS_STORAGE_KEY) === "true";
+  try {
+    return window.localStorage.getItem(PETALS_STORAGE_KEY) === "true";
+  } catch {
+    return pausedInMemory;
+  }
+}
+
+function writePaused(paused: boolean) {
+  pausedInMemory = paused;
+  try {
+    window.localStorage.setItem(PETALS_STORAGE_KEY, String(paused));
+  } catch {
+    // Keep the in-memory choice only.
+  }
 }
 
 export function PetalsToggle() {
@@ -32,7 +49,7 @@ export function PetalsToggle() {
   }, [paused]);
 
   function toggle() {
-    window.localStorage.setItem(PETALS_STORAGE_KEY, String(!paused));
+    writePaused(!paused);
     listeners.forEach((listener) => listener());
   }
 
