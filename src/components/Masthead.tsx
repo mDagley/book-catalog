@@ -20,7 +20,7 @@ import { PandaStamp } from "@/components/PandaStamp";
 export function Masthead() {
   return (
     <div className="border-b border-dashed border-perforation px-4 py-2">
-      <div className="mx-auto flex max-w-2xl items-center">
+      <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
         <Link
           href="/"
           // inline-flex so the focus ring wraps just the stamp and wordmark,
@@ -31,6 +31,16 @@ export function Masthead() {
           <span className="font-display text-sm font-semibold tracking-wide text-foreground-strong">
             Book Catalog
           </span>
+        </Link>
+        {/* How-to page for people and for AI agents using the site (see
+            src/app/help/page.tsx). On every page so an agent can always find
+            it; the link is harmless on /login, where middleware sends it
+            back to the login form. */}
+        <Link
+          href="/help"
+          className="rounded text-sm text-link underline focus:outline-none focus:ring-1 focus:ring-accent"
+        >
+          Help
         </Link>
       </div>
     </div>

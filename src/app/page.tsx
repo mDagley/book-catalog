@@ -81,7 +81,10 @@ export default async function HomePage({
       </form>
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-4">
+          <Link href="/books/new" className="text-link underline">
+            Add a book
+          </Link>
           <Link href="/books" className="text-link underline">
             Manage all books
           </Link>

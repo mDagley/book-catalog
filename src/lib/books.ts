@@ -53,7 +53,19 @@ export function parseCopyFields(
 }
 
 export async function createBookWithCopyData(
-  input: { title: string; author: string; isbn: string; coverImagePath?: string } & CopyFieldsInput,
+  input: {
+    title: string;
+    author: string;
+    isbn: string;
+    coverImagePath?: string;
+    // Set when the title came from the add-book page's lookup (a canonical
+    // work title). Then an exact, case-insensitive title match against ANY
+    // existing book -- not only digitally owned ones -- attaches the new
+    // copy to it, so picking a second edition of a print book you already
+    // have adds a copy instead of a duplicate Book. Kept off for hand-typed
+    // titles so manual entry behaves exactly as before.
+    matchExistingTitle?: boolean;
+  } & CopyFieldsInput,
 ): Promise<{ bookId: string } | { error: string }> {
   const title = input.title.trim();
   const isbn = normalizeIsbn(input.isbn) || null;
@@ -97,6 +109,28 @@ export async function createBookWithCopyData(
     return { error: "Title is required" };
   }
 
+  // Lookup picks carry a real author, so a book by someone else is never the
+  // same book: used by the exact-title match below and by the fuzzy
+  // fallback after it. A book with no author on either side still matches.
+  const lookupAuthor = input.matchExistingTitle ? input.author.trim().toLowerCase() : "";
+  const authorCompatible = (bookAuthor: string | null) =>
+    !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
+
+  if (input.matchExistingTitle) {
+    const sameTitle = await prisma.book.findMany({
+      where: { title: { equals: title, mode: "insensitive" } },
+      select: { id: true, author: true },
+      orderBy: { createdAt: "asc" },
+    });
+    const existing = sameTitle.find((book) => authorCompatible(book.author));
+    if (existing) {
+      await prisma.physicalCopy.create({
+        data: { ...copyData, bookId: existing.id },
+      });
+      return { bookId: existing.id };
+    }
+  }
+
   const author = input.author.trim() || null;
 
   // Another edition of a book already in the catalog: same exact title (after
@@ -137,10 +171,13 @@ export async function createBookWithCopyData(
   // deterministically rather than depending on unspecified DB row order.
   const candidates = await prisma.book.findMany({
     where: { OR: [{ hasEbook: true }, { hasAudiobook: true }] },
-    select: { id: true, title: true },
+    select: { id: true, title: true, author: true },
     orderBy: { createdAt: "asc" },
   });
-  const titleMatch = findBestTitleMatch(candidates, title);
+  const titleMatch = findBestTitleMatch(
+    candidates.filter((book) => authorCompatible(book.author)),
+    title,
+  );
   if (titleMatch) {
     await prisma.physicalCopy.create({
       data: { ...copyData, bookId: titleMatch.id },

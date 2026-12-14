@@ -10,6 +10,7 @@ import { RunPriceTrackingButton } from "@/components/RunPriceTrackingButton";
 import { removeTbrItem } from "@/lib/actions/tbr";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
 import { TicketCard } from "@/components/ui/TicketCard";
+import { SavedNotice } from "@/components/SavedNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +26,24 @@ function anchorId(letter: string): string {
 // so it's clear where the item came from, and a Remove button -- the one way
 // to take a manual item off the list short of adding the book to the catalog.
 // Goodreads items get neither, since the next sync would just re-add them.
-function ManualItemControls({ id, title }: { id: string; title: string }) {
+function ManualItemControls({
+  id,
+  title,
+  query,
+  pendingOnly,
+}: {
+  id: string;
+  title: string;
+  query: string;
+  pendingOnly: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/70">
       <span>Added here</span>
       <form action={removeTbrItem.bind(null, id)}>
+        {/* Carried through so removing an item returns to this same view. */}
+        {query && <input type="hidden" name="q" value={query} />}
+        {pendingOnly && <input type="hidden" name="pending" value="1" />}
         <button type="submit" className="text-link underline" aria-label={`Remove ${title} from TBR`}>
           Remove
         </button>
@@ -41,9 +55,9 @@ function ManualItemControls({ id, title }: { id: string; title: string }) {
 export default async function TbrGapPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; pending?: string }>;
+  searchParams: Promise<{ q?: string; pending?: string; saved?: string }>;
 }) {
-  const { q, pending } = await searchParams;
+  const { q, pending, saved } = await searchParams;
   const query = q?.trim() ?? "";
   const pendingOnly = pending === "1";
   const fullGap = await getTbrGap(query);
@@ -60,6 +74,7 @@ export default async function TbrGapPage({
 
   return (
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
+      <SavedNotice code={saved} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-2xl font-semibold text-foreground-strong">TBR — Not Yet Owned</h1>
         <div className="flex flex-wrap items-center gap-3">
@@ -134,7 +149,12 @@ export default async function TbrGapPage({
                     )}
                     {item.addedManually && (
                       <div className="mt-1 px-1">
-                        <ManualItemControls id={item.id} title={item.title} />
+                        <ManualItemControls
+                          id={item.id}
+                          title={item.title}
+                          query={query}
+                          pendingOnly={pendingOnly}
+                        />
                       </div>
                     )}
                   </CoverGridCard>
@@ -156,7 +176,12 @@ export default async function TbrGapPage({
                     )}
                     {item.addedManually && (
                       <div className="mt-1">
-                        <ManualItemControls id={item.id} title={item.title} />
+                        <ManualItemControls
+                          id={item.id}
+                          title={item.title}
+                          query={query}
+                          pendingOnly={pendingOnly}
+                        />
                       </div>
                     )}
                   </TicketCard>

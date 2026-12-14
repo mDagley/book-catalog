@@ -45,6 +45,8 @@ export default function LoginPage() {
         <h1 className="font-display text-xl font-semibold text-foreground-strong">Book Catalog</h1>
         <input
           type="password"
+          name="password"
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Password"
@@ -52,7 +54,7 @@ export default function LoginPage() {
           className="w-full rounded-lg border border-perforation bg-background px-3 py-2 text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           autoFocus
         />
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <Button type="submit" disabled={isSubmitting} className="w-full">
           Log in
         </Button>

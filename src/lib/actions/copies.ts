@@ -25,7 +25,7 @@ export async function addCopy(
 
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
-  redirect(`/books/${bookId}`);
+  redirect(`/books/${bookId}?saved=copy-added`);
 }
 
 export async function updateCopy(
@@ -50,7 +50,7 @@ export async function updateCopy(
 
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
-  redirect(`/books/${bookId}/edit`);
+  redirect(`/books/${bookId}/edit?saved=copy`);
 }
 
 export async function deleteCopy(copyId: string, _formData: FormData): Promise<void> {
@@ -74,10 +74,13 @@ export async function deleteCopy(copyId: string, _formData: FormData): Promise<v
 
   if (bookDeleted) {
     revalidatePath("/books");
-    redirect("/books");
+    redirect("/books?saved=book-deleted");
   }
 
   revalidatePath("/books");
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
+  // Reload the book page with a confirmation (see SavedNotice) -- without a
+  // redirect the page re-rendered in place with no sign the delete worked.
+  redirect(`/books/${bookId}?saved=copy-deleted`);
 }

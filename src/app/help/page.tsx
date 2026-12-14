@@ -1,0 +1,203 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { BOOK_FIELD_HINTS } from "@/components/BookFormFields";
+import { COPY_FIELD_HINTS, FORMAT_OPTIONS } from "@/components/CopyFormFields";
+import { SAVED_MESSAGES } from "@/components/SavedNotice";
+
+export const metadata: Metadata = {
+  title: "How to use this site · Book Catalog",
+  description:
+    "How to find, add and update books in this catalog, written for people and for AI agents that use the site on the owner's behalf.",
+};
+
+// A plain-text guide to the site's forms, written so an AI agent driving a
+// browser on the owner's behalf (or a person new to the app) can add and
+// update books without guessing. It sits behind the same login as every
+// other page; it adds no new way in and describes no hidden endpoints.
+//
+// The field descriptions are pulled from the same constants the forms render
+// as on-screen hints, so this page can't drift out of step with the forms.
+
+const sectionClass = "space-y-2";
+const h2Class = "font-display text-lg font-medium text-foreground-strong";
+const listClass = "list-disc space-y-1 pl-5";
+
+function FieldList({ fields }: { fields: { name: string; label: string; hint: string }[] }) {
+  return (
+    <dl className="space-y-2">
+      {fields.map((field) => (
+        <div key={field.name}>
+          <dt className="font-medium text-foreground-strong">
+            {field.label} <span className="font-mono text-xs text-foreground/70">(name=&quot;{field.name}&quot;)</span>
+          </dt>
+          <dd className="text-foreground/80">{field.hint}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export default function HelpPage() {
+  return (
+    <main className="mx-auto max-w-2xl space-y-6 p-4 text-sm">
+      <div className="space-y-2">
+        <h1 className="font-display text-2xl font-semibold text-foreground-strong">
+          How to use this site
+        </h1>
+        <p>
+          This is a private catalog of the books the owner has: physical copies, ebooks and
+          audiobooks. This page explains how to find, add and update books. It is written for
+          people and for AI agents that use the site on the owner&apos;s behalf, through the same
+          pages and forms a person uses.
+        </p>
+        <p>
+          There is no API for agents. Use the pages below. Every page needs the owner&apos;s
+          password; the owner signs in, or types the password themselves. Never ask for the password
+          in a chat.
+        </p>
+      </div>
+
+      <section className={sectionClass} aria-labelledby="before-you-add">
+        <h2 id="before-you-add" className={h2Class}>
+          Before you add a book, check whether it is already here
+        </h2>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>
+            Go to the <Link href="/" className="text-link underline">home page</Link> and type the
+            title into the search box labelled &quot;Do I already own this?&quot;, then press Search.
+          </li>
+          <li>
+            If the book is listed, open it and use <strong>+ Add a copy</strong> for another
+            physical copy, or <strong>Edit</strong> to fix its details. Don&apos;t add it again.
+          </li>
+          <li>If the page says &quot;No matches found.&quot;, add it as below.</li>
+        </ol>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="add-a-book">
+        <h2 id="add-a-book" className={h2Class}>
+          Add a book
+        </h2>
+        <p>
+          Open <Link href="/books/new" className="text-link underline">/books/new</Link> (&quot;Add a
+          Book&quot;). It adds the book together with one physical copy. Fill in the fields, then press{" "}
+          <strong>Save</strong>.
+        </p>
+        <FieldList
+          fields={[
+            { name: "title", label: "Title", hint: BOOK_FIELD_HINTS.title },
+            { name: "author", label: "Author", hint: BOOK_FIELD_HINTS.author },
+            { name: "isbn", label: "ISBN", hint: BOOK_FIELD_HINTS.isbn },
+            { name: "format", label: "Format", hint: COPY_FIELD_HINTS.format },
+            { name: "publisher", label: "Publisher", hint: COPY_FIELD_HINTS.publisher },
+            { name: "publishYear", label: "Publish Year", hint: COPY_FIELD_HINTS.publishYear },
+            { name: "specialNotes", label: "Special Notes", hint: COPY_FIELD_HINTS.specialNotes },
+          ]}
+        />
+        <p>Format is a dropdown with these choices:</p>
+        <ul className={listClass}>
+          {FORMAT_OPTIONS.map((opt) => (
+            <li key={opt.value}>
+              {opt.label} <span className="font-mono text-xs text-foreground/70">({opt.value})</span>
+            </li>
+          ))}
+        </ul>
+        <p>Good to know:</p>
+        <ul className={listClass}>
+          <li>
+            If a book with the same ISBN is already in the catalog, the copy is added to that book
+            instead of making a new one.
+          </li>
+          <li>
+            A title written like &quot;The Fifth Season (The Broken Earth, #1)&quot; fills in the
+            series name and number on its own.
+          </li>
+          <li>
+            The <Link href="/books/scan" className="text-link underline">scan page</Link> adds a book
+            from its barcode with a camera. Agents without a camera should use /books/new.
+          </li>
+        </ul>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="update-a-book">
+        <h2 id="update-a-book" className={h2Class}>
+          Update a book
+        </h2>
+        <ul className={listClass}>
+          <li>
+            Find the book from the home page search or{" "}
+            <Link href="/books" className="text-link underline">All Books</Link>, and open it. Its page
+            is /books/ followed by the book&apos;s id.
+          </li>
+          <li>
+            The <strong>Edit</strong> button at the top of a book&apos;s page (named &quot;Edit book
+            details&quot;) opens its edit page. There, each part saves on its own:
+            the book&apos;s title, author and ISBN; its series name and position in the series; its
+            read status and rating; and each copy. Each part has its own Save button.
+          </li>
+          <li>
+            Read status and rating normally come from Goodreads. Saving them by hand stops Goodreads
+            from changing them, until someone presses &quot;Let Goodreads manage this again&quot;.
+          </li>
+          <li>
+            <strong>+ Add a copy</strong> on the book&apos;s page adds another physical copy, using
+            the same Format, Publisher, Publish Year and Special Notes fields as above.
+          </li>
+        </ul>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="tbr">
+        <h2 id="tbr" className={h2Class}>
+          Add a book to buy (TBR)
+        </h2>
+        <p>
+          For a book the owner wants to read but doesn&apos;t own yet, use{" "}
+          <Link href="/tbr/new" className="text-link underline">/tbr/new</Link> (&quot;Add a Book to
+          Buy&quot;), not /books/new. It has the same Title, Author and ISBN fields, then an{" "}
+          <strong>Add to TBR</strong> button. The book shows on the{" "}
+          <Link href="/tbr" className="text-link underline">TBR page</Link> until a matching book is
+          added to the catalog. Books on the owner&apos;s Goodreads to-read shelf already show there on
+          their own.
+        </p>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="after-saving">
+        <h2 id="after-saving" className={h2Class}>
+          How to tell a save worked
+        </h2>
+        <p>
+          After a save, the page shows a short confirmation near the top. These are the messages you
+          may see:
+        </p>
+        <ul className={listClass}>
+          {Object.values(SAVED_MESSAGES).map((message) => (
+            <li key={message}>&quot;{message}&quot;</li>
+          ))}
+        </ul>
+        <p>
+          If a save fails, the form stays on screen with an error message under the fields, such as
+          &quot;Title is required&quot; or &quot;A valid format is required&quot;. Fix that field and
+          press Save again.
+        </p>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="leave-alone">
+        <h2 id="leave-alone" className={h2Class}>
+          Leave these to the owner unless they ask
+        </h2>
+        <ul className={listClass}>
+          <li>Delete buttons. Deleting a book&apos;s last copy removes the book.</li>
+          <li>Merging duplicate books on the duplicates page.</li>
+          <li>
+            Refresh, sync, recompute and price tracking buttons. These pull in data from Goodreads,
+            Audiobookshelf and stores.
+          </li>
+          <li>
+            Ebooks and audiobooks. They come in from Audiobookshelf on their own and aren&apos;t added
+            by hand.
+          </li>
+        </ul>
+      </section>
+    </main>
+  );
+}
