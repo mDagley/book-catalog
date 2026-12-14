@@ -7,7 +7,9 @@ import { CoverGridCard } from "@/components/CoverGridCard";
 import { RecomputeOwnershipButton } from "@/components/RecomputeOwnershipButton";
 import { RetailerPriceBadge } from "@/components/RetailerPriceBadge";
 import { RunPriceTrackingButton } from "@/components/RunPriceTrackingButton";
-import { removeTbrItem } from "@/lib/actions/tbr";
+import { removeTbrItem, setTbrPriority } from "@/lib/actions/tbr";
+import { TBR_PRIORITY_OPTIONS } from "@/components/TbrPriorityOptions";
+import type { TbrPriority } from "@prisma/client";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
 import { TicketCard } from "@/components/ui/TicketCard";
 import { SavedNotice } from "@/components/SavedNotice";
@@ -30,23 +32,47 @@ function anchorId(letter: string): string {
 // A Remove button on every TBR book -- the way to take one off the list short
 // of adding it to the catalog. Books that came from Goodreads can be removed
 // too, since no sync brings them back any more. Books added in the app also
-// get a small "Added here" label.
+// get a small "Added here" label. Each book also has a priority picker
+// (high, medium, low or not set) that saves on its own Save button.
 function TbrItemControls({
   id,
   title,
   addedManually,
+  priority,
   query,
   pendingOnly,
 }: {
   id: string;
   title: string;
   addedManually: boolean;
+  priority: TbrPriority | null;
   query: string;
   pendingOnly: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
       {addedManually && <span className="sticker sticker-aqua">Added here</span>}
+      <form action={setTbrPriority.bind(null, id)} className="flex items-center gap-1">
+        {query && <input type="hidden" name="q" value={query} />}
+        {pendingOnly && <input type="hidden" name="pending" value="1" />}
+        <label htmlFor={`priority-${id}`}>Priority</label>
+        <select
+          id={`priority-${id}`}
+          name="priority"
+          defaultValue={priority ?? ""}
+          className="rounded-xl border-2 border-perforation bg-surface px-1 py-0.5 text-xs text-foreground"
+        >
+          <option value="">Not set</option>
+          {TBR_PRIORITY_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="text-link underline" aria-label={`Save priority for ${title}`}>
+          Save
+        </button>
+      </form>
       <form action={removeTbrItem.bind(null, id)}>
         {/* Carried through so removing an item returns to this same view. */}
         {query && <input type="hidden" name="q" value={query} />}
@@ -223,6 +249,7 @@ export default async function TbrGapPage({
                         id={item.id}
                         title={item.title}
                         addedManually={item.addedManually}
+                        priority={item.priority}
                         query={query}
                         pendingOnly={pendingOnly}
                       />
@@ -258,6 +285,7 @@ export default async function TbrGapPage({
                         id={item.id}
                         title={item.title}
                         addedManually={item.addedManually}
+                        priority={item.priority}
                         query={query}
                         pendingOnly={pendingOnly}
                       />

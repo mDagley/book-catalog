@@ -2,6 +2,8 @@ export const READ_STATUS_OPTIONS = [
   { value: "TO_READ", label: "To Read" },
   { value: "READING", label: "Reading" },
   { value: "READ", label: "Read" },
+  { value: "DID_NOT_FINISH", label: "Did Not Finish" },
+  { value: "ON_HOLD", label: "On Hold" },
 ] as const;
 
 export const READ_STATUS_LABELS: Record<string, string> = Object.fromEntries(
@@ -12,6 +14,8 @@ export const STATUS_FILTER_OPTIONS = [
   { value: "to_read", label: "To Read" },
   { value: "reading", label: "Reading" },
   { value: "read", label: "Read" },
+  { value: "did_not_finish", label: "Did Not Finish" },
+  { value: "on_hold", label: "On Hold" },
   { value: "unrated", label: "Unrated" },
 ] as const;
 

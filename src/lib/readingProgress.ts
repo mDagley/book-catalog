@@ -1,13 +1,28 @@
 import { prisma } from "@/lib/prisma";
 import type { ReadStatus } from "@prisma/client";
 
-export const READ_STATUS_VALUES = ["TO_READ", "READING", "READ"] as const satisfies readonly ReadStatus[];
+export const READ_STATUS_VALUES = [
+  "TO_READ",
+  "READING",
+  "READ",
+  "DID_NOT_FINISH",
+  "ON_HOLD",
+] as const satisfies readonly ReadStatus[];
 
-const READ_STATUS_RANK: Record<ReadStatus, number> = { TO_READ: 0, READING: 1, READ: 2 };
+// Did not finish and on hold are set by hand and sit between reading and
+// read: more listening doesn't undo them, but finishing the book does.
+const READ_STATUS_RANK: Record<ReadStatus, number> = {
+  TO_READ: 0,
+  READING: 1,
+  ON_HOLD: 1.5,
+  DID_NOT_FINISH: 1.5,
+  READ: 2,
+};
 
-// The further along of two statuses (read > reading > to-read > none). The
-// Audiobookshelf sync uses it so a book only ever moves forward, never
-// backward (e.g. a re-listen in progress doesn't pull a read book back).
+// The further along of two statuses (read > did not finish, on hold >
+// reading > to-read > none). The Audiobookshelf sync uses it so a book only
+// ever moves forward, never backward (e.g. a re-listen in progress doesn't
+// pull a read book back).
 export function furthestReadStatus(a: ReadStatus | null, b: ReadStatus | null): ReadStatus | null {
   if (a === null) return b;
   if (b === null) return a;
@@ -61,4 +76,44 @@ export async function updateRatingData(
 
 export async function clearReadStatusManualData(bookId: string): Promise<void> {
   await prisma.book.update({ where: { id: bookId }, data: { readStatusManual: false } });
+}
+
+// A read date typed on the edit page (YYYY-MM-DD from <input type="date">),
+// or "" to clear it. Stored as a calendar date, so no time zone moves it.
+function parseFinishedOnInput(raw: string): { value: Date | null } | { error: string } {
+  if (raw === "") return { value: null };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return { error: "Read date must be a date" };
+  const date = new Date(`${raw}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw) {
+    return { error: "Read date must be a real date" };
+  }
+  return { value: date };
+}
+
+export async function updateFinishedOnData(
+  bookId: string,
+  rawDate: string,
+): Promise<{ ok: true } | { error: string }> {
+  const parsed = parseFinishedOnInput(rawDate.trim());
+  if ("error" in parsed) return parsed;
+  await prisma.book.update({ where: { id: bookId }, data: { finishedOn: parsed.value } });
+  return { ok: true };
+}
+
+// Genre and language: free text, trimmed, "" clears it.
+export async function updateGenreLanguageData(
+  bookId: string,
+  rawGenre: string,
+  rawLanguage: string,
+): Promise<{ ok: true } | { error: string }> {
+  const genre = rawGenre.trim();
+  const language = rawLanguage.trim();
+  if (genre.length > 100 || language.length > 100) {
+    return { error: "Genre and language must be 100 characters or fewer" };
+  }
+  await prisma.book.update({
+    where: { id: bookId },
+    data: { genre: genre || null, language: language || null },
+  });
+  return { ok: true };
 }

@@ -8,6 +8,8 @@ import {
   updateReadStatus,
   updateRating,
   clearReadStatusManual,
+  updateFinishedOn,
+  updateGenreLanguage,
 } from "@/lib/actions/readingProgress";
 import { READ_STATUS_OPTIONS, RATING_OPTIONS } from "@/components/ReadingProgressFields";
 import { TicketCard } from "@/components/ui/TicketCard";
@@ -113,6 +115,62 @@ export default async function EditBookPage({
             </Button>
           </form>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={updateFinishedOn.bind(null, book.id)} className="flex items-center gap-2">
+            <label htmlFor="finishedOn" className="text-sm font-medium text-foreground">
+              Read date
+            </label>
+            <input
+              id="finishedOn"
+              name="finishedOn"
+              type="date"
+              defaultValue={book.finishedOn ? book.finishedOn.toISOString().slice(0, 10) : ""}
+              className={selectClass}
+            />
+            <Button type="submit" variant="secondary">
+              Save<span className="sr-only"> read date</span>
+            </Button>
+          </form>
+          <span className="text-xs text-foreground-muted">
+            Leave blank to use the Audiobookshelf finish date, if there is one.
+          </span>
+        </div>
+      </TicketCard>
+
+      <TicketCard as="div" className="space-y-2 p-3">
+        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Genre and Language</h2>
+        <form action={updateGenreLanguage.bind(null, book.id)} className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="genre" className="text-sm font-medium text-foreground">
+              Genre
+            </label>
+            <input
+              id="genre"
+              name="genre"
+              type="text"
+              maxLength={100}
+              defaultValue={book.genre ?? ""}
+              className={selectClass}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="language" className="text-sm font-medium text-foreground">
+              Language
+            </label>
+            <input
+              id="language"
+              name="language"
+              type="text"
+              maxLength={100}
+              defaultValue={book.language ?? ""}
+              className={selectClass}
+            />
+          </div>
+          <Button type="submit" variant="secondary">
+            Save<span className="sr-only"> genre and language</span>
+          </Button>
+        </form>
       </TicketCard>
 
       {book.copies.length > 0 && (

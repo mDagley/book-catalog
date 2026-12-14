@@ -99,8 +99,8 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Book One", author: "Author One", isbn: "111", narrator: null },
-      { absItemId: "item-2", title: "Book Two", author: "Author Two", isbn: null, narrator: null },
+      { absItemId: "item-1", title: "Book One", author: "Author One", isbn: "111", narrator: null, duration: null },
+      { absItemId: "item-2", title: "Book Two", author: "Author Two", isbn: null, narrator: null, duration: null },
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -135,7 +135,7 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "043965548X", narrator: null },
+      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "043965548X", narrator: null, duration: null },
     ]);
   });
 
@@ -158,8 +158,25 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "9780765326355", narrator: null },
+      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "9780765326355", narrator: null, duration: null },
     ]);
+  });
+
+  it("keeps an audiobook's length in seconds when Audiobookshelf reports one", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        results: [
+          { id: "item-1", media: { duration: 36125.5, metadata: { title: "Long Listen" } } },
+          { id: "item-2", media: { duration: 0, metadata: { title: "No Length" } } },
+        ],
+        total: 2,
+      }),
+    } as Response);
+
+    const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
+
+    expect(items.map((i) => i.duration)).toEqual([36125.5, null]);
   });
 
   it("stores a blank author as null rather than an empty string", async () => {

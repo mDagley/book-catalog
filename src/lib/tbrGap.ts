@@ -1,3 +1,4 @@
+import type { TbrPriority } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isTitleMatch, normalizeTitle } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
@@ -22,6 +23,8 @@ export interface TbrGapItem {
   // that came from the Goodreads to-read shelf before that sync was removed.
   // Either kind can be removed in the app.
   addedManually: boolean;
+  // High, medium or low, set on the TBR page; null when not set.
+  priority: TbrPriority | null;
   retailerMatches: TbrGapRetailerMatch[];
 }
 
@@ -120,6 +123,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       coverImagePath: true,
       isbn: true,
       source: true,
+      priority: true,
       retailerMatches: {
         // A rejected match is a settled decision -- it should never render
         // as a confirm/reject prompt (already decided) or a price badge,
@@ -149,6 +153,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       coverImagePath: tbr.coverImagePath,
       isbn: tbr.isbn,
       addedManually: tbr.source === "MANUAL",
+      priority: tbr.priority,
       retailerMatches: tbr.retailerMatches.map((m) => ({
         id: m.id,
         retailer: m.retailer,

@@ -19,6 +19,8 @@ const STATUS_CLASS = {
   READ: "sticker sticker-mint",
   READING: "sticker sticker-pink",
   TO_READ: "sticker sticker-lavender",
+  DID_NOT_FINISH: "sticker sticker-paper",
+  ON_HOLD: "sticker sticker-butter",
 } satisfies Record<ReadStatus, string>;
 
 export interface MetaPart {
