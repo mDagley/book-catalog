@@ -5,7 +5,7 @@
 Bring the cover-forward grid layout from the user's other project (`family-book-club`, `/suggestions` page, source at `../BookClub`) into this catalog's browse experience. Scope, per the user's answers during brainstorming:
 
 - **Layout only.** Keep this app's existing "Sakura Postal / Library Ticket" theme (light postal palette, dashed-perforation card borders, panda stamp). No dark theme, no vote arrows, no genre tags — those are `family-book-club` concepts this catalog doesn't have.
-- **Applies everywhere** book listings appear: `/books`, `/` (home search), `/books/[id]` detail, `/books/duplicates`.
+- **Route-specific scope:** `/books` and `/` (home search) gain a grid/list toggle; `/books/[id]` detail gets a poster-sized cover; `/books/duplicates` remains a list and gains candidate thumbnails.
 
 Reference material used: a live walkthrough of `/suggestions` (grid and list views) and the actual source — `src/components/suggestions/CoverCard.vue` and `CoverGrid.vue` in `../BookClub` — not just the screenshot.
 
