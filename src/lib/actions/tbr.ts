@@ -35,10 +35,13 @@ export async function addTbrItem(
       notice: `Added, but it matches "${result.alreadyOwnedAs}", which is already in your catalog, so it won't show on the not-yet-owned list.`,
     };
   }
-  redirect("/tbr");
+  redirect("/tbr?saved=tbr-added");
 }
 
 export async function removeTbrItem(id: string): Promise<void> {
   await removeManualTbrItem(id);
   revalidatePath("/tbr");
+  // Reload with a confirmation (see SavedNotice) so the removal is visible
+  // to screen readers and AI agents, not just as a row disappearing.
+  redirect("/tbr?saved=tbr-removed");
 }

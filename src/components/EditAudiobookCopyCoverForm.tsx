@@ -13,6 +13,10 @@ interface EditAudiobookCopyCoverFormProps {
   bookId: string;
   currentCoverPath: string | null;
   bookIsbn: string | null;
+  // Names the copy for screen readers and AI agents (e.g. "ebook #2"), so
+  // the several "Save" buttons on the edit page are told apart. Rendered
+  // as visually hidden text, so the button still looks the same.
+  label?: string;
 }
 
 export function EditAudiobookCopyCoverForm({
@@ -20,6 +24,7 @@ export function EditAudiobookCopyCoverForm({
   bookId,
   currentCoverPath,
   bookIsbn,
+  label,
 }: EditAudiobookCopyCoverFormProps) {
   const updateThisCopy = updateAudiobookCopyCover.bind(null, copyId, bookId);
   const [state, formAction, isPending] = useActionState(updateThisCopy, initialState);
@@ -32,9 +37,17 @@ export function EditAudiobookCopyCoverForm({
         bookIsbn={bookIsbn}
         onBusyChange={setIsPreparingCover}
       />
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
       <Button type="submit" disabled={isPending || isPreparingCover} className="w-full">
-        {isPending ? "Saving..." : isPreparingCover ? "Preparing cover..." : "Save"}
+        {isPending ? (
+          "Saving..."
+        ) : isPreparingCover ? (
+          "Preparing cover..."
+        ) : (
+          <>
+            Save{label && <span className="sr-only"> {label}</span>}
+          </>
+        )}
       </Button>
     </form>
   );

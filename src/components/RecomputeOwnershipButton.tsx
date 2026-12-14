@@ -56,7 +56,7 @@ export function RecomputeOwnershipButton() {
       <Button type="button" variant="secondary" onClick={handleRecompute} disabled={isRunning}>
         {isRunning ? "Recomputing..." : "Recompute ownership"}
       </Button>
-      {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-sm text-red-600">{error}</p>}
       {summary && <p className="mt-1 text-sm text-foreground/70">{summary}</p>}
     </div>
   );

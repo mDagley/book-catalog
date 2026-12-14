@@ -10,6 +10,7 @@ import { RunPriceTrackingButton } from "@/components/RunPriceTrackingButton";
 import { removeTbrItem } from "@/lib/actions/tbr";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
 import { TicketCard } from "@/components/ui/TicketCard";
+import { SavedNotice } from "@/components/SavedNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -41,9 +42,9 @@ function ManualItemControls({ id, title }: { id: string; title: string }) {
 export default async function TbrGapPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; pending?: string }>;
+  searchParams: Promise<{ q?: string; pending?: string; saved?: string }>;
 }) {
-  const { q, pending } = await searchParams;
+  const { q, pending, saved } = await searchParams;
   const query = q?.trim() ?? "";
   const pendingOnly = pending === "1";
   const fullGap = await getTbrGap(query);
@@ -60,6 +61,7 @@ export default async function TbrGapPage({
 
   return (
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
+      <SavedNotice code={saved} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-2xl font-semibold text-foreground-strong">TBR — Not Yet Owned</h1>
         <div className="flex flex-wrap items-center gap-3">

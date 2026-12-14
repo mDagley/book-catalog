@@ -25,3 +25,21 @@ describe("CopyFormFields", () => {
     }
   });
 });
+
+describe("CopyFormFields hints", () => {
+  it("ties each field to its hint with aria-describedby", () => {
+    const html = renderToStaticMarkup(<CopyFormFields />);
+    for (const field of ["format", "publisher", "publishYear", "specialNotes"]) {
+      expect(html).toContain(`aria-describedby="${field}-hint"`);
+      expect(html).toContain(`id="${field}-hint"`);
+    }
+  });
+
+  it("prefixes hint ids too, so two instances never share one", () => {
+    const html = renderToStaticMarkup(<CopyFormFields idPrefix="copy-a" />);
+    for (const field of ["format", "publisher", "publishYear", "specialNotes"]) {
+      expect(html).toContain(`aria-describedby="copy-a-${field}-hint"`);
+      expect(html).toContain(`id="copy-a-${field}-hint"`);
+    }
+  });
+});
