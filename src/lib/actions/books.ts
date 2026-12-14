@@ -119,7 +119,7 @@ export async function createBookFromScan(
 
   const scanAnother = formData.get("scanAnother") === "true";
   revalidatePath("/books");
-  redirect(scanAnother ? "/books/scan" : `/books/${result.bookId}?saved=added`);
+  redirect(scanAnother ? "/books/scan?saved=scan-added" : `/books/${result.bookId}?saved=added`);
 }
 
 export async function updateBook(

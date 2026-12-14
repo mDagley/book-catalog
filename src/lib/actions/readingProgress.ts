@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import {
   updateReadStatusData,
   updateRatingData,
@@ -18,6 +19,9 @@ export async function updateReadStatus(bookId: string, formData: FormData): Prom
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
   revalidatePath("/");
+  // These controls live on the edit page; reload it with a confirmation
+  // (see SavedNotice), which also replaces any earlier ?saved= message.
+  redirect(`/books/${bookId}/edit?saved=read-status`);
 }
 
 export async function updateRating(bookId: string, formData: FormData): Promise<void> {
@@ -26,16 +30,19 @@ export async function updateRating(bookId: string, formData: FormData): Promise<
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
   revalidatePath("/");
+  redirect(`/books/${bookId}/edit?saved=rating`);
 }
 
 export async function clearReadStatusManual(bookId: string): Promise<void> {
   await clearReadStatusManualData(bookId);
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
+  redirect(`/books/${bookId}/edit?saved=read-status-synced`);
 }
 
 export async function clearRatingManual(bookId: string): Promise<void> {
   await clearRatingManualData(bookId);
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
+  redirect(`/books/${bookId}/edit?saved=rating-synced`);
 }

@@ -23,6 +23,13 @@ export const SAVED_MESSAGES = {
   cover: "Saved. The cover was updated.",
   "tbr-added": "Saved. The book was added to your TBR as a book to buy.",
   "tbr-removed": "Removed. The book was taken off your TBR.",
+  "tbr-not-removed":
+    "Nothing was removed. That book was already gone, or it now comes from your Goodreads to-read shelf, so it stays on the TBR.",
+  "read-status": "Saved. The read status was updated.",
+  rating: "Saved. The rating was updated.",
+  "read-status-synced": "Saved. Goodreads will manage the read status again.",
+  "rating-synced": "Saved. Goodreads will manage the rating again.",
+  "scan-added": "Saved. A copy of that book is now in your catalog. Scan the next one.",
 } as const;
 
 export type SavedCode = keyof typeof SAVED_MESSAGES;

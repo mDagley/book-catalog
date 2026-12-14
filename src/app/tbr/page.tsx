@@ -26,11 +26,24 @@ function anchorId(letter: string): string {
 // so it's clear where the item came from, and a Remove button -- the one way
 // to take a manual item off the list short of adding the book to the catalog.
 // Goodreads items get neither, since the next sync would just re-add them.
-function ManualItemControls({ id, title }: { id: string; title: string }) {
+function ManualItemControls({
+  id,
+  title,
+  query,
+  pendingOnly,
+}: {
+  id: string;
+  title: string;
+  query: string;
+  pendingOnly: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/70">
       <span>Added here</span>
       <form action={removeTbrItem.bind(null, id)}>
+        {/* Carried through so removing an item returns to this same view. */}
+        {query && <input type="hidden" name="q" value={query} />}
+        {pendingOnly && <input type="hidden" name="pending" value="1" />}
         <button type="submit" className="text-link underline" aria-label={`Remove ${title} from TBR`}>
           Remove
         </button>
@@ -136,7 +149,12 @@ export default async function TbrGapPage({
                     )}
                     {item.addedManually && (
                       <div className="mt-1 px-1">
-                        <ManualItemControls id={item.id} title={item.title} />
+                        <ManualItemControls
+                          id={item.id}
+                          title={item.title}
+                          query={query}
+                          pendingOnly={pendingOnly}
+                        />
                       </div>
                     )}
                   </CoverGridCard>
@@ -158,7 +176,12 @@ export default async function TbrGapPage({
                     )}
                     {item.addedManually && (
                       <div className="mt-1">
-                        <ManualItemControls id={item.id} title={item.title} />
+                        <ManualItemControls
+                          id={item.id}
+                          title={item.title}
+                          query={query}
+                          pendingOnly={pendingOnly}
+                        />
                       </div>
                     )}
                   </TicketCard>
