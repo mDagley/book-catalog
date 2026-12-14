@@ -11,6 +11,16 @@ import { PandaStamp } from "@/components/PandaStamp";
 import { CoverThumbnail } from "@/components/CoverThumbnail";
 import { bookIsbns } from "@/lib/editions";
 import { SavedNotice } from "@/components/SavedNotice";
+import {
+  describeAbsProgress,
+  formatDay,
+  formatListeningTime,
+  formatPosition,
+} from "@/lib/listeningFormat";
+
+// Enough to see recent listening without a very long page; the heading still
+// gives the full count.
+const SESSIONS_SHOWN = 50;
 
 export default async function BookDetailPage({
   params,
@@ -33,6 +43,21 @@ export default async function BookDetailPage({
   if (!book) {
     notFound();
   }
+
+  // Audiobookshelf listening sessions for this book's ebook/audiobook copies,
+  // newest first (see src/lib/absHistory.ts).
+  const absItemIds = [...book.ebookCopies, ...book.audiobookCopies].map((c) => c.absItemId);
+  const sessionWhere = { absItemId: { in: absItemIds } };
+  const [listeningSessions, listeningSessionCount] = await Promise.all([
+    absItemIds.length > 0
+      ? prisma.listeningSession.findMany({
+          where: sessionWhere,
+          orderBy: { startedAt: "desc" },
+          take: SESSIONS_SHOWN,
+        })
+      : [],
+    absItemIds.length > 0 ? prisma.listeningSession.count({ where: sessionWhere }) : 0,
+  ]);
 
   const heroCoverPath = resolveListingCover(book);
   // Main ISBN first, then any other edition's. Each copy card below shows
@@ -183,6 +208,7 @@ export default async function BookDetailPage({
           <ul className="space-y-3">
             {book.ebookCopies.map((copy) => (
               <TicketCard key={copy.id} className="p-3">
+                <AbsProgressLine copy={copy} />
                 {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
                 {copy.coverImagePath ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -214,6 +240,7 @@ export default async function BookDetailPage({
           <ul className="space-y-3">
             {book.audiobookCopies.map((copy) => (
               <TicketCard key={copy.id} className="p-3">
+                <AbsProgressLine copy={copy} />
                 {copy.narrator && <p className="mb-1 text-sm text-foreground">Narrated by {copy.narrator}</p>}
                 {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
                 {copy.coverImagePath ? (
@@ -237,6 +264,50 @@ export default async function BookDetailPage({
           </ul>
         </>
       )}
+
+      {listeningSessionCount > 0 && (
+        <section className="mt-6" aria-labelledby="listening-sessions">
+          <h2
+            id="listening-sessions"
+            className="mb-2 font-display text-lg font-medium text-foreground-strong"
+          >
+            Listening sessions ({listeningSessionCount})
+          </h2>
+          {listeningSessionCount > listeningSessions.length && (
+            <p className="mb-2 text-sm text-foreground/70">
+              Showing the {listeningSessions.length} most recent, from Audiobookshelf.
+            </p>
+          )}
+          <ul className="divide-y divide-perforation text-sm">
+            {listeningSessions.map((session) => (
+              <li key={session.id} className="flex flex-wrap justify-between gap-x-4 py-2">
+                <span className="text-foreground">{formatDay(session.day)}</span>
+                <span className="text-foreground/70">
+                  {formatListeningTime(session.secondsListened)}, {formatPosition(session.startPosition)}{" "}
+                  to {formatPosition(session.endPosition)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
+}
+
+// A copy's progress from Audiobookshelf, e.g. "Finished Nov 20, 2026" or
+// "42% done, started Nov 1, 2026". Nothing when Audiobookshelf has none.
+function AbsProgressLine({
+  copy,
+}: {
+  copy: {
+    absProgress: number | null;
+    absFinished: boolean;
+    absStartedAt: Date | null;
+    absFinishedAt: Date | null;
+  };
+}) {
+  const text = describeAbsProgress(copy);
+  if (!text) return null;
+  return <p className="mb-1 text-sm font-medium text-foreground">{text}</p>;
 }

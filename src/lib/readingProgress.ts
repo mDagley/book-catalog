@@ -3,6 +3,18 @@ import type { ReadStatus } from "@prisma/client";
 
 export const READ_STATUS_VALUES = ["TO_READ", "READING", "READ"] as const satisfies readonly ReadStatus[];
 
+const READ_STATUS_RANK: Record<ReadStatus, number> = { TO_READ: 0, READING: 1, READ: 2 };
+
+// The further along of two statuses (read > reading > to-read > none). Used
+// where two syncs both have a say in a book's status -- Goodreads shelves and
+// Audiobookshelf progress -- so neither one can move the book backward and
+// they never undo each other.
+export function furthestReadStatus(a: ReadStatus | null, b: ReadStatus | null): ReadStatus | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return READ_STATUS_RANK[b] > READ_STATUS_RANK[a] ? b : a;
+}
+
 function parseReadStatusInput(raw: string): { value: ReadStatus | null } | { error: string } {
   if (raw === "") return { value: null };
   if ((READ_STATUS_VALUES as readonly string[]).includes(raw)) {

@@ -46,6 +46,13 @@ model Book {
 
   readStatus       ReadStatus?
   readStatusManual Boolean     @default(false)
+  // How far the owner has got in this book according to Audiobookshelf's
+  // listening/reading progress on its ebook and audiobook copies (READING
+  // once any copy has progress, READ once any copy is marked finished).
+  // Persisted at sync time; see src/lib/absHistory.ts. readStatus itself
+  // takes the furthest along of this and the Goodreads shelf, unless
+  // readStatusManual.
+  absReadStatus    ReadStatus?
   rating           Int?
   ratingManual     Boolean     @default(false)
 
@@ -126,6 +133,13 @@ model EbookCopy {
   coverFetchFailureReason String?
   // This edition's own ISBN, from Audiobookshelf's metadata (see Book.isbn).
   isbn                    String?
+  // This copy's progress from Audiobookshelf for the ABS_TOKEN's user
+  // (src/lib/absHistory.ts). Null/false when Audiobookshelf has none.
+  absProgress          Float?
+  absFinished          Boolean   @default(false)
+  absStartedAt         DateTime?
+  absFinishedAt        DateTime?
+  absProgressUpdatedAt DateTime?
   createdAt               DateTime  @default(now())
 
   @@index([bookId])
@@ -148,10 +162,38 @@ model AudiobookCopy {
   // Who reads this recording, as Audiobookshelf lists it (several names are
   // comma-separated).
   narrator                String?
+  // This copy's progress from Audiobookshelf for the ABS_TOKEN's user
+  // (src/lib/absHistory.ts). Null/false when Audiobookshelf has none.
+  absProgress          Float?
+  absFinished          Boolean   @default(false)
+  absStartedAt         DateTime?
+  absFinishedAt        DateTime?
+  absProgressUpdatedAt DateTime?
   createdAt               DateTime  @default(now())
 
   @@index([bookId])
   @@index([isbn])
+}
+
+// One Audiobookshelf listening session (a stretch of playback) for the
+// ABS_TOKEN's user, kept only for items linked to an ebook/audiobook copy
+// here. `id` is Audiobookshelf's own session id, so re-syncing updates a row
+// instead of duplicating it. Deliberately not exposed on the public shelf.
+model ListeningSession {
+  id              String   @id
+  absItemId       String
+  // The day Audiobookshelf filed the session under (YYYY-MM-DD, in the
+  // Audiobookshelf server's own time zone).
+  day             String
+  startedAt       DateTime
+  endedAt         DateTime
+  secondsListened Int
+  // Positions in the recording, in seconds.
+  startPosition   Float
+  endPosition     Float
+  createdAt       DateTime @default(now())
+
+  @@index([absItemId, startedAt])
 }
 
 model GoodreadsTbrItem {

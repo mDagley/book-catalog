@@ -7,6 +7,7 @@ import { deleteCoverImage } from "@/lib/coverStorage";
 import { lookupIsbn } from "@/lib/isbnLookup";
 import { saveCoverFromUrl } from "@/lib/books";
 import { fetchWithTimeout, isTimeoutError } from "@/lib/fetchWithTimeout";
+import { furthestReadStatus } from "@/lib/readingProgress";
 
 export interface GoodreadsBook {
   title: string;
@@ -163,6 +164,7 @@ interface StatusSyncBook {
   title: string;
   readStatus: ReadStatus | null;
   readStatusManual: boolean;
+  absReadStatus: ReadStatus | null;
   rating: number | null;
   ratingManual: boolean;
 }
@@ -172,6 +174,7 @@ const STATUS_SYNC_BOOK_SELECT = {
   title: true,
   readStatus: true,
   readStatusManual: true,
+  absReadStatus: true,
   rating: true,
   ratingManual: true,
 } as const;
@@ -232,8 +235,13 @@ async function applyShelfToBooks(
     if (!match) continue;
 
     const data: { readStatus?: ReadStatus; rating?: number } = {};
-    if (!match.readStatusManual && match.readStatus !== targetStatus) {
-      data.readStatus = targetStatus;
+    // Audiobookshelf progress also has a say (src/lib/absHistory.ts): the
+    // book gets whichever of the two is further along, so a book finished in
+    // Audiobookshelf but still on the to-read shelf stays read, and the two
+    // syncs never flip it back and forth.
+    const bookStatus = furthestReadStatus(targetStatus, match.absReadStatus) ?? targetStatus;
+    if (!match.readStatusManual && match.readStatus !== bookStatus) {
+      data.readStatus = bookStatus;
     }
     if (!match.ratingManual && item.rating !== null && match.rating !== item.rating) {
       data.rating = item.rating;

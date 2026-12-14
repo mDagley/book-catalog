@@ -5,6 +5,7 @@ import {
   updateRatingData,
   clearReadStatusManualData,
   clearRatingManualData,
+  furthestReadStatus,
 } from "@/lib/readingProgress";
 
 afterEach(async () => {
@@ -114,5 +115,20 @@ describe("clearRatingManualData", () => {
     const updated = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(updated.rating).toBe(3);
     expect(updated.ratingManual).toBe(false);
+  });
+});
+
+describe("furthestReadStatus", () => {
+  it("picks the status further along, whichever side it's on", () => {
+    expect(furthestReadStatus("TO_READ", "READING")).toBe("READING");
+    expect(furthestReadStatus("READ", "READING")).toBe("READ");
+    expect(furthestReadStatus("READING", "READ")).toBe("READ");
+    expect(furthestReadStatus("TO_READ", "TO_READ")).toBe("TO_READ");
+  });
+
+  it("treats no status as behind every status", () => {
+    expect(furthestReadStatus(null, "TO_READ")).toBe("TO_READ");
+    expect(furthestReadStatus("READING", null)).toBe("READING");
+    expect(furthestReadStatus(null, null)).toBeNull();
   });
 });

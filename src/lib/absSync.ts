@@ -8,6 +8,7 @@ import { markTbrItemsOwnedByTitles, recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { parseSeriesFromTitle } from "@/lib/series";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { BOOK_ISBNS_SELECT, bookIsbns } from "@/lib/editions";
+import { applyAbsHistory, fetchAbsHistory, type AbsHistory } from "@/lib/absHistory";
 
 // Per-request limit for calls to the Audiobookshelf server. Generous for a
 // single page of 100 items on a self-hosted box, but short enough that an
@@ -475,6 +476,21 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
     }
   }
 
+  // The owner's progress and listening sessions, fetched with everything else
+  // before any write. A failure here (an older Audiobookshelf, or a token
+  // without access to them) only skips the history for this pass; it never
+  // stops the catalog itself from syncing.
+  let history: AbsHistory | null = null;
+  try {
+    history = await fetchAbsHistory(baseUrl, token);
+  } catch (err) {
+    console.warn(
+      `Skipping Audiobookshelf read statuses and listening sessions this sync: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
+
   // Backfilling covers for existing copies is independent of whether this
   // pass found any new/changed items -- it targets rows that were already
   // linked in a previous sync and just never had a cover-fetch attempt.
@@ -604,6 +620,12 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
   const syncedMediaTypes = new Set<AbsMediaType>(pendingItems.map((p) => p.mediaType));
 
   await removeStaleAbsLinks(seenItemIds, syncedMediaTypes);
+
+  // Last, so copies linked this pass get their progress right away and an
+  // unlinked copy's sessions go with it.
+  if (history) {
+    await applyAbsHistory(history);
+  }
 
   return { synced };
 }
