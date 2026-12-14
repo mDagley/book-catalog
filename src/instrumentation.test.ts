@@ -9,7 +9,7 @@ vi.mock("node-cron", () => ({
 }));
 
 // Each mock records its name into a shared `order` array only after
-// resolving, and each has a distinct resolve delay -- if the three ever
+// resolving, and each has a distinct resolve delay -- if the two ever
 // ran concurrently instead of sequentially, a longer-delayed earlier call
 // could finish after a shorter-delayed later one, and `order` would come
 // out of sequence.
@@ -20,18 +20,10 @@ vi.mock("@/lib/absSync", () => ({
     return { synced: 0 };
   }),
 }));
-vi.mock("@/lib/goodreadsSync", () => ({
-  syncGoodreadsTbr: vi.fn(async () => {
-    await new Promise((r) => setTimeout(r, 10));
-    order.push("goodreads");
-    return { synced: 0 };
-  }),
-}));
-vi.mock("@/lib/ownedPhysicalSync", () => ({
-  syncOwnedPhysicalBooks: vi.fn(async () => {
+vi.mock("@/lib/tbrCovers", () => ({
+  fetchMissingTbrCovers: vi.fn(async () => {
     await new Promise((r) => setTimeout(r, 5));
-    order.push("owned-physical");
-    return { synced: 0 };
+    order.push("tbr-covers");
   }),
 }));
 vi.mock("@/lib/priceTracking", () => ({
@@ -60,7 +52,6 @@ beforeEach(() => {
   process.env.NEXT_RUNTIME = "nodejs";
   process.env.ABS_URL = "https://abs.example.com";
   process.env.ABS_TOKEN = "token";
-  process.env.GOODREADS_USER_ID = "1993628";
 });
 
 afterEach(() => {
@@ -68,8 +59,9 @@ afterEach(() => {
   vi.resetModules();
 });
 
-// A single cron job runs all three syncs (ABS, Goodreads, owned-physical)
-// sequentially. This used to be two separate cron.schedule() calls on
+// A single cron job runs the ABS sync and then the TBR cover fetch
+// sequentially (the Goodreads syncs it also ran were removed when Goodreads
+// retired its shelf feeds in October 2026). This used to be two separate cron.schedule() calls on
 // offset-but-still-periodic expressions -- an offset only reduces the
 // chance the ABS and Goodreads syncs' heavy sequential DB work overlaps, it
 // doesn't prevent it (e.g. a slow ABS run could still be in progress when
@@ -83,7 +75,7 @@ afterEach(() => {
 // A second, separate daily cron job handles TBR retailer price tracking
 // (matching, scraping, and the price-drop email digest) -- kept out of the
 // 30-minute job so a slow/failing retailer scrape can never delay or block
-// the ABS/Goodreads syncs, and vice versa. Its own sync/scrape/digest
+// the ABS sync, and vice versa. Its own sync/scrape/digest
 // behavior is covered in priceTracking.test.ts and emailDigest.test.ts, so
 // this file only verifies the job is registered with the right schedule.
 describe("register", () => {
@@ -96,17 +88,27 @@ describe("register", () => {
     expect(scheduleMock.mock.calls[1][0]).toBe("0 6 * * *");
   });
 
-  it("runs the ABS, Goodreads, and owned-physical syncs sequentially, never concurrently", async () => {
+  it("runs the ABS sync and then the TBR cover fetch, never concurrently", async () => {
     const { register } = await import("@/instrumentation");
     await register();
 
     const [, callback] = scheduleMock.mock.calls[0];
     await callback();
 
-    // Despite owned-physical resolving fastest and ABS resolving slowest
-    // when run in isolation, sequential awaiting means they still complete
-    // in call order -- abs, then goodreads, then owned-physical.
-    expect(order).toEqual(["abs", "goodreads", "owned-physical"]);
+    // The cover fetch resolves faster than ABS in isolation, so finishing
+    // in call order shows they're awaited one after the other.
+    expect(order).toEqual(["abs", "tbr-covers"]);
+  });
+
+  it("still fetches TBR covers when the ABS sync isn't configured", async () => {
+    delete process.env.ABS_URL;
+    const { register } = await import("@/instrumentation");
+    await register();
+
+    const [, callback] = scheduleMock.mock.calls[0];
+    await callback();
+
+    expect(order).toEqual(["tbr-covers"]);
   });
 
   it("skips the daily price-tracking run and releases nothing when the shared lock is already held", async () => {

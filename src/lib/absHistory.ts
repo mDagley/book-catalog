@@ -222,9 +222,8 @@ function progressUpdate(
 // Read status: Book.absReadStatus records what Audiobookshelf says. When the
 // owner hasn't set the status by hand, Book.readStatus only ever moves
 // FORWARD here (to-read -> reading -> read): a re-listen in progress never
-// pulls a book Goodreads calls read back to reading, and the Goodreads sync
-// in turn takes the furthest along of its shelf and absReadStatus, so the two
-// syncs can't undo each other every half hour.
+// pulls a book already marked read (by hand, or by Goodreads before that sync
+// ended) back to reading.
 export async function applyAbsHistory(history: AbsHistory): Promise<void> {
   const progressByItem = new Map(history.progress.map((p) => [p.absItemId, p]));
 

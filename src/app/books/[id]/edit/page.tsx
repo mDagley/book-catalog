@@ -8,7 +8,6 @@ import {
   updateReadStatus,
   updateRating,
   clearReadStatusManual,
-  clearRatingManual,
 } from "@/lib/actions/readingProgress";
 import { READ_STATUS_OPTIONS, RATING_OPTIONS } from "@/components/ReadingProgressFields";
 import { TicketCard } from "@/components/ui/TicketCard";
@@ -80,12 +79,12 @@ export default async function EditBookPage({
             </Button>
           </form>
           <span className="text-xs text-foreground/70">
-            {book.readStatusManual ? "Manually set" : "Synced from Goodreads and Audiobookshelf"}
+            {book.readStatusManual ? "Manually set" : "Synced from Audiobookshelf"}
           </span>
           {book.readStatusManual && (
             <form action={clearReadStatusManual.bind(null, book.id)}>
               <button type="submit" className="text-xs text-link underline">
-                Let the syncs manage this again
+                Let Audiobookshelf manage this again
               </button>
             </form>
           )}
@@ -113,16 +112,6 @@ export default async function EditBookPage({
               Save<span className="sr-only"> rating</span>
             </Button>
           </form>
-          <span className="text-xs text-foreground/70">
-            {book.ratingManual ? "Manually set" : "Synced from Goodreads"}
-          </span>
-          {book.ratingManual && (
-            <form action={clearRatingManual.bind(null, book.id)}>
-              <button type="submit" className="text-xs text-link underline">
-                Let Goodreads manage this again
-              </button>
-            </form>
-          )}
         </div>
       </TicketCard>
 

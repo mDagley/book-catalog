@@ -4,7 +4,6 @@ import {
   updateReadStatusData,
   updateRatingData,
   clearReadStatusManualData,
-  clearRatingManualData,
   furthestReadStatus,
 } from "@/lib/readingProgress";
 
@@ -103,18 +102,6 @@ describe("clearReadStatusManualData", () => {
     const updated = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(updated.readStatus).toBe("READ");
     expect(updated.readStatusManual).toBe(false);
-  });
-});
-
-describe("clearRatingManualData", () => {
-  it("clears the manual flag without changing the rating value", async () => {
-    const book = await createTestBook({ rating: 3, ratingManual: true });
-
-    await clearRatingManualData(book.id);
-
-    const updated = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
-    expect(updated.rating).toBe(3);
-    expect(updated.ratingManual).toBe(false);
   });
 });
 

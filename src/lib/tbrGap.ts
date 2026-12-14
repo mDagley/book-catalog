@@ -19,8 +19,8 @@ export interface TbrGapItem {
   coverImagePath: string | null;
   isbn: string | null;
   // True for a book added in the app ("Add a book to buy"), false for one
-  // from the Goodreads to-read shelf. Only manual items can be removed in the
-  // app; a shelf item would come back on the next Goodreads sync.
+  // that came from the Goodreads to-read shelf before that sync was removed.
+  // Either kind can be removed in the app.
   addedManually: boolean;
   retailerMatches: TbrGapRetailerMatch[];
 }
