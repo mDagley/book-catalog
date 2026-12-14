@@ -1,6 +1,7 @@
+import { PandaStamp } from "@/components/PandaStamp";
 const SIZE_CLASSES = {
-  default: "h-32 w-24 rounded",
-  compact: "h-16 w-12 rounded",
+  default: "h-32 w-24 rounded-xl",
+  compact: "h-16 w-12 rounded-lg",
   poster: "aspect-[2/3] w-full",
 } as const;
 
@@ -22,10 +23,11 @@ export function CoverThumbnail({
   if (!coverImagePath) {
     return (
       <div
-        className={`flex ${sizeClass} shrink-0 items-center justify-center border border-dashed border-perforation bg-surface text-3xl text-foreground/40 ${className}`}
+        className={`flex ${sizeClass} shrink-0 items-center justify-center border-2 border-dashed border-perforation bg-accent-soft text-foreground-muted ${className}`}
         aria-hidden="true"
+        data-cover-placeholder=""
       >
-        📖
+        <PandaStamp className={size === "compact" ? "h-6 w-6 opacity-60" : "h-10 w-10 opacity-60"} />
       </div>
     );
   }

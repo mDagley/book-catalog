@@ -42,36 +42,34 @@ export function PublicBookCard({ book }: { book: PublicBookCardData }) {
             />
           ) : (
             <div
-              className="flex h-full w-full items-center justify-center text-3xl text-foreground/40"
+              className="flex h-full w-full items-center justify-center bg-accent-soft text-foreground-muted"
               aria-hidden="true"
             >
-              📖
+              <PandaStamp className="h-10 w-10 opacity-60" />
             </div>
           )}
           {book.readStatus === "READ" && (
             <PandaStamp
               title="Read"
-              className="absolute right-2 top-2 h-5 w-5 rounded-full bg-background/80 p-0.5 text-status-positive"
+              className="absolute right-2 top-2 h-5 w-5 rounded-full bg-surface/90 p-0.5 text-status-positive"
             />
           )}
           {book.toBuy && (
-            <span className="absolute left-2 top-2 rounded-full bg-background/80 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-foreground-strong">
-              To buy
-            </span>
+            <span className="sticker sticker-butter absolute left-2 top-2">To buy</span>
           )}
         </div>
         <div className="flex-1 space-y-1 p-2">
           <p className="line-clamp-2 font-display text-sm font-semibold text-foreground-strong">
             {book.title}
           </p>
-          {book.author && <p className="line-clamp-1 text-xs text-foreground/70">{book.author}</p>}
+          {book.author && <p className="line-clamp-1 text-xs text-foreground-muted">{book.author}</p>}
           {meta.length > 0 && (
-            <p className="font-mono text-[10px] uppercase tracking-wide text-foreground/70">
+            <p className="font-mono text-[10px] uppercase tracking-wide text-foreground-muted">
               {meta.join(" · ")}
             </p>
           )}
           {book.rating !== null && book.rating !== undefined && (
-            <p className="text-xs text-foreground/70" aria-label={`Rated ${book.rating} out of 5`}>
+            <p className="text-xs text-foreground-muted" aria-label={`Rated ${book.rating} out of 5`}>
               {ratingStars(book.rating)}
             </p>
           )}

@@ -60,7 +60,7 @@ export function RefreshSyncButton() {
       <Button type="button" variant="secondary" onClick={handleRefresh} disabled={isRefreshing}>
         {isRefreshing ? "Refreshing..." : "Refresh now"}
       </Button>
-      {error && <p role="alert" className="mt-1 text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-sm text-danger">{error}</p>}
     </div>
   );
 }

@@ -37,7 +37,7 @@ export function CatalogFilters({
 }: CatalogFiltersProps) {
   return (
     <details open={defaultOpen}>
-      <summary className="cursor-pointer select-none text-sm text-foreground/70">Filters</summary>
+      <summary className="cursor-pointer select-none text-sm text-foreground-muted">Filters</summary>
       <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-foreground">
         {OWNERSHIP_TYPE_OPTIONS.map((opt) => (
           <label key={opt.value} className="flex items-center gap-1">
@@ -63,7 +63,7 @@ export function CatalogFilters({
             {opt.label}
           </label>
         ))}
-        <span className="flex items-center gap-1 text-foreground/70">
+        <span className="flex items-center gap-1 text-foreground-muted">
           Match:
           <label className="flex items-center gap-1">
             <input
@@ -89,7 +89,7 @@ export function CatalogFilters({
         <select
           name="format"
           defaultValue={format ?? ""}
-          className="rounded-lg border border-perforation bg-background px-2 py-1 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent"
           aria-label="Filter by physical format"
         >
           <option value="">Any format</option>

@@ -55,8 +55,8 @@ export function RunPriceTrackingButton() {
       <Button type="button" variant="secondary" onClick={handleRun} disabled={isRunning}>
         {isRunning ? "Checking prices..." : "Run price check"}
       </Button>
-      {error && <p role="alert" className="mt-1 text-sm text-red-600">{error}</p>}
-      {summary && <p className="mt-1 text-sm text-foreground/70">{summary}</p>}
+      {error && <p role="alert" className="mt-1 text-sm text-danger">{error}</p>}
+      {summary && <p className="mt-1 text-sm text-foreground-muted">{summary}</p>}
     </div>
   );
 }

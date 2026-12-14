@@ -22,7 +22,7 @@ export default function ShelfLayout({ children }: { children: React.ReactNode })
         </Link>
       </nav>
       {children}
-      <p className="mt-8 text-xs text-foreground/60">A read-only view. Nothing here can be changed.</p>
+      <p className="mt-8 text-xs text-foreground-muted">A read-only view. Nothing here can be changed.</p>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getLibraryStats } from "@/lib/stats";
 import { StatTile } from "@/components/StatTile";
 import { StatBarList } from "@/components/StatBarList";
+import { EmptyState } from "@/components/Kawaii";
 
 export const dynamic = "force-dynamic";
 
@@ -12,14 +13,12 @@ export default async function StatsPage() {
     return (
       <main className="mx-auto max-w-2xl p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="font-display text-2xl font-semibold text-foreground-strong">Library Stats</h1>
+          <h1 className="page-title font-hand text-4xl text-foreground-strong">Library Stats</h1>
           <Link href="/" className="text-sm text-link underline">
             Back to search
           </Link>
         </div>
-        <p className="text-foreground/70">
-          Nothing catalogued yet — add a book and the numbers will show up here.
-        </p>
+        <EmptyState>Nothing catalogued yet — add a book and the numbers will show up here.</EmptyState>
       </main>
     );
   }
@@ -27,7 +26,7 @@ export default async function StatsPage() {
   return (
     <main className="mx-auto max-w-2xl p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold text-foreground-strong">Library Stats</h1>
+        <h1 className="page-title font-hand text-4xl text-foreground-strong">Library Stats</h1>
         <Link href="/" className="text-sm text-link underline">
           Back to search
         </Link>
@@ -45,8 +44,8 @@ export default async function StatsPage() {
       </section>
 
       <section className="mb-6">
-        <h2 className="mb-1 font-display text-lg font-semibold text-foreground-strong">Reading</h2>
-        <p className="mb-2 text-sm text-foreground/70">By book</p>
+        <h2 className="section-title mb-1 font-display text-lg font-semibold text-foreground-strong">Reading</h2>
+        <p className="mb-2 text-sm text-foreground-muted">By book</p>
         <StatBarList buckets={stats.readStatus} unit="books" />
         <h3 className="mt-4 mb-2 font-display text-base font-semibold text-foreground-strong">
           Ratings
@@ -55,13 +54,13 @@ export default async function StatsPage() {
       </section>
 
       <section className="mb-6">
-        <h2 className="mb-1 font-display text-lg font-semibold text-foreground-strong">
+        <h2 className="section-title mb-1 font-display text-lg font-semibold text-foreground-strong">
           Physical shelf
         </h2>
         {/* Stated in the UI, not just the code: these count physical copies,
             so two paperbacks of one title count twice -- unlike the
             book-level numbers above. */}
-        <p className="mb-2 text-sm text-foreground/70">By copy</p>
+        <p className="mb-2 text-sm text-foreground-muted">By copy</p>
         <StatBarList buckets={stats.formats} unit="copies" />
 
         {/* Shown when there is EITHER a decade to chart or copies missing a
@@ -76,7 +75,7 @@ export default async function StatsPage() {
             </h3>
             {stats.decades.length > 0 && <StatBarList buckets={stats.decades} unit="copies" />}
             {stats.publishYearUnknown > 0 && (
-              <p className="mt-2 text-sm text-foreground/70">
+              <p className="mt-2 text-sm text-foreground-muted">
                 {`${stats.publishYearUnknown.toLocaleString()} ${
                   stats.publishYearUnknown === 1 ? "copy has" : "copies have"
                 } no publish year recorded.`}
@@ -96,17 +95,17 @@ export default async function StatsPage() {
       </section>
 
       <section className="mb-6">
-        <h2 className="mb-1 font-display text-lg font-semibold text-foreground-strong">Authors</h2>
-        <p className="mb-2 text-sm text-foreground/70">By book</p>
+        <h2 className="section-title mb-1 font-display text-lg font-semibold text-foreground-strong">Authors</h2>
+        <p className="mb-2 text-sm text-foreground-muted">By book</p>
         {stats.topAuthors.length > 0 ? (
           <StatBarList buckets={stats.topAuthors} unit="books" />
         ) : (
-          <p className="text-sm text-foreground/70">No authors recorded yet.</p>
+          <p className="text-sm text-foreground-muted">No authors recorded yet.</p>
         )}
       </section>
 
       <section>
-        <h2 className="mb-2 font-display text-lg font-semibold text-foreground-strong">
+        <h2 className="section-title mb-2 font-display text-lg font-semibold text-foreground-strong">
           To-read shelf
         </h2>
         <div className="grid grid-cols-3 gap-3">

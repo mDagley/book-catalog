@@ -67,7 +67,7 @@ export function BarcodeScanner({ onDecode }: BarcodeScannerProps) {
   return (
     <div>
       {error && (
-        <p className="text-sm text-red-600">
+        <p className="text-sm text-danger">
           Camera error: {error}. Try &quot;enter manually&quot; below instead.
         </p>
       )}

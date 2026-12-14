@@ -20,6 +20,7 @@ import { CoverGridCard } from "@/components/CoverGridCard";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
 import { SavedNotice } from "@/components/SavedNotice";
 import { Button, BUTTON_VARIANT_CLASSES } from "@/components/ui/Button";
+import { EmptyState } from "@/components/Kawaii";
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -154,10 +155,10 @@ export default async function BooksPage({
   return (
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold text-foreground-strong">All Books</h1>
+        <h1 className="page-title font-hand text-4xl text-foreground-strong">All Books</h1>
         <Link
           href="/books/scan"
-          className={`rounded-lg px-3 py-2 text-sm font-medium ${BUTTON_VARIANT_CLASSES.primary}`}
+          className={`px-4 py-2 text-sm font-bold ${BUTTON_VARIANT_CLASSES.primary}`}
         >
           + Add a book
         </Link>
@@ -192,12 +193,12 @@ export default async function BooksPage({
             side already drops it silently, matching every other
             inapplicable-param case in this file. */}
         {activeLetter && <input type="hidden" name="startsWith" value={activeLetter} />}
-        <label className="flex items-center gap-1 text-sm text-foreground/70">
+        <label className="flex items-center gap-1 text-sm text-foreground-muted">
           Sort
           <select
             name="sort"
             defaultValue={sortBy}
-            className="rounded-lg border border-perforation bg-background px-2 py-1 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent"
           >
             {SORT_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -216,7 +217,7 @@ export default async function BooksPage({
         <Button type="submit" variant="secondary">Search</Button>
       </form>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-foreground/70">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-foreground-muted">
         <p>
           {results.length === totalCount
             ? `${totalCount} book${totalCount === 1 ? "" : "s"}`
@@ -259,7 +260,7 @@ export default async function BooksPage({
             );
           })}
           {activeLetter && (
-            <Link href={`/books?${buildBaseParams().toString()}`} className="text-foreground/70 underline">
+            <Link href={`/books?${buildBaseParams().toString()}`} className="text-foreground-muted underline">
               Clear
             </Link>
           )}
@@ -267,7 +268,7 @@ export default async function BooksPage({
       )}
 
       {results.length === 0 ? (
-        <p className="text-foreground/70">No books found.</p>
+        <EmptyState>No books found.</EmptyState>
       ) : (
         <>
           {viewMode === "grid" ? (
@@ -289,7 +290,7 @@ export default async function BooksPage({
               <Link
                 href={`/books?${loadMoreParams.toString()}`}
                 scroll={false}
-                className={`inline-block rounded-lg px-3 py-2 text-sm font-medium ${BUTTON_VARIANT_CLASSES.secondary}`}
+                className={`inline-block px-4 py-2 text-sm font-bold ${BUTTON_VARIANT_CLASSES.secondary}`}
               >
                 Load more
               </Link>
@@ -297,7 +298,7 @@ export default async function BooksPage({
           )}
 
           {hasMore && atMaxPageSize && (
-            <p className="mt-4 text-center text-sm text-foreground/70">
+            <p className="mt-4 text-center text-sm text-foreground-muted">
               Showing the first {MAX_PAGE_SIZE} books. Search or use the filters above to narrow
               things down.
             </p>

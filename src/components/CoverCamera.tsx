@@ -189,7 +189,7 @@ export function CoverCamera({ onCapture, onSkip }: CoverCameraProps) {
     <div>
       <p className="mb-2 text-sm font-medium text-foreground">Take a photo of the cover</p>
       {error && (
-        <p className="text-sm text-red-600">
+        <p className="text-sm text-danger">
           Camera error: {error}.{onSkip && " You can still skip this step."}
         </p>
       )}

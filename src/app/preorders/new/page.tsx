@@ -8,11 +8,11 @@ import { PreorderNav } from "@/components/PreorderList";
 export default function NewPreorderPage() {
   return (
     <main className="mx-auto max-w-lg p-4">
-      <h1 className="mb-2 font-display text-2xl font-semibold text-foreground-strong">
+      <h1 className="mb-2 page-title font-hand text-4xl text-foreground-strong">
         Add a preorder
       </h1>
       <PreorderNav current="new" />
-      <p className="mb-4 text-sm text-foreground/70">
+      <p className="mb-4 text-sm text-foreground-muted">
         Leave the status at Candidate for a book you haven&apos;t ordered yet. Nothing is added to your
         catalog until the preorder is marked received.
       </p>

@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 // as on-screen hints, so this page can't drift out of step with the forms.
 
 const sectionClass = "space-y-2";
-const h2Class = "font-display text-lg font-medium text-foreground-strong";
+const h2Class = "section-title font-display text-lg font-medium text-foreground-strong";
 const listClass = "list-disc space-y-1 pl-5";
 
 function FieldList({ fields }: { fields: { name: string; label: string; hint: string }[] }) {
@@ -33,9 +33,9 @@ function FieldList({ fields }: { fields: { name: string; label: string; hint: st
       {fields.map((field) => (
         <div key={field.name}>
           <dt className="font-medium text-foreground-strong">
-            {field.label} <span className="font-mono text-xs text-foreground/70">(name=&quot;{field.name}&quot;)</span>
+            {field.label} <span className="font-mono text-xs text-foreground-muted">(name=&quot;{field.name}&quot;)</span>
           </dt>
-          <dd className="text-foreground/80">{field.hint}</dd>
+          <dd className="text-foreground-muted">{field.hint}</dd>
         </div>
       ))}
     </dl>
@@ -46,7 +46,7 @@ export default function HelpPage() {
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-4 text-sm">
       <div className="space-y-2">
-        <h1 className="font-display text-2xl font-semibold text-foreground-strong">
+        <h1 className="page-title font-hand text-4xl text-foreground-strong">
           How to use this site
         </h1>
         <p>
@@ -109,7 +109,7 @@ export default function HelpPage() {
         <ul className={listClass}>
           {FORMAT_OPTIONS.map((opt) => (
             <li key={opt.value}>
-              {opt.label} <span className="font-mono text-xs text-foreground/70">({opt.value})</span>
+              {opt.label} <span className="font-mono text-xs text-foreground-muted">({opt.value})</span>
             </li>
           ))}
         </ul>

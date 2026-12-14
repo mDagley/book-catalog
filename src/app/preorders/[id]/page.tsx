@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Sticker, PREORDER_STATUS_TONE } from "@/components/Kawaii";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { markPreorderReceived, removePreorder, savePreorder } from "@/lib/actions/preorders";
@@ -43,10 +44,11 @@ export default async function PreorderPage({
   return (
     <main className="mx-auto max-w-lg p-4">
       <SavedNotice code={saved} />
-      <h1 className="font-display text-2xl font-semibold text-foreground-strong">{preorder.title}</h1>
-      {preorder.author && <p className="text-foreground/70">{preorder.author}</p>}
+      <h1 className="page-title font-hand text-4xl text-foreground-strong">{preorder.title}</h1>
+      {preorder.author && <p className="text-foreground-muted">{preorder.author}</p>}
       <p className="mb-2 text-foreground">
-        Status: {PREORDER_STATUS_LABELS[preorder.status]}
+        Status:{" "}
+        <Sticker tone={PREORDER_STATUS_TONE[preorder.status]}>{PREORDER_STATUS_LABELS[preorder.status]}</Sticker>
         {received && preorder.receivedAt && `, ${formatDateOnly(preorder.receivedAt)}`}
       </p>
       <PreorderNav current={isCandidate ? "candidates" : received || preorder.status === "CANCELLED" ? "history" : "active"} />
@@ -65,10 +67,10 @@ export default async function PreorderPage({
 
       {outstanding && (
         <section className="mb-6 space-y-2" aria-labelledby="receive">
-          <h2 id="receive" className="font-display text-lg font-medium text-foreground-strong">
+          <h2 id="receive" className="section-title font-display text-lg font-medium text-foreground-strong">
             Has it arrived?
           </h2>
-          <p className="text-sm text-foreground/70">
+          <p className="text-sm text-foreground-muted">
             Marking it received adds an owned copy to your catalog with this preorder&apos;s format
             and notes, and moves it to the history.
           </p>
@@ -77,17 +79,17 @@ export default async function PreorderPage({
       )}
 
       <section className="space-y-2" aria-labelledby="details">
-        <h2 id="details" className="font-display text-lg font-medium text-foreground-strong">
+        <h2 id="details" className="section-title font-display text-lg font-medium text-foreground-strong">
           {isCandidate ? "Details, or convert to a preorder" : "Details"}
         </h2>
         {isCandidate && (
-          <p className="text-sm text-foreground/70">
+          <p className="text-sm text-foreground-muted">
             To turn this candidate into a preorder, set Status to Ordered, fill in the order details
             and press Save.
           </p>
         )}
         {received && (
-          <p className="text-sm text-foreground/70">
+          <p className="text-sm text-foreground-muted">
             This preorder was received, so its status stays Received. Its details can still be
             corrected.
           </p>
@@ -113,10 +115,10 @@ export default async function PreorderPage({
       </section>
 
       <form action={removePreorder.bind(null, preorder.id)} className="mt-6">
-        <button type="submit" className="text-sm text-red-600 underline">
+        <button type="submit" className="text-sm text-danger underline">
           Delete this preorder
         </button>
-        <p className="mt-1 text-xs text-foreground/70">
+        <p className="mt-1 text-xs text-foreground-muted">
           For a mistake. To keep a record of an order that won&apos;t come, set its status to
           Cancelled instead. Deleting never removes a copy from your catalog.
         </p>

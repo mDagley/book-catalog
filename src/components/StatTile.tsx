@@ -12,7 +12,7 @@ interface StatTileProps {
 // magnitude comparison to make between "total books" and "total copies".
 export function StatTile({ label, value, hero = false }: StatTileProps) {
   return (
-    <TicketCard as="div" className="p-3">
+    <TicketCard as="div" tape={hero ? "sakura" : undefined} className="p-4">
       <p
         className={
           hero
@@ -22,7 +22,7 @@ export function StatTile({ label, value, hero = false }: StatTileProps) {
       >
         {value.toLocaleString()}
       </p>
-      <p className="mt-1 text-sm text-foreground/70">{label}</p>
+      <p className="mt-1 text-sm text-foreground-muted">{label}</p>
     </TicketCard>
   );
 }

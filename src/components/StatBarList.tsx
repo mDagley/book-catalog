@@ -31,7 +31,7 @@ export function StatBarList({ buckets, unit }: StatBarListProps) {
             {bucket.label}
           </span>
           <span
-            className="h-3 flex-1 overflow-hidden rounded-full bg-perforation/30"
+            className="h-3 flex-1 overflow-hidden rounded-full bg-accent-soft"
             // Native title = the guidance's hover layer with no client-side
             // JS, so this whole page stays a server component.
             title={`${bucket.label}: ${bucket.count.toLocaleString()} ${unit}`}
@@ -44,7 +44,7 @@ export function StatBarList({ buckets, unit }: StatBarListProps) {
           {/* The number is ALWAYS text, never encoded in length alone --
               this is what makes the page readable to a screen reader and
               removes any need for a separate table view. */}
-          <span className="w-12 shrink-0 text-right text-sm tabular-nums text-foreground/70">
+          <span className="w-12 shrink-0 text-right text-sm tabular-nums text-foreground-muted">
             {bucket.count.toLocaleString()}
           </span>
         </li>

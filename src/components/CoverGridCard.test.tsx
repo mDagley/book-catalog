@@ -21,7 +21,7 @@ function makeResult(overrides: Partial<SearchResult> = {}): SearchResult {
 describe("CoverGridCard", () => {
   it("renders the placeholder tile when there is no cover", () => {
     const html = renderToStaticMarkup(<CoverGridCard result={makeResult()} />);
-    expect(html).toContain("📖"); // 📖
+    expect(html).toContain("data-cover-placeholder");
     expect(html).not.toContain("<img");
   });
 

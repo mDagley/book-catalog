@@ -1,22 +1,26 @@
 import type { Metadata } from "next";
-import { Fraunces, Karla, IBM_Plex_Mono } from "next/font/google";
+import { Nunito, Patrick_Hand, Quicksand } from "next/font/google";
 import { Masthead } from "@/components/Masthead";
+import { FallingPetals, StationeryFooter } from "@/components/Kawaii";
 import "./globals.css";
 
-const fraunces = Fraunces({
-  variable: "--font-fraunces",
+// Kawaii stationery type: Nunito (rounded, very readable) for body text,
+// Quicksand for card titles and section headers, and Patrick Hand for page
+// titles and small handwritten labels only -- never for body text.
+const nunito = Nunito({
+  variable: "--font-nunito",
   subsets: ["latin"],
 });
 
-const karla = Karla({
-  variable: "--font-karla",
+const quicksand = Quicksand({
+  variable: "--font-quicksand",
   subsets: ["latin"],
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
-  variable: "--font-ibm-plex-mono",
+const patrickHand = Patrick_Hand({
+  variable: "--font-patrick-hand",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -32,11 +36,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${fraunces.variable} ${karla.variable} ${ibmPlexMono.variable} h-full antialiased`}
+      className={`${nunito.variable} ${quicksand.variable} ${patrickHand.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background font-sans text-foreground">
+      <body className="relative isolate min-h-full flex flex-col bg-background font-sans text-foreground">
+        <FallingPetals />
         <Masthead />
-        {children}
+        <div className="flex flex-1 flex-col">{children}</div>
+        <StationeryFooter />
       </body>
     </html>
   );

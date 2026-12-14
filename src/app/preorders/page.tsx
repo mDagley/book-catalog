@@ -2,6 +2,7 @@ import { getActivePreorders, summarizeCommitted } from "@/lib/preorders";
 import { formatCents } from "@/lib/preorderFields";
 import { PreorderCard, PreorderNav } from "@/components/PreorderList";
 import { SavedNotice } from "@/components/SavedNotice";
+import { EmptyState } from "@/components/Kawaii";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export default async function ActivePreordersPage({
   return (
     <main className="mx-auto max-w-2xl p-4">
       <SavedNotice code={saved} />
-      <h1 className="mb-2 font-display text-2xl font-semibold text-foreground-strong">
+      <h1 className="mb-2 page-title font-hand text-4xl text-foreground-strong">
         Active preorders
       </h1>
       <PreorderNav current="active" />
@@ -33,7 +34,7 @@ export default async function ActivePreordersPage({
       </p>
 
       {preorders.length === 0 ? (
-        <p className="text-foreground/70">No outstanding preorders.</p>
+        <EmptyState>No outstanding preorders.</EmptyState>
       ) : (
         <ul className="space-y-2">
           {preorders.map((preorder) => (

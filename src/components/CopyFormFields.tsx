@@ -50,8 +50,8 @@ export function CopyFormFields({
 }: CopyFormFieldsProps) {
   const fieldId = (name: string) => (idPrefix ? `${idPrefix}-${name}` : name);
   const fieldClass =
-    "mt-1 w-full rounded-lg border border-perforation bg-background px-3 py-2 text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
-  const hintClass = "mt-1 text-xs text-foreground/70";
+    "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent";
+  const hintClass = "mt-1 text-xs text-foreground-muted";
   const hint = (name: keyof typeof COPY_FIELD_HINTS) => (
     <p id={fieldId(`${name}-hint`)} className={hintClass}>
       {COPY_FIELD_HINTS[name]}
@@ -134,7 +134,7 @@ export function CopyFormFields({
             aria-describedby={fieldId("isbn-hint")}
             className={`${fieldClass} font-mono`}
           />
-          <p id={fieldId("isbn-hint")} className="mt-1 text-xs text-foreground/70">
+          <p id={fieldId("isbn-hint")} className="mt-1 text-xs text-foreground-muted">
             Optional. Each edition you own can have its own ISBN.
           </p>
         </div>
