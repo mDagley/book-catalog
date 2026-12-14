@@ -7,6 +7,7 @@ import { CoverGridCard } from "@/components/CoverGridCard";
 import { RecomputeOwnershipButton } from "@/components/RecomputeOwnershipButton";
 import { RetailerPriceBadge } from "@/components/RetailerPriceBadge";
 import { RunPriceTrackingButton } from "@/components/RunPriceTrackingButton";
+import { removeTbrItem } from "@/lib/actions/tbr";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
 import { TicketCard } from "@/components/ui/TicketCard";
 
@@ -18,6 +19,23 @@ export const dynamic = "force-dynamic";
 // anchor token here while the visible jump-nav label stays "#".
 function anchorId(letter: string): string {
   return letter === "#" ? "letter-hash" : `letter-${letter}`;
+}
+
+// Shown only on books added in the app (not from Goodreads): a small label
+// so it's clear where the item came from, and a Remove button -- the one way
+// to take a manual item off the list short of adding the book to the catalog.
+// Goodreads items get neither, since the next sync would just re-add them.
+function ManualItemControls({ id, title }: { id: string; title: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/70">
+      <span>Added here</span>
+      <form action={removeTbrItem.bind(null, id)}>
+        <button type="submit" className="text-link underline" aria-label={`Remove ${title} from TBR`}>
+          Remove
+        </button>
+      </form>
+    </div>
+  );
 }
 
 export default async function TbrGapPage({
@@ -50,6 +68,9 @@ export default async function TbrGapPage({
               {viewMode === "grid" ? "Switch to list view" : "Switch to grid view"}
             </button>
           </form>
+          <Link href="/tbr/new" className="text-sm text-link underline">
+            Add a book to buy
+          </Link>
           <RecomputeOwnershipButton />
           <RunPriceTrackingButton />
           <Link href={toggleFilterHref} className="text-sm text-link underline">
@@ -111,6 +132,11 @@ export default async function TbrGapPage({
                         ))}
                       </div>
                     )}
+                    {item.addedManually && (
+                      <div className="mt-1 px-1">
+                        <ManualItemControls id={item.id} title={item.title} />
+                      </div>
+                    )}
                   </CoverGridCard>
                 ))}
               </ul>
@@ -126,6 +152,11 @@ export default async function TbrGapPage({
                         {item.retailerMatches.map((match) => (
                           <RetailerPriceBadge key={match.id} match={match} />
                         ))}
+                      </div>
+                    )}
+                    {item.addedManually && (
+                      <div className="mt-1">
+                        <ManualItemControls id={item.id} title={item.title} />
                       </div>
                     )}
                   </TicketCard>

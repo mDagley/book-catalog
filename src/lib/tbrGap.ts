@@ -18,6 +18,10 @@ export interface TbrGapItem {
   author: string | null;
   coverImagePath: string | null;
   isbn: string | null;
+  // True for a book added in the app ("Add a book to buy"), false for one
+  // from the Goodreads to-read shelf. Only manual items can be removed in the
+  // app; a shelf item would come back on the next Goodreads sync.
+  addedManually: boolean;
   retailerMatches: TbrGapRetailerMatch[];
 }
 
@@ -115,6 +119,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       author: true,
       coverImagePath: true,
       isbn: true,
+      source: true,
       retailerMatches: {
         // A rejected match is a settled decision -- it should never render
         // as a confirm/reject prompt (already decided) or a price badge,
@@ -143,6 +148,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       author: tbr.author,
       coverImagePath: tbr.coverImagePath,
       isbn: tbr.isbn,
+      addedManually: tbr.source === "MANUAL",
       retailerMatches: tbr.retailerMatches.map((m) => ({
         id: m.id,
         retailer: m.retailer,

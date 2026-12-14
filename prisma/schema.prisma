@@ -17,6 +17,15 @@ enum Retailer {
   googleplay
 }
 
+// Where a TBR row came from. GOODREADS rows mirror the Goodreads "to-read"
+// shelf and are deleted when they leave it; MANUAL rows were added in the
+// app itself (a book still to buy that isn't on Goodreads), so the
+// Goodreads sync must never delete them -- only the user's own Remove does.
+enum TbrSource {
+  GOODREADS
+  MANUAL
+}
+
 model Book {
   id        String         @id @default(cuid())
   title     String
@@ -130,6 +139,8 @@ model GoodreadsTbrItem {
   coverFetchFailureReason String?
   lastSyncedAt            DateTime  @default(now())
   owned                   Boolean   @default(false)
+  // See TbrSource. Existing rows all came from Goodreads, hence the default.
+  source                  TbrSource @default(GOODREADS)
   retailerMatches         RetailerMatch[]
 }
 
