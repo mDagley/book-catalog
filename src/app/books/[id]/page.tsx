@@ -22,6 +22,7 @@ export default async function BookDetailPage({
       copies: { orderBy: { createdAt: "asc" } },
       ebookCopies: { orderBy: { createdAt: "asc" } },
       audiobookCopies: { orderBy: { createdAt: "asc" } },
+      digitalPurchases: { orderBy: { createdAt: "asc" } },
     },
   });
 
@@ -203,6 +204,32 @@ export default async function BookDetailPage({
                 >
                   Edit cover
                 </Link>
+              </TicketCard>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {book.digitalPurchases.length > 0 && (
+        <>
+          <h2 className="mb-2 mt-6 font-display text-lg font-medium text-foreground-strong">
+            Purchases ({book.digitalPurchases.length})
+          </h2>
+          <ul className="space-y-3">
+            {book.digitalPurchases.map((purchase) => (
+              <TicketCard key={purchase.id} className="p-3">
+                <p className="text-sm">
+                  {purchase.format === "EBOOK" ? "Ebook" : "Audiobook"}
+                  {purchase.store ? ` from ${purchase.store}` : ""}
+                  {purchase.purchasedAt
+                    ? `, bought ${purchase.purchasedAt.toLocaleDateString("en-US", {
+                        year: "numeric",
+                        month: "short",
+                        day: "numeric",
+                        timeZone: "UTC",
+                      })}`
+                    : ""}
+                </p>
               </TicketCard>
             ))}
           </ul>

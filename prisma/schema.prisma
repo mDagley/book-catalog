@@ -39,6 +39,12 @@ model Book {
   lastAbsSyncedAt DateTime?
   ebookCopies     EbookCopy[]
   audiobookCopies AudiobookCopy[]
+  // Ebook/audiobook purchases recorded from the "Books to add" sheet (see
+  // src/lib/sheetImport.ts). Kept apart from EbookCopy/AudiobookCopy because
+  // those are owned by the ABS sync, which deletes any row whose absItemId it
+  // didn't see -- a purchase that never reached Audiobookshelf has no ABS
+  // item at all, and must not be pruned by that sync.
+  digitalPurchases DigitalPurchase[]
 
   readStatus       ReadStatus?
   readStatusManual Boolean     @default(false)
@@ -184,4 +190,36 @@ model PriceObservation {
   // getTbrGap/getPriceDrops both filter by retailerMatchId and take the 2
   // newest rows by observedAt on every /tbr page load and daily cron run.
   @@index([retailerMatchId, observedAt])
+}
+
+enum DigitalFormat {
+  EBOOK
+  AUDIOBOOK
+}
+
+// One ebook or audiobook purchase, imported from the "Books to add" sheet.
+// Counts toward Book.hasEbook/hasAudiobook alongside ABS-linked copies, so
+// the ABS sync's stale-link cleanup (removeStaleAbsLinks) and book merges
+// both include these rows when they recompute those flags.
+model DigitalPurchase {
+  id          String        @id @default(cuid())
+  bookId      String
+  book        Book          @relation(fields: [bookId], references: [id])
+  format      DigitalFormat
+  store       String?
+  purchasedAt DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@index([bookId])
+}
+
+// Records each "Books to add" sheet row (by its ID column) that has already
+// been imported, so a row is applied once no matter how many times the sheet
+// is read. Deliberately no relation to Book: the book a row created may
+// later be merged away or deleted, and that must neither fail the delete nor
+// make the row look new again (which would re-import it).
+model SheetImportRow {
+  rowId      String   @id
+  bookId     String
+  importedAt DateTime @default(now())
 }

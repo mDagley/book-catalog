@@ -105,6 +105,28 @@ docker run -p 3000:3000 \
   book-catalog
 ```
 
+## Importing books from the "Books to add" sheet
+
+Besides the Audiobookshelf and Goodreads syncs, the 30-minute sync job can
+import new books from a Google Sheet. It's meant for an assistant to fill in
+from photos of new physical books and from ebook/audiobook purchase receipts,
+without the app having to hand out a login or API key.
+
+1. Make a Google Sheet with this header row (any order, case doesn't matter):
+   `ID, Title, Author, ISBN, Format, Store, Date`.
+   - **ID** must be unique per row; each ID is imported once, ever.
+   - **Format** is Hardcover, Paperback, Mass market, Other, Ebook or Audiobook.
+   - **Date** is the purchase date as `YYYY-MM-DD` (optional).
+2. Publish it: File > Share > Publish to web > pick the tab > Comma-separated
+   values. Anyone with that link can read the sheet.
+3. Set `BOOKS_TO_ADD_CSV_URL` to that link in EasyPanel's Environment tab.
+
+Physical rows become a book with a physical copy (attached to an existing
+book the same way a barcode scan is). Ebook and audiobook rows are recorded
+as purchases (`DigitalPurchase`) that set the book's ebook/audiobook flag and
+survive the ABS sync's stale-link cleanup. Rows that fail are logged and
+retried on the next run. See `src/lib/sheetImport.ts`.
+
 ## Deploy on Vercel (not currently supported)
 
 Vercel's serverless filesystem is ephemeral, so it's incompatible with this

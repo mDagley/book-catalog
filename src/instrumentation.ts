@@ -8,6 +8,7 @@ export async function register() {
   const { syncAbsCache } = await import("@/lib/absSync");
   const { syncGoodreadsTbr } = await import("@/lib/goodreadsSync");
   const { syncOwnedPhysicalBooks } = await import("@/lib/ownedPhysicalSync");
+  const { syncSheetImports } = await import("@/lib/sheetImport");
   const { findRetailerMatches, scrapePrices, getPriceDrops } = await import("@/lib/priceTracking");
   const { sendPriceDropDigest } = await import("@/lib/emailDigest");
   const { tryAcquirePriceTrackingLock, releasePriceTrackingLock } = await import(
@@ -42,6 +43,22 @@ export async function register() {
         }
       }
 
+      // Before the Goodreads block, which returns early when
+      // GOODREADS_USER_ID is unset -- this sync doesn't depend on Goodreads.
+      // Optional, so an unset URL is skipped quietly rather than logged as
+      // an error on every run.
+      const sheetCsvUrl = process.env.BOOKS_TO_ADD_CSV_URL;
+      if (sheetCsvUrl) {
+        try {
+          const result = await syncSheetImports(sheetCsvUrl);
+          console.log(
+            `Scheduled Books to add sync: ${result.imported} imported, ${result.skipped.length} skipped, ${result.failed.length} failed`,
+          );
+        } catch (error) {
+          console.error("Scheduled Books to add sync failed:", error);
+        }
+      }
+
       const userId = process.env.GOODREADS_USER_ID;
       if (!userId) {
         console.error("Skipping scheduled Goodreads sync: GOODREADS_USER_ID not set");
@@ -64,7 +81,7 @@ export async function register() {
     { noOverlap: true },
   );
 
-  console.log("Registered ABS and Goodreads sync cron job (every 30 minutes)");
+  console.log("Registered ABS, Books to add and Goodreads sync cron job (every 30 minutes)");
 
   // Separate daily job (not folded into the 30-minute job above) so a slow
   // or failing retailer scrape can never delay or block the ABS/Goodreads

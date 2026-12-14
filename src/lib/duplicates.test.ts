@@ -16,6 +16,9 @@ afterEach(async () => {
   await prisma.physicalCopy.deleteMany({
     where: { book: { title: { startsWith: "Test Duplicates" } } },
   });
+  await prisma.digitalPurchase.deleteMany({
+    where: { book: { title: { startsWith: "Test Duplicates" } } },
+  });
   await prisma.book.deleteMany({ where: { title: { startsWith: "Test Duplicates" } } });
   await prisma.goodreadsTbrItem.deleteMany({ where: { title: { startsWith: "Test Duplicates" } } });
   // Book.duplicateGroupId is ON DELETE SET NULL, so the deleteMany above
@@ -545,6 +548,31 @@ describe("mergeBooksData", () => {
     expect(kept.hasAudiobook).toBe(true);
     expect(kept.ebookCopies.map((c) => c.absItemId)).toEqual(["dup-test-keep-ebook"]);
     expect(kept.audiobookCopies.map((c) => c.absItemId)).toEqual(["dup-test-merge-audiobook"]);
+  });
+
+  it("moves sheet-imported purchases onto the kept book and counts them toward its flags", async () => {
+    const keep = await prisma.book.create({
+      data: { title: "Test Duplicates Purchase Book", copies: { create: { format: "PAPERBACK" } } },
+    });
+    const merge = await prisma.book.create({
+      data: {
+        title: "Test Duplicates Purchase Book",
+        hasAudiobook: true,
+        digitalPurchases: { create: { format: "AUDIOBOOK", store: "Libro.fm" } },
+      },
+    });
+
+    const result = await mergeBooksData(keep.id, [merge.id]);
+
+    expect(result).toEqual({ ok: true });
+    const kept = await prisma.book.findUniqueOrThrow({
+      where: { id: keep.id },
+      include: { digitalPurchases: true },
+    });
+    expect(kept.hasAudiobook).toBe(true);
+    expect(kept.hasEbook).toBe(false);
+    expect(kept.digitalPurchases.map((p) => p.store)).toEqual(["Libro.fm"]);
+    expect(await prisma.book.findUnique({ where: { id: merge.id } })).toBeNull();
   });
 
   it("does not overwrite the kept book's title/author/isbn", async () => {
