@@ -76,6 +76,8 @@ export default function HelpPage() {
           <li>
             Go to the <Link href="/" className="text-link underline">home page</Link> and type the
             title into the search box labelled &quot;Do I already own this?&quot;, then press Search.
+            Before a search, the home page lists the most recently added books under
+            &quot;Recently added&quot;. That list is not a search result, so search every time.
           </li>
           <li>
             If the book is listed, open it and use <strong>+ Add a copy</strong> for another
