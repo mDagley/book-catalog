@@ -63,7 +63,7 @@ No-cover fallback keeps today's dashed-border `📖` placeholder tile, just fill
 Replaces the `<ul className="space-y-*">` wrapper when view mode is `grid`:
 
 ```
-<ul class="grid gap-4" style="grid-template-columns: repeat(auto-fill, minmax(160px, 1fr))">
+<ul className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
 ```
 
 `auto-fill`/`minmax` rather than fixed Tailwind breakpoints (`sm:grid-cols-3` etc.) — matches the reference's approach and self-adjusts to any container width without a breakpoint table to maintain. Implemented via an arbitrary-value Tailwind class or a small scoped style, whichever keeps `page.tsx` closest to its current all-Tailwind style — decided during implementation, not a spec-level concern.
