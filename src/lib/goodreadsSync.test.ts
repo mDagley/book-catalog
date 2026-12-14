@@ -388,6 +388,36 @@ describe("syncGoodreadsTbr", () => {
     expect(updated.rating).toBe(5);
   });
 
+  it("keeps a book finished in Audiobookshelf as read while it's still on the to-read shelf", async () => {
+    const book = await prisma.book.create({
+      data: { title: "Test Goodreads Sync Finished In Abs", readStatus: "READ", absReadStatus: "READ" },
+    });
+
+    mockShelfFetch({
+      "to-read": [buildRssPage([{ title: "Test Goodreads Sync Finished In Abs" }])],
+    });
+
+    await syncGoodreadsTbr("1993628");
+
+    const updated = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(updated.readStatus).toBe("READ");
+  });
+
+  it("still marks a book read from the read shelf while Audiobookshelf only shows it in progress", async () => {
+    const book = await prisma.book.create({
+      data: { title: "Test Goodreads Sync Relistening In Abs", absReadStatus: "READING" },
+    });
+
+    mockShelfFetch({
+      read: [buildRssPage([{ title: "Test Goodreads Sync Relistening In Abs" }])],
+    });
+
+    await syncGoodreadsTbr("1993628");
+
+    const updated = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(updated.readStatus).toBe("READ");
+  });
+
   it("does not overwrite a manually-set readStatus, but still syncs rating if rating isn't manual", async () => {
     const book = await prisma.book.create({
       data: {

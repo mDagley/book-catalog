@@ -195,6 +195,17 @@ function mockLibrariesAndItems(
     if (url.endsWith("/api/libraries")) {
       return Promise.resolve({ ok: true, json: async () => ({ libraries }) } as Response);
     }
+    // The owner's history (src/lib/absHistory.ts): none, unless a test in
+    // absHistory.test.ts serves its own.
+    if (url.endsWith("/api/me")) {
+      return Promise.resolve({ ok: true, json: async () => ({ mediaProgress: [] }) } as Response);
+    }
+    if (url.includes("/api/me/listening-sessions")) {
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ sessions: [], total: 0, numPages: 0, page: 0 }),
+      } as Response);
+    }
     for (const [libId, results] of Object.entries(itemsByLibraryId)) {
       if (url.includes(libId)) {
         return Promise.resolve({

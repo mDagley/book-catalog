@@ -136,8 +136,11 @@ export default function HelpPage() {
             read status and rating; and each copy. Each part has its own Save button.
           </li>
           <li>
-            Read status and rating normally come from Goodreads. Saving them by hand stops Goodreads
-            from changing them, until someone presses &quot;Let Goodreads manage this again&quot;.
+            Read status and rating normally come from Goodreads, and read status also follows
+            Audiobookshelf listening: the book gets whichever is further along. Saving read status by
+            hand stops both syncs from changing it, until someone presses &quot;Let the syncs manage
+            this again&quot;. Saving rating by hand stops Goodreads from changing it, until someone
+            presses &quot;Let Goodreads manage this again&quot;.
           </li>
           <li>
             <strong>+ Add a copy</strong> on the book&apos;s page adds another physical copy, using

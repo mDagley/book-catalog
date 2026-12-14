@@ -80,12 +80,12 @@ export default async function EditBookPage({
             </Button>
           </form>
           <span className="text-xs text-foreground/70">
-            {book.readStatusManual ? "Manually set" : "Synced from Goodreads"}
+            {book.readStatusManual ? "Manually set" : "Synced from Goodreads and Audiobookshelf"}
           </span>
           {book.readStatusManual && (
             <form action={clearReadStatusManual.bind(null, book.id)}>
               <button type="submit" className="text-xs text-link underline">
-                Let Goodreads manage this again
+                Let the syncs manage this again
               </button>
             </form>
           )}
