@@ -60,7 +60,7 @@ export function EditCopyForm({
         allowCamera
         onBusyChange={setIsPreparingCover}
       />
-      {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
       <Button type="submit" disabled={isPending || isPreparingCover} className="w-full">
         {isPending ? (
           "Saving..."

@@ -55,7 +55,7 @@ export function SavedNotice({ code }: { code: string | string[] | undefined }) {
   return (
     <p
       role="status"
-      className="mb-4 rounded-lg border border-dashed border-perforation bg-surface px-3 py-2 text-sm text-foreground-strong"
+      className="mb-4 rounded-2xl border-2 border-dashed border-accent-strong bg-surface-tint px-4 py-2 text-sm text-foreground-strong"
     >
       {message}
     </p>

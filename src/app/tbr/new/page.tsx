@@ -14,14 +14,14 @@ export default function NewTbrItemPage() {
   return (
     <main className="mx-auto max-w-lg p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold text-foreground-strong">
+        <h1 className="page-title font-hand text-4xl text-foreground-strong">
           Add a Book to Buy
         </h1>
         <Link href="/tbr" className="text-sm text-link underline">
           Back to TBR
         </Link>
       </div>
-      <p className="mb-4 text-sm text-foreground/70">
+      <p className="mb-4 text-sm text-foreground-muted">
         For a book you want to read but don&apos;t own yet. It shows on your TBR until a matching
         book is added to your catalog, or you remove it there.
       </p>
@@ -37,12 +37,12 @@ export default function NewTbrItemPage() {
           defaultAuthor={state.values?.author}
           defaultIsbn={state.values?.isbn}
         />
-        <p className="text-xs text-foreground/70">
+        <p className="text-xs text-foreground-muted">
           Author and ISBN are optional. With an ISBN, a cover is fetched at the next sync.
         </p>
 
-        {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
-        {state.notice && <p role="status" className="text-sm text-foreground/70">{state.notice}</p>}
+        {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
+        {state.notice && <p role="status" className="text-sm text-foreground-muted">{state.notice}</p>}
         <Button type="submit" disabled={isPending} className="w-full">
           {isPending ? "Saving..." : "Add to TBR"}
         </Button>

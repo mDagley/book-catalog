@@ -63,13 +63,13 @@ export function CoverGridCard({
         {result.readStatus === "READ" && (
           <PandaStamp
             title="Read"
-            className="absolute right-2 top-2 h-5 w-5 rounded-full bg-background/80 p-0.5 text-status-positive"
+            className="absolute right-2 top-2 h-5 w-5 rounded-full bg-surface/90 p-0.5 text-status-positive"
           />
         )}
         {formatBadges.length > 0 && (
           <div className="absolute left-2 top-2 flex flex-col gap-1">
             {formatBadges.map((badge) => (
-              <span key={badge.key} className="rounded-full bg-background/80 p-0.5 text-foreground-strong">
+              <span key={badge.key} className="rounded-full bg-surface/90 p-0.5 text-foreground-strong">
                 {badge.icon}
               </span>
             ))}
@@ -80,7 +80,7 @@ export function CoverGridCard({
         <p className="line-clamp-2 font-display text-sm font-semibold text-foreground-strong">
           {result.title}
         </p>
-        {result.author && <p className="line-clamp-1 text-xs text-foreground/70">{result.author}</p>}
+        {result.author && <p className="line-clamp-1 text-xs text-foreground-muted">{result.author}</p>}
       </div>
     </TicketCard>
   );

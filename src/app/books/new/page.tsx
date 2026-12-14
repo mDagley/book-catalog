@@ -30,7 +30,7 @@ export default function NewBookPage() {
 
   return (
     <main className="mx-auto max-w-lg p-4">
-      <h1 className="mb-4 font-display text-2xl font-semibold text-foreground-strong">Add a Book</h1>
+      <h1 className="mb-4 page-title font-hand text-4xl text-foreground-strong">Add a Book</h1>
       <div className="mb-4">
         <BookLookup onPick={handlePick} />
       </div>
@@ -66,7 +66,7 @@ export default function NewBookPage() {
           </div>
         )}
 
-        {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
+        {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
         <Button type="submit" disabled={isPending} className="w-full">
           {isPending ? "Saving..." : "Save"}
         </Button>

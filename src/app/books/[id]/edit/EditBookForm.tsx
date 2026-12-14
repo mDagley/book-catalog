@@ -13,7 +13,7 @@ const initialState: BookFormState = {};
 // restructured just to expose this string) so it's duplicated here for the
 // series inputs to match the same look.
 const fieldClass =
-  "mt-1 w-full rounded-lg border border-perforation bg-background px-3 py-2 text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
+  "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
 
 interface EditBookFormProps {
   bookId: string;
@@ -49,7 +49,7 @@ export function EditBookForm({
           defaultAuthor={defaultAuthor}
           defaultIsbn={defaultIsbn}
         />
-        {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
+        {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
         <Button type="submit" disabled={isPending} className="w-full">
           {isPending ? (
             "Saving..."
@@ -62,7 +62,7 @@ export function EditBookForm({
       </form>
 
       <form action={seriesAction} className="mt-6 space-y-4">
-        <h2 className="font-display text-lg font-medium text-foreground-strong">Series</h2>
+        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Series</h2>
         <div>
           <label htmlFor="seriesName" className="block text-sm font-medium text-foreground">
             Series name
@@ -87,7 +87,7 @@ export function EditBookForm({
             className={fieldClass}
           />
         </div>
-        {seriesState.error && <p role="alert" className="text-sm text-red-600">{seriesState.error}</p>}
+        {seriesState.error && <p role="alert" className="text-sm text-danger">{seriesState.error}</p>}
         <Button type="submit" disabled={isSeriesPending} className="w-full">
           {isSeriesPending ? "Saving..." : "Save series"}
         </Button>

@@ -1,74 +1,307 @@
 @import "tailwindcss";
 
 :root {
-  /* Sakura Postal / Library Ticket — light mode.
-     See docs/superpowers/specs/2026-07-20-sakura-postal-theme-design.md */
-  --background: #F2E8D5; /* Kraft Cream */
-  --surface: #F2E8D5; /* Kraft Cream — cards sit on the same cream as the
-     page, distinguished only by their dashed border, not a fill change */
-  --foreground: #332A22; /* Ink */
-  --foreground-strong: #1E1B18; /* Panda Black */
-  --accent: #D98A96; /* Sakura */
-  /* The spec calls for Kraft Cream text on a solid Sakura fill, but Sakura
-     and Kraft Cream are both pale mid-tones -- that pairing measures ~2:1
-     contrast, well under WCAG AA's 4.5:1. Panda Black on Sakura clears
-     ~6:1, so button text uses that instead; every other light-mode role
-     below keeps its spec value as written. */
-  --accent-foreground: #1E1B18;
-  --status-positive: #7C8B6F; /* Bamboo */
-  --status-active: #D98A96; /* Sakura */
-  --perforation: #C9BCA8; /* Perforation */
-  /* Same contrast problem as --accent-foreground above, hitting a
-     different role: the spec's "text-accent underline" treatment for
-     inline text links puts Sakura text directly on the Kraft Cream page
-     background, which also measures ~2:1 -- both are pale mid-tones. A
-     deepened rose (still recognizably the same hue family) clears ~5:1.
-     --accent itself is untouched (still used for solid fills, borders,
-     focus rings, and the active-status color), since none of those
-     pairings were flagged as failing. */
-  --link: #9C4258; /* Sakura Ink -- a deepened Sakura for link text only */
+  /* Kawaii stationery: paper goods on a desk. Cream dot-grid paper, white
+     index cards, pastel washi tape and sticker badges, with aqua ("Aqua
+     Splash", Pantone 14-4812) as the lead accent. One light palette only:
+     the style brief asks for no dark-mode look, so there is no
+     prefers-color-scheme block.
+
+     Contrast (on the cream page; WCAG AA for body text is 4.5:1):
+     --foreground ~9.6:1, --foreground-muted ~6:1, --link ~5.7:1,
+     --status-positive ~5.3:1, --status-active ~5.6:1, --danger ~5.9:1.
+     The pastels are only ever FILLS behind --foreground-strong text
+     (about 8:1 or better), never text colors themselves. */
+  --background: #fff9f0; /* Cream paper */
+  --surface: #ffffff; /* Index card */
+  --surface-tint: #f2fbfa; /* Aqua-tinted memo sheet */
+  --foreground: #4a3f45; /* Plum-brown ink */
+  --foreground-strong: #3a2f35; /* Deeper ink for titles */
+  --foreground-muted: #6e5a66; /* Soft ink for secondary lines */
+  --accent: #9fd8d4; /* Aqua Splash */
+  --accent-strong: #5fb3ad; /* Aqua sticker edge (decorative, not for focus rings) */
+  --accent-soft: #e3f4f2; /* Aqua wash */
+  --accent-foreground: #3a2f35;
+  --pink: #f7c8d8;
+  --lavender: #d9cff2;
+  --butter: #fbe8a6;
+  --mint: #cdefd9;
+  --status-positive: #3f7a5e; /* Deep mint, safe as text */
+  --status-active: #a8476a; /* Deep sakura, safe as text */
+  --perforation: #b9dcd8; /* Stitched-border aqua */
+  --link: #2b6e69; /* Deep aqua ink, safe as text and focus rings */
+  --danger: #b03a55; /* Deep rose for errors and Delete */
+  --paper-shadow: 0 1px 0 rgba(74, 63, 69, 0.04), 0 8px 18px -10px rgba(74, 63, 69, 0.28);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-surface-tint: var(--surface-tint);
   --color-foreground: var(--foreground);
   --color-foreground-strong: var(--foreground-strong);
+  --color-foreground-muted: var(--foreground-muted);
   --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
   --color-accent-foreground: var(--accent-foreground);
+  --color-pink: var(--pink);
+  --color-lavender: var(--lavender);
+  --color-butter: var(--butter);
+  --color-mint: var(--mint);
   --color-status-positive: var(--status-positive);
   --color-status-active: var(--status-active);
   --color-perforation: var(--perforation);
   --color-link: var(--link);
-  --font-sans: var(--font-karla);
-  --font-display: var(--font-fraunces);
-  --font-mono: var(--font-ibm-plex-mono);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-nunito);
+  --font-display: var(--font-quicksand);
+  --font-hand: var(--font-patrick-hand);
+  /* Small labels that used a typewriter mono now use the rounded body
+     font, so nothing on the page reads like a terminal. */
+  --font-mono: var(--font-nunito);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* Sakura Postal / Library Ticket — dark mode. A distinct palette, not
-       an inversion, per the design spec. */
-    --background: #1D1B24; /* Night Ink */
-    --surface: #2A2733; /* Card Dusk */
-    --foreground: #EFE6D8; /* Moonlit Cream */
-    /* Dark backgrounds have no "near-black" that would read as
-       highest-contrast, so this role collapses onto the same Moonlit
-       Cream already used for body text. */
-    --foreground-strong: #EFE6D8;
-    --accent: #E8A2AC; /* Night Sakura */
-    --accent-foreground: #1D1B24; /* Night Ink — already clears WCAG AA
-       against Night Sakura as literally specified */
-    --status-positive: #9CAE8A; /* Moss */
-    --status-active: #E8A2AC; /* Night Sakura */
-    --perforation: #4A4658; /* Dusk Line */
-    /* Night Sakura on Night Ink already clears ~8:1, so link text reuses
-       --accent directly rather than needing its own darker value. */
-    --link: #E8A2AC; /* Night Sakura */
+@layer base {
+  body {
+    background-color: var(--background);
+    /* Dot-grid journal paper: a faint aqua dot every 22px. */
+    background-image: radial-gradient(circle, rgba(95, 179, 173, 0.22) 1px, transparent 1.3px);
+    background-size: 22px 22px;
+    background-position: 11px 11px;
+    color: var(--foreground);
+  }
+
+  ::selection {
+    background: var(--pink);
+    color: var(--foreground-strong);
+  }
+
+  /* Underlined links and link-style buttons get a soft aqua pen line. */
+  a,
+  button {
+    text-underline-offset: 3px;
+    text-decoration-thickness: 2px;
+    text-decoration-color: color-mix(in srgb, var(--accent-strong) 75%, transparent);
+  }
+  a:hover,
+  button:hover {
+    text-decoration-color: var(--status-active);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent-strong);
+  }
+
+  ::placeholder {
+    color: var(--foreground-muted);
+    opacity: 0.85;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+/* Component classes live in the components layer so Tailwind utilities
+   (hover:, focus:, border-*) on the same element can still override them. */
+@layer components {
+/* ---------- Page titles: handwritten, with a sakura blossom after ---------- */
+.page-title {
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+}
+.page-title::after {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-left: 0.3em;
+  vertical-align: 0.02em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cg fill='%23F7C8D8' stroke='%23E39AB5' stroke-width='.8'%3E%3Cpath d='M0 0C-3-2-3.2-6.6 0-8.6 3.2-6.6 3-2 0 0Z'/%3E%3Cpath transform='rotate(72)' d='M0 0C-3-2-3.2-6.6 0-8.6 3.2-6.6 3-2 0 0Z'/%3E%3Cpath transform='rotate(144)' d='M0 0C-3-2-3.2-6.6 0-8.6 3.2-6.6 3-2 0 0Z'/%3E%3Cpath transform='rotate(216)' d='M0 0C-3-2-3.2-6.6 0-8.6 3.2-6.6 3-2 0 0Z'/%3E%3Cpath transform='rotate(288)' d='M0 0C-3-2-3.2-6.6 0-8.6 3.2-6.6 3-2 0 0Z'/%3E%3C/g%3E%3Ccircle r='1.6' fill='%23E39AB5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transform: rotate(-12deg);
+}
+
+/* ---------- Section headers: a little aqua sparkle bullet ---------- */
+.section-title::before {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.4em;
+  vertical-align: -0.05em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5C8.6 5.6 10.4 7.4 14.5 8 10.4 8.6 8.6 10.4 8 14.5 7.4 10.4 5.6 8.6 1.5 8 5.6 7.4 7.4 5.6 8 1.5Z' fill='%239FD8D4' stroke='%235FB3AD' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* ---------- Index cards and memo sheets ---------- */
+.paper-card {
+  background: var(--surface);
+  border: 1px solid #f1e6da;
+  border-radius: 1.25rem;
+  box-shadow: var(--paper-shadow);
+}
+
+/* A strip of washi tape across the top of a featured card: see-through,
+   slightly rotated, with zigzag torn ends. */
+.washi {
+  position: absolute;
+  top: -0.55rem;
+  left: 50%;
+  z-index: 1;
+  width: 5.5rem;
+  height: 1.15rem;
+  transform: translateX(-50%) rotate(-3deg);
+  opacity: 0.85;
+  pointer-events: none;
+  -webkit-mask:
+    conic-gradient(from -45deg at left, #0000 25%, #000 0) left / 51% 6px repeat-y,
+    conic-gradient(from 135deg at right, #0000 25%, #000 0) right / 51% 6px repeat-y;
+  mask:
+    conic-gradient(from -45deg at left, #0000 25%, #000 0) left / 51% 6px repeat-y,
+    conic-gradient(from 135deg at right, #0000 25%, #000 0) right / 51% 6px repeat-y;
+}
+.washi-aqua {
+  background: repeating-linear-gradient(90deg, #9fd8d4 0 10px, #b9e4e0 10px 20px);
+}
+.washi-pink {
+  background: repeating-linear-gradient(-45deg, #f7c8d8 0 6px, #fadbe5 6px 12px);
+}
+.washi-lavender {
+  background:
+    radial-gradient(circle, #fff9f0 1.3px, transparent 1.6px) 0 0 / 8px 8px,
+    #d9cff2;
+}
+.washi-butter {
+  background: repeating-linear-gradient(90deg, #fbe8a6 0 7px, #fcf0c4 7px 14px);
+}
+/* Sakura washi: pink with tiny white blossoms. */
+.washi-sakura {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg transform='translate(6 7)'%3E%3Cg fill='%23FFF6F9'%3E%3Ccircle cy='-2.2' r='1.6'/%3E%3Ccircle cx='2.1' cy='-.7' r='1.6'/%3E%3Ccircle cx='1.3' cy='1.8' r='1.6'/%3E%3Ccircle cx='-1.3' cy='1.8' r='1.6'/%3E%3Ccircle cx='-2.1' cy='-.7' r='1.6'/%3E%3C/g%3E%3Ccircle r='.8' fill='%23E39AB5'/%3E%3C/g%3E%3Ccircle cx='14' cy='14' r='1' fill='%23FFF6F9'/%3E%3C/svg%3E")
+      0 0 / 18px 18px,
+    #f7c8d8;
+}
+
+/* ---------- Sticker badges (status) ---------- */
+.sticker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  border: 1.5px dashed rgba(74, 63, 69, 0.35);
+  padding: 0 0.55rem;
+  font-family: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.35rem;
+  color: var(--foreground-strong);
+  text-transform: none;
+  white-space: nowrap;
+  box-shadow: 0 1px 0 rgba(74, 63, 69, 0.08);
+}
+.sticker-aqua {
+  background: var(--accent);
+  border-color: var(--accent-strong);
+}
+.sticker-pink {
+  background: var(--pink);
+  border-color: #e39ab5;
+}
+.sticker-lavender {
+  background: var(--lavender);
+  border-color: #ad9ddc;
+}
+.sticker-butter {
+  background: var(--butter);
+  border-color: #d8bb5c;
+}
+.sticker-mint {
+  background: var(--mint);
+  border-color: #8fcfa6;
+}
+.sticker-paper {
+  background: var(--surface);
+  border-color: #d8cbbd;
+}
+
+/* ---------- Scalloped edges (masthead bottom, footer top) ---------- */
+.scallop-bottom {
+  position: relative;
+}
+.scallop-bottom::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  height: 10px;
+  background: radial-gradient(circle at 10px 0, var(--accent-soft) 9px, transparent 9.5px) 0 0 / 20px 10px repeat-x;
+  pointer-events: none;
+}
+.scallop-top {
+  position: relative;
+}
+.scallop-top::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -9px;
+  height: 10px;
+  background: radial-gradient(circle at 10px 10px, var(--accent-soft) 9px, transparent 9.5px) 0 0 / 20px 10px repeat-x;
+  pointer-events: none;
+}
+
+/* ---------- Sticker buttons: a gentle lift on hover ---------- */
+.sticker-button {
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+.sticker-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.sticker-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+}
+
+/* ---------- Falling sakura petals (slow, sparse, behind everything) ---------- */
+.petal {
+  position: absolute;
+  top: -4vh;
+  display: block;
+  border-radius: 80% 0 80% 0;
+  background: linear-gradient(135deg, #fde6ee, #f2b3c9);
+  opacity: 0.5;
+  animation-name: petal-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+/* The footer's Pause petals button freezes them in place (see PetalsToggle). */
+html[data-petals="paused"] .petal {
+  animation-play-state: paused;
+}
+@keyframes petal-fall {
+  0% {
+    transform: translate3d(0, -4vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(4vw, 52vh, 0) rotate(160deg);
+  }
+  100% {
+    transform: translate3d(-2vw, 108vh, 0) rotate(320deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .petal {
+    display: none;
+  }
+  .sticker-button,
+  .sticker-button:hover:not(:disabled) {
+    transition: none;
+    transform: none;
+  }
 }

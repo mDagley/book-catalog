@@ -37,12 +37,12 @@ export default async function EditBookPage({
   }
 
   const selectClass =
-    "rounded-lg border border-perforation bg-background px-2 py-1 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
+    "rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
 
   return (
     <main className="mx-auto max-w-lg space-y-8 p-4">
       <div>
-        <h1 className="mb-4 font-display text-2xl font-semibold text-foreground-strong">Edit Book</h1>
+        <h1 className="mb-4 page-title font-hand text-4xl text-foreground-strong">Edit Book</h1>
         <SavedNotice code={saved} />
         <EditBookForm
           bookId={book.id}
@@ -55,7 +55,7 @@ export default async function EditBookPage({
       </div>
 
       <TicketCard as="div" className="space-y-2 p-3">
-        <h2 className="font-display text-lg font-medium text-foreground-strong">Reading Progress</h2>
+        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Reading Progress</h2>
         <div className="flex flex-wrap items-center gap-2">
           <form action={updateReadStatus.bind(null, book.id)} className="flex items-center gap-2">
             <label htmlFor="readStatus" className="text-sm font-medium text-foreground">
@@ -78,7 +78,7 @@ export default async function EditBookPage({
               Save<span className="sr-only"> read status</span>
             </Button>
           </form>
-          <span className="text-xs text-foreground/70">
+          <span className="text-xs text-foreground-muted">
             {book.readStatusManual ? "Manually set" : "Synced from Audiobookshelf"}
           </span>
           {book.readStatusManual && (
@@ -117,11 +117,11 @@ export default async function EditBookPage({
 
       {book.copies.length > 0 && (
         <div>
-          <h2 className="mb-2 font-display text-lg font-medium text-foreground-strong">Physical Copies</h2>
+          <h2 className="section-title mb-2 font-display text-lg font-medium text-foreground-strong">Physical Copies</h2>
           <div className="space-y-6">
             {book.copies.map((copy, index) => (
               <TicketCard as="div" key={copy.id} id={`copy-${copy.id}`} className="scroll-mt-4 p-3">
-                <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground/70">
+                <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground-muted">
                   Physical Copy #{index + 1}
                 </h3>
                 <EditCopyForm
@@ -144,15 +144,15 @@ export default async function EditBookPage({
 
       {book.ebookCopies.length > 0 && (
         <div>
-          <h2 className="mb-2 font-display text-lg font-medium text-foreground-strong">Ebooks</h2>
+          <h2 className="section-title mb-2 font-display text-lg font-medium text-foreground-strong">Ebooks</h2>
           <div className="space-y-6">
             {book.ebookCopies.map((copy, index) => (
               <TicketCard as="div" key={copy.id} id={`copy-${copy.id}`} className="scroll-mt-4 p-3">
-                <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground/70">
+                <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground-muted">
                   Ebook #{index + 1}
                 </h3>
                 {copy.isbn && (
-                  <p className="mb-2 font-mono text-sm text-foreground/70">
+                  <p className="mb-2 font-mono text-sm text-foreground-muted">
                     ISBN: {copy.isbn} (from Audiobookshelf)
                   </p>
                 )}
@@ -171,18 +171,18 @@ export default async function EditBookPage({
 
       {book.audiobookCopies.length > 0 && (
         <div>
-          <h2 className="mb-2 font-display text-lg font-medium text-foreground-strong">Audiobooks</h2>
+          <h2 className="section-title mb-2 font-display text-lg font-medium text-foreground-strong">Audiobooks</h2>
           <div className="space-y-6">
             {book.audiobookCopies.map((copy, index) => (
               <TicketCard as="div" key={copy.id} id={`copy-${copy.id}`} className="scroll-mt-4 p-3">
-                <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground/70">
+                <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground-muted">
                   Audiobook #{index + 1}
                 </h3>
                 {copy.narrator && (
                   <p className="mb-1 text-sm text-foreground">Narrated by {copy.narrator} (from Audiobookshelf)</p>
                 )}
                 {copy.isbn && (
-                  <p className="mb-2 font-mono text-sm text-foreground/70">
+                  <p className="mb-2 font-mono text-sm text-foreground-muted">
                     ISBN: {copy.isbn} (from Audiobookshelf)
                   </p>
                 )}

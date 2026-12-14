@@ -12,8 +12,8 @@ import {
 import { Button } from "@/components/ui/Button";
 
 const fieldClass =
-  "mt-1 w-full rounded-lg border border-perforation bg-background px-3 py-2 text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
-const hintClass = "mt-1 text-xs text-foreground/70";
+  "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
+const hintClass = "mt-1 text-xs text-foreground-muted";
 
 type FieldName = keyof typeof PREORDER_FIELD_HINTS;
 
@@ -127,7 +127,7 @@ export function PreorderForm({
       </Field>
 
       {state.error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger">
           {state.error}
         </p>
       )}
@@ -151,7 +151,7 @@ export function ReceivePreorderButton({
         {isPending ? "Saving..." : "Mark received"}
       </Button>
       {state.error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger">
           {state.error}
         </p>
       )}

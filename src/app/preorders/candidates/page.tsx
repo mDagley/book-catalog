@@ -3,6 +3,7 @@ import { getCandidates } from "@/lib/preorders";
 import { removeCandidate } from "@/lib/actions/preorders";
 import { PreorderCard, PreorderNav } from "@/components/PreorderList";
 import { SavedNotice } from "@/components/SavedNotice";
+import { EmptyState } from "@/components/Kawaii";
 
 export const dynamic = "force-dynamic";
 
@@ -19,17 +20,17 @@ export default async function PreorderCandidatesPage({
   return (
     <main className="mx-auto max-w-2xl p-4">
       <SavedNotice code={saved} />
-      <h1 className="mb-2 font-display text-2xl font-semibold text-foreground-strong">
+      <h1 className="mb-2 page-title font-hand text-4xl text-foreground-strong">
         Preorder candidates
       </h1>
       <PreorderNav current="candidates" />
-      <p className="mb-4 text-sm text-foreground/70">
+      <p className="mb-4 text-sm text-foreground-muted">
         Books you&apos;d like to preorder but haven&apos;t ordered. Open one to add its order details
         and set its status to Ordered.
       </p>
 
       {candidates.length === 0 ? (
-        <p className="text-foreground/70">No preorder candidates.</p>
+        <EmptyState>No preorder candidates.</EmptyState>
       ) : (
         <ul className="space-y-2">
           {candidates.map((candidate) => (

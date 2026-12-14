@@ -182,10 +182,10 @@ export function SearchAutocomplete({
         // of relying on placeholder fallback.
         aria-label={placeholder}
         autoComplete="off"
-        className="w-full rounded-lg border border-perforation bg-background px-3 py-2 text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+        className="w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link"
       />
       {isOpen && (
-        <ul className="absolute z-10 mt-1 w-full rounded-lg border border-perforation bg-surface shadow-lg">
+        <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl border-2 border-perforation bg-surface shadow-lg">
           {suggestions.map((suggestion, index) => (
             <li key={`${suggestion.title}-${suggestion.author ?? ""}-${index}`}>
               <button
@@ -197,7 +197,7 @@ export function SearchAutocomplete({
               >
                 <span className="font-medium">{suggestion.title}</span>
                 {suggestion.author && (
-                  <span className="ml-1 text-foreground/70">— {suggestion.author}</span>
+                  <span className="ml-1 text-foreground-muted">— {suggestion.author}</span>
                 )}
               </button>
             </li>

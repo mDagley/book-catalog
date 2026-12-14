@@ -16,6 +16,7 @@ import { CatalogResultCard } from "@/components/CatalogResultCard";
 import { CatalogFilters } from "@/components/CatalogFilters";
 import { CoverGridCard } from "@/components/CoverGridCard";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/Kawaii";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,7 @@ export default async function HomePage({
   return (
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold text-foreground-strong">Book Catalog</h1>
+        <h1 className="page-title font-hand text-4xl text-foreground-strong">Book Catalog</h1>
         <RefreshSyncButton />
       </div>
 
@@ -117,7 +118,7 @@ export default async function HomePage({
       </div>
 
       {hasActiveSearch && results.length === 0 && (
-        <p className="text-foreground/70">No matches found.</p>
+        <EmptyState>No matches found.</EmptyState>
       )}
 
       {results.length > 0 &&

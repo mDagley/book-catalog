@@ -97,7 +97,7 @@ export function CoverEditor({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={previewSrc} alt="Cover" className="mb-2 h-32 w-24 rounded object-cover" />
       ) : (
-        <p className="mb-2 text-sm text-foreground/70">No cover set.</p>
+        <p className="mb-2 text-sm text-foreground-muted">No cover set.</p>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <label className="cursor-pointer text-sm text-link underline">
@@ -125,7 +125,7 @@ export function CoverEditor({
           </button>
         )}
       </div>
-      {lookupError && <p role="alert" className="mt-1 text-sm text-red-600">{lookupError}</p>}
+      {lookupError && <p role="alert" className="mt-1 text-sm text-danger">{lookupError}</p>}
       {allowCamera && showCamera && (
         <div
           role="dialog"

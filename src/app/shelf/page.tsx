@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getPublicCatalogPage } from "@/lib/publicShelf";
 import { PublicBookCard } from "@/components/PublicBookCard";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/Kawaii";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function PublicCatalogPage({
 
   return (
     <main>
-      <h1 className="mb-4 font-display text-2xl font-semibold text-foreground-strong">Bookshelf</h1>
+      <h1 className="mb-4 page-title font-hand text-4xl text-foreground-strong">Bookshelf</h1>
 
       <form action="/shelf" method="get" className="mb-4 flex flex-wrap gap-2">
         <label htmlFor="shelf-q" className="sr-only">
@@ -39,18 +40,18 @@ export default async function PublicCatalogPage({
           type="search"
           defaultValue={query}
           placeholder="Search by title or author"
-          className="min-w-0 flex-1 rounded border border-perforation bg-surface px-3 py-2"
+          className="min-w-0 flex-1 rounded-2xl border-2 border-perforation bg-surface px-3 py-2"
         />
         <Button type="submit">Search</Button>
       </form>
 
-      <p className="mb-4 text-sm text-foreground/70">
-        {total === 0
-          ? query
-            ? "No matches found."
-            : "No books yet."
-          : `${total} ${total === 1 ? "book" : "books"}${query ? " found" : ""}`}
-      </p>
+      {total === 0 ? (
+        <EmptyState>{query ? "No matches found." : "No books yet."}</EmptyState>
+      ) : (
+        <p className="mb-4 text-sm text-foreground-muted">
+          {`${total} ${total === 1 ? "book" : "books"}${query ? " found" : ""}`}
+        </p>
+      )}
 
       {books.length > 0 && (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4">
@@ -69,7 +70,7 @@ export default async function PublicCatalogPage({
           ) : (
             <span />
           )}
-          <span className="text-foreground/70">
+          <span className="text-foreground-muted">
             Page {page} of {pageCount}
           </span>
           {page < pageCount ? (

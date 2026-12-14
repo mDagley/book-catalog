@@ -15,6 +15,7 @@ import { openPreordersByTbrItem } from "@/lib/preorders";
 import { toggleTbrCandidate } from "@/lib/actions/preorders";
 import { PREORDER_STATUS_LABELS } from "@/lib/preorderFields";
 import type { PreorderStatus } from "@prisma/client";
+import { EmptyState } from "@/components/Kawaii";
 
 export const dynamic = "force-dynamic";
 
@@ -44,8 +45,8 @@ function TbrItemControls({
   pendingOnly: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/70">
-      {addedManually && <span>Added here</span>}
+    <div className="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
+      {addedManually && <span className="sticker sticker-aqua">Added here</span>}
       <form action={removeTbrItem.bind(null, id)}>
         {/* Carried through so removing an item returns to this same view. */}
         {query && <input type="hidden" name="q" value={query} />}
@@ -77,8 +78,8 @@ function PreorderFlag({
 }) {
   if (open && open.status !== "CANDIDATE") {
     return (
-      <p className="text-xs text-foreground/70">
-        <Link href={`/preorders/${open.id}`} className="text-link underline">
+      <p className="text-xs text-foreground-muted">
+        <Link href={`/preorders/${open.id}`} className="sticker sticker-butter sticker-button">
           Preordered ({PREORDER_STATUS_LABELS[open.status]})
         </Link>
       </p>
@@ -87,12 +88,12 @@ function PreorderFlag({
   return (
     <form
       action={toggleTbrCandidate.bind(null, tbrItemId, open?.id ?? null)}
-      className="flex flex-wrap items-center gap-2 text-xs text-foreground/70"
+      className="flex flex-wrap items-center gap-2 text-xs text-foreground-muted"
     >
       {query && <input type="hidden" name="q" value={query} />}
       {pendingOnly && <input type="hidden" name="pending" value="1" />}
       {open && (
-        <Link href={`/preorders/${open.id}`} className="text-link underline">
+        <Link href={`/preorders/${open.id}`} className="sticker sticker-pink sticker-button">
           Preorder candidate
         </Link>
       )}
@@ -134,7 +135,7 @@ export default async function TbrGapPage({
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
       <SavedNotice code={saved} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl font-semibold text-foreground-strong">TBR — Not Yet Owned</h1>
+        <h1 className="page-title font-hand text-4xl text-foreground-strong">TBR — Not Yet Owned</h1>
         <div className="flex flex-wrap items-center gap-3">
           <form action={setViewMode.bind(null, "tbr", viewMode === "grid" ? "list" : "grid")}>
             <button type="submit" className="text-sm text-link underline">
@@ -179,7 +180,7 @@ export default async function TbrGapPage({
       )}
 
       {gap.length === 0 ? (
-        <p className="text-foreground/70">
+        <EmptyState>
           {pendingOnly
             ? query
               ? "No matches found with a pending confirmation."
@@ -187,13 +188,13 @@ export default async function TbrGapPage({
             : query
               ? "No matches found."
               : "Everything on your to-read shelf is already owned in some form."}
-        </p>
+        </EmptyState>
       ) : (
         groups.map((group) => (
           <section key={group.letter} className="mb-4">
             <h2
               id={anchorId(group.letter)}
-              className="mb-2 font-display text-lg font-semibold text-foreground-strong"
+              className="section-title mb-2 font-display text-lg font-semibold text-foreground-strong"
             >
               {group.letter}
             </h2>
@@ -235,7 +236,7 @@ export default async function TbrGapPage({
                   <TicketCard key={item.id} className="p-3">
                     <CoverThumbnail coverImagePath={item.coverImagePath} className="mb-2" />
                     <p className="font-medium text-foreground-strong">{item.title}</p>
-                    {item.author && <p className="text-sm text-foreground/70">{item.author}</p>}
+                    {item.author && <p className="text-sm text-foreground-muted">{item.author}</p>}
                     {item.retailerMatches.length > 0 && (
                       <div className="mt-1 space-y-1">
                         {item.retailerMatches.map((match) => (

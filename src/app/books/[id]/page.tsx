@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PREORDER_STATUS_TONE } from "@/components/Kawaii";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { sortSeriesMembers } from "@/lib/series";
@@ -86,7 +87,7 @@ export default async function BookDetailPage({
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-start gap-4">
           {heroCoverPath && (
-            <div className="relative aspect-[2/3] w-32 shrink-0 overflow-hidden rounded-lg border border-dashed border-perforation bg-surface">
+            <div className="paper-card relative aspect-[2/3] w-32 shrink-0 -rotate-2 overflow-hidden border-4 border-surface">
               <CoverThumbnail
                 coverImagePath={heroCoverPath}
                 size="poster"
@@ -96,16 +97,16 @@ export default async function BookDetailPage({
               {book.readStatus === "READ" && (
                 <PandaStamp
                   title="Read"
-                  className="absolute right-2 top-2 h-6 w-6 rounded-full bg-background/80 p-1 text-status-positive"
+                  className="absolute right-2 top-2 h-6 w-6 rounded-full bg-surface/90 p-1 text-status-positive"
                 />
               )}
             </div>
           )}
           <div>
-            <h1 className="font-display text-2xl font-semibold text-foreground-strong">{book.title}</h1>
-            {book.author && <p className="text-foreground/70">{book.author}</p>}
+            <h1 className="page-title font-hand text-4xl text-foreground-strong">{book.title}</h1>
+            {book.author && <p className="text-foreground-muted">{book.author}</p>}
             {isbns.length > 0 && (
-              <p className="font-mono text-sm text-foreground/70">
+              <p className="font-mono text-sm text-foreground-muted">
                 {isbns.length === 1 ? "ISBN" : "ISBNs"}: {isbns.join(", ")}
               </p>
             )}
@@ -117,7 +118,7 @@ export default async function BookDetailPage({
           // control "click Edit" still works) but says what it edits, since
           // every physical copy below has its own "Edit" link too.
           aria-label="Edit book details"
-          className={`rounded-lg px-3 py-2 text-sm font-medium ${BUTTON_VARIANT_CLASSES.secondary}`}
+          className={`px-4 py-2 text-sm font-bold ${BUTTON_VARIANT_CLASSES.secondary}`}
         >
           Edit
         </Link>
@@ -127,7 +128,7 @@ export default async function BookDetailPage({
           "series" listing just this book tells the reader nothing. */}
       {seriesMembers.length > 1 && (
         <section className="mb-4">
-          <h2 className="mb-2 font-display text-lg font-medium text-foreground-strong">
+          <h2 className="section-title mb-2 font-display text-lg font-medium text-foreground-strong">
             Part of: {book.seriesName}
           </h2>
           <ol className="space-y-1 text-sm">
@@ -135,12 +136,12 @@ export default async function BookDetailPage({
               <li key={member.id}>
                 {/* No trailing period for an un-numbered entry -- "—." reads
                     as a malformed list marker rather than a missing number. */}
-                <span className="text-foreground/70">
+                <span className="text-foreground-muted">
                   {member.seriesPosition === null ? "—" : `${member.seriesPosition}.`}{" "}
                 </span>
                 {member.id === book.id ? (
                   <span className="text-foreground">
-                    {member.title} <span className="text-foreground/70">(this book)</span>
+                    {member.title} <span className="text-foreground-muted">(this book)</span>
                   </span>
                 ) : (
                   <Link href={`/books/${member.id}`} className="text-link underline">
@@ -156,25 +157,25 @@ export default async function BookDetailPage({
       <BookPreorders bookId={book.id} title={book.title} preorders={book.preorders} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-medium text-foreground-strong">
+        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">
           Copies ({book.copies.length})
         </h2>
         <Link
           href={`/books/${book.id}/copies/new`}
-          className={`rounded-lg px-3 py-2 text-sm font-medium ${BUTTON_VARIANT_CLASSES.primary}`}
+          className={`px-4 py-2 text-sm font-bold ${BUTTON_VARIANT_CLASSES.primary}`}
         >
           + Add a copy
         </Link>
       </div>
 
-      <ul className="space-y-3">
+      <ul className="space-y-5 pt-2">
         {book.copies.map((copy, index) => (
-          <TicketCard key={copy.id} className="p-3">
+          <TicketCard key={copy.id} tape={index % 2 === 0 ? "aqua" : "sakura"} className="p-4">
             <p className="font-medium text-foreground-strong">{FORMAT_LABELS[copy.format]}</p>
-            {copy.publisher && <p className="text-sm text-foreground/70">{copy.publisher}</p>}
-            {copy.publishYear && <p className="font-mono text-sm text-foreground/70">{copy.publishYear}</p>}
-            {copy.isbn && <p className="font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
-            {copy.specialNotes && <p className="text-sm text-foreground/70">{copy.specialNotes}</p>}
+            {copy.publisher && <p className="text-sm text-foreground-muted">{copy.publisher}</p>}
+            {copy.publishYear && <p className="font-mono text-sm text-foreground-muted">{copy.publishYear}</p>}
+            {copy.isbn && <p className="font-mono text-sm text-foreground-muted">ISBN: {copy.isbn}</p>}
+            {copy.specialNotes && <p className="text-sm text-foreground-muted">{copy.specialNotes}</p>}
             {copy.coverImagePath && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -195,7 +196,7 @@ export default async function BookDetailPage({
                 <button
                   type="submit"
                   aria-label={`Delete physical copy #${index + 1}`}
-                  className="text-sm text-red-600 underline"
+                  className="text-sm text-danger underline"
                 >
                   Delete
                 </button>
@@ -207,14 +208,14 @@ export default async function BookDetailPage({
 
       {book.ebookCopies.length > 0 && (
         <>
-          <h2 className="mb-2 mt-6 font-display text-lg font-medium text-foreground-strong">
+          <h2 className="section-title mb-2 mt-6 font-display text-lg font-medium text-foreground-strong">
             Ebooks ({book.ebookCopies.length})
           </h2>
-          <ul className="space-y-3">
+          <ul className="space-y-5 pt-2">
             {book.ebookCopies.map((copy) => (
-              <TicketCard key={copy.id} className="p-3">
+              <TicketCard key={copy.id} tape="lavender" className="p-4">
                 <AbsProgressLine copy={copy} />
-                {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
+                {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground-muted">ISBN: {copy.isbn}</p>}
                 {copy.coverImagePath ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -223,7 +224,7 @@ export default async function BookDetailPage({
                     className="h-32 w-24 rounded object-cover"
                   />
                 ) : (
-                  <p className="text-sm text-foreground/70">No cover set.</p>
+                  <p className="text-sm text-foreground-muted">No cover set.</p>
                 )}
                 <Link
                   href={`/books/${book.id}/edit#copy-${copy.id}`}
@@ -239,15 +240,15 @@ export default async function BookDetailPage({
 
       {book.audiobookCopies.length > 0 && (
         <>
-          <h2 className="mb-2 mt-6 font-display text-lg font-medium text-foreground-strong">
+          <h2 className="section-title mb-2 mt-6 font-display text-lg font-medium text-foreground-strong">
             Audiobooks ({book.audiobookCopies.length})
           </h2>
-          <ul className="space-y-3">
+          <ul className="space-y-5 pt-2">
             {book.audiobookCopies.map((copy) => (
-              <TicketCard key={copy.id} className="p-3">
+              <TicketCard key={copy.id} tape="butter" className="p-4">
                 <AbsProgressLine copy={copy} />
                 {copy.narrator && <p className="mb-1 text-sm text-foreground">Narrated by {copy.narrator}</p>}
-                {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
+                {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground-muted">ISBN: {copy.isbn}</p>}
                 {copy.coverImagePath ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -256,7 +257,7 @@ export default async function BookDetailPage({
                     className="h-32 w-24 rounded object-cover"
                   />
                 ) : (
-                  <p className="text-sm text-foreground/70">No cover set.</p>
+                  <p className="text-sm text-foreground-muted">No cover set.</p>
                 )}
                 <Link
                   href={`/books/${book.id}/edit#copy-${copy.id}`}
@@ -274,12 +275,12 @@ export default async function BookDetailPage({
         <section className="mt-6" aria-labelledby="listening-sessions">
           <h2
             id="listening-sessions"
-            className="mb-2 font-display text-lg font-medium text-foreground-strong"
+            className="section-title mb-2 font-display text-lg font-medium text-foreground-strong"
           >
             Listening sessions ({listeningSessionCount})
           </h2>
           {listeningSessionCount > listeningSessions.length && (
-            <p className="mb-2 text-sm text-foreground/70">
+            <p className="mb-2 text-sm text-foreground-muted">
               Showing the {listeningSessions.length} most recent, from Audiobookshelf.
             </p>
           )}
@@ -287,7 +288,7 @@ export default async function BookDetailPage({
             {listeningSessions.map((session) => (
               <li key={session.id} className="flex flex-wrap justify-between gap-x-4 py-2">
                 <span className="text-foreground">{formatDay(session.day)}</span>
-                <span className="text-foreground/70">
+                <span className="text-foreground-muted">
                   {formatListeningTime(session.secondsListened)}, {formatPosition(session.startPosition)}{" "}
                   to {formatPosition(session.endPosition)}
                 </span>
@@ -341,11 +342,11 @@ function BookPreorders({
         <ul className="mb-1 space-y-1">
           {preorders.map((p) => (
             <li key={p.id}>
-              <Link href={`/preorders/${p.id}`} className="text-link underline">
+              <Link href={`/preorders/${p.id}`} className={`sticker sticker-button sticker-${PREORDER_STATUS_TONE[p.status]}`}>
                 {p.status === "CANDIDATE" ? "Preorder candidate" : `Preorder: ${PREORDER_STATUS_LABELS[p.status]}`}
               </Link>
               {p.releaseDate && (
-                <span className="text-foreground/70"> · Releases {formatDateOnly(p.releaseDate)}</span>
+                <span className="text-foreground-muted"> · Releases {formatDateOnly(p.releaseDate)}</span>
               )}
             </li>
           ))}

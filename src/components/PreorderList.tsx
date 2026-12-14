@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Sticker, PREORDER_STATUS_TONE } from "@/components/Kawaii";
 import type { Preorder } from "@prisma/client";
 import { TicketCard } from "@/components/ui/TicketCard";
 import {
@@ -17,10 +18,10 @@ export function PreorderNav({ current }: { current: "active" | "candidates" | "h
     { key: "new", href: "/preorders/new", label: "Add a preorder" },
   ] as const;
   return (
-    <nav aria-label="Preorder views" className="mb-4 flex flex-wrap gap-4 text-sm">
+    <nav aria-label="Preorder views" className="mb-4 flex flex-wrap items-center gap-4 text-sm">
       {links.map((link) =>
         link.key === current ? (
-          <span key={link.key} aria-current="page" className="font-medium text-foreground-strong">
+          <span key={link.key} aria-current="page" className="sticker sticker-aqua text-sm">
             {link.label}
           </span>
         ) : (
@@ -52,21 +53,23 @@ export function PreorderCard({
     preorder.priceCents !== null ? formatCents(preorder.priceCents) : null,
   ].filter(Boolean);
   return (
-    <TicketCard className="p-3">
-      <p className="font-medium text-foreground-strong">
+    <TicketCard tape={preorder.status === "CANDIDATE" ? "sakura" : "aqua"} className="mt-2 p-4">
+      <p className="font-display font-bold text-foreground-strong">
         <Link href={`/preorders/${preorder.id}`} className="underline">
           {preorder.title}
         </Link>
       </p>
-      {preorder.author && <p className="text-sm text-foreground/70">{preorder.author}</p>}
-      <p className="text-sm text-foreground">
-        {PREORDER_STATUS_LABELS[preorder.status]}
-        {preorder.releaseDate
-          ? ` · Releases ${formatDateOnly(preorder.releaseDate)}`
-          : " · Release date not known"}
+      {preorder.author && <p className="text-sm text-foreground-muted">{preorder.author}</p>}
+      <p className="my-1 flex flex-wrap items-center gap-x-1 text-sm text-foreground">
+        <Sticker tone={PREORDER_STATUS_TONE[preorder.status]}>{PREORDER_STATUS_LABELS[preorder.status]}</Sticker>
+        <span>
+          {preorder.releaseDate
+            ? ` · Releases ${formatDateOnly(preorder.releaseDate)}`
+            : " · Release date not known"}
+        </span>
       </p>
-      {details.length > 0 && <p className="text-sm text-foreground/70">{details.join(" · ")}</p>}
-      {preorder.notes && <p className="text-sm text-foreground/70">{preorder.notes}</p>}
+      {details.length > 0 && <p className="text-sm text-foreground-muted">{details.join(" · ")}</p>}
+      {preorder.notes && <p className="text-sm text-foreground-muted">{preorder.notes}</p>}
       {children}
     </TicketCard>
   );

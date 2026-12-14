@@ -45,7 +45,7 @@ export function CoverPicker({
     <div>
       <p className="mb-2 text-sm font-medium text-foreground">Cover Image</p>
       {!capturedImageDataUrl && !openLibraryCoverUrl && (
-        <p className="text-sm text-foreground/70">No cover selected yet.</p>
+        <p className="text-sm text-foreground-muted">No cover selected yet.</p>
       )}
       <div className="flex gap-3">
         {capturedImageDataUrl && (
@@ -57,7 +57,7 @@ export function CoverPicker({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={capturedImageDataUrl} alt="Your photo" className="h-32 w-24 object-cover" />
-            <p className="text-center text-xs text-foreground/70">Your photo</p>
+            <p className="text-center text-xs text-foreground-muted">Your photo</p>
           </button>
         )}
         {openLibraryCoverUrl && (
@@ -69,7 +69,7 @@ export function CoverPicker({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={openLibraryCoverUrl} alt="Open Library cover" className="h-32 w-24 object-cover" />
-            <p className="text-center text-xs text-foreground/70">Open Library</p>
+            <p className="text-center text-xs text-foreground-muted">Open Library</p>
           </button>
         )}
       </div>

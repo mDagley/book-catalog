@@ -13,13 +13,13 @@ export function RetailerPriceBadge({ match }: { match: TbrGapRetailerMatch }) {
   if (!match.confirmed) {
     return (
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="text-foreground/70">
+        <span className="text-foreground-muted">
           Confirm match: &quot;{match.matchedTitle}&quot; on {label}?
         </span>
         <form action={confirmRetailerMatch.bind(null, match.id)}>
           <button
             type="submit"
-            className={`rounded-md px-2 py-0.5 text-xs font-medium ${BUTTON_VARIANT_CLASSES.primary}`}
+            className={`px-2.5 py-0.5 text-xs font-bold ${BUTTON_VARIANT_CLASSES.primary}`}
           >
             Confirm
           </button>
@@ -27,7 +27,7 @@ export function RetailerPriceBadge({ match }: { match: TbrGapRetailerMatch }) {
         <form action={rejectRetailerMatch.bind(null, match.id)}>
           <button
             type="submit"
-            className={`rounded-md px-2 py-0.5 text-xs font-medium ${BUTTON_VARIANT_CLASSES.secondary}`}
+            className={`px-2.5 py-0.5 text-xs font-bold ${BUTTON_VARIANT_CLASSES.secondary}`}
           >
             Reject
           </button>
@@ -41,7 +41,7 @@ export function RetailerPriceBadge({ match }: { match: TbrGapRetailerMatch }) {
   const isDrop = match.previousPrice !== null && match.currentPrice < match.previousPrice;
 
   return (
-    <p className={`text-xs ${isDrop ? "font-semibold text-status-positive" : "text-foreground/70"}`}>
+    <p className={`text-xs ${isDrop ? "font-semibold text-status-positive" : "text-foreground-muted"}`}>
       {isDrop && "↓ "}
       {label}: ${match.currentPrice.toFixed(2)}
       {isDrop && ` (was $${match.previousPrice!.toFixed(2)})`}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PandaStamp } from "@/components/PandaStamp";
+import { PandaReading, SakuraSprig } from "@/components/Kawaii";
 
 // Slim shared app-identity bar rendered once, above every page's own heading
 // (see layout.tsx).
@@ -28,18 +28,21 @@ export function Masthead() {
   const pathname = usePathname() ?? "";
   const onPublicShelf = pathname === "/shelf" || pathname.startsWith("/shelf/");
   return (
-    <div className="border-b border-dashed border-perforation px-4 py-2">
-      <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
+    // An aqua memo-pad band with a scalloped bottom edge, a sakura sprig in
+    // the far corner and the panda mascot reading under a blossom branch.
+    // Every link keeps its name ("Book Catalog", "Help") for people and
+    // agents; the artwork is aria-hidden.
+    <div className="scallop-bottom mb-3 bg-accent-soft px-4 py-2">
+      <SakuraSprig flip className="pointer-events-none absolute right-0 top-0 hidden h-12 w-24 opacity-90 sm:block" />
+      <div className="relative mx-auto flex max-w-2xl items-center justify-between gap-2">
         <Link
           href={onPublicShelf ? "/shelf" : "/"}
-          // inline-flex so the focus ring wraps just the stamp and wordmark,
-          // rather than stretching across the full row.
-          className="inline-flex items-center gap-2 rounded focus:outline-none focus:ring-1 focus:ring-accent"
+          // inline-flex so the focus ring wraps just the mascot and
+          // wordmark, rather than stretching across the full row.
+          className="inline-flex items-center gap-2 rounded-full pr-2 focus:outline-none focus:ring-2 focus:ring-link"
         >
-          <PandaStamp className="h-5 w-5 text-foreground-strong" />
-          <span className="font-display text-sm font-semibold tracking-wide text-foreground-strong">
-            Book Catalog
-          </span>
+          <PandaReading branch className="h-11 w-12 shrink-0" />
+          <span className="font-hand text-2xl leading-none text-foreground-strong">Book Catalog</span>
         </Link>
         {/* How-to page for people and for AI agents using the site (see
             src/app/help/page.tsx). On every page so an agent can always find
@@ -48,7 +51,7 @@ export function Masthead() {
         {!onPublicShelf && (
           <Link
             href="/help"
-            className="rounded text-sm text-link underline focus:outline-none focus:ring-1 focus:ring-accent"
+            className="sticker sticker-paper sticker-button px-3 text-sm focus:outline-none focus:ring-2 focus:ring-link"
           >
             Help
           </Link>

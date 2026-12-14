@@ -139,12 +139,12 @@ export function BookLookup({ onPick }: BookLookupProps) {
   }
 
   const fieldClass =
-    "mt-1 w-full rounded-lg border border-perforation bg-background px-3 py-2 text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
+    "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
   const rowClass =
     "block w-full rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-accent/15";
 
   return (
-    <div className="rounded-lg border border-perforation p-3">
+    <div className="rounded-2xl border-2 border-dashed border-perforation bg-surface p-3">
       <label htmlFor="book-lookup" className="block text-sm font-medium text-foreground">
         Look up a book
       </label>
@@ -172,10 +172,10 @@ export function BookLookup({ onPick }: BookLookupProps) {
 
       {selectedWork ? (
         <div className="mt-2 space-y-1">
-          <p className="text-sm text-foreground/70">
+          <p className="text-sm text-foreground-muted">
             Which edition of <span className="font-medium">{selectedWork.title}</span>?
           </p>
-          {editions === null && <p className="text-sm text-foreground/70">Loading editions...</p>}
+          {editions === null && <p className="text-sm text-foreground-muted">Loading editions...</p>}
           {editions?.map((edition, index) => (
             <button
               key={`${edition.isbn ?? "none"}-${index}`}
@@ -191,7 +191,7 @@ export function BookLookup({ onPick }: BookLookupProps) {
               type="button"
               disabled={loadingMore}
               onClick={() => loadEditions(selectedWork, nextOffset)}
-              className={`${rowClass} text-foreground/70`}
+              className={`${rowClass} text-foreground-muted`}
             >
               {loadingMore
                 ? "Loading more editions..."
@@ -203,27 +203,27 @@ export function BookLookup({ onPick }: BookLookupProps) {
           <button
             type="button"
             onClick={() => finish(prefillFrom(selectedWork, null))}
-            className={`${rowClass} text-foreground/70`}
+            className={`${rowClass} text-foreground-muted`}
           >
             {editions?.length === 0 ? "No editions found. Use the title and author" : "Just use the title and author"}
           </button>
         </div>
       ) : (
         <>
-          {status === "searching" && <p className="mt-2 text-sm text-foreground/70">Searching...</p>}
-          {status === "empty" && <p className="mt-2 text-sm text-foreground/70">No matches found.</p>}
+          {status === "searching" && <p className="mt-2 text-sm text-foreground-muted">Searching...</p>}
+          {status === "empty" && <p className="mt-2 text-sm text-foreground-muted">No matches found.</p>}
           {results.length > 0 && (
             <ul className="mt-2 space-y-1">
               {results.map((work, index) => (
                 <li key={`${work.workId ?? work.title}-${index}`}>
                   <button type="button" onClick={() => chooseWork(work)} className={rowClass}>
                     <span className="font-medium">{work.title}</span>
-                    {work.author && <span className="ml-1 text-foreground/70">by {work.author}</span>}
+                    {work.author && <span className="ml-1 text-foreground-muted">by {work.author}</span>}
                     {work.firstPublishYear !== null && (
-                      <span className="ml-1 text-foreground/70">({work.firstPublishYear})</span>
+                      <span className="ml-1 text-foreground-muted">({work.firstPublishYear})</span>
                     )}
                     {(work.editionCount ?? 0) > 1 && (
-                      <span className="ml-1 text-foreground/50">· {work.editionCount} editions</span>
+                      <span className="ml-1 text-foreground-muted">· {work.editionCount} editions</span>
                     )}
                   </button>
                 </li>

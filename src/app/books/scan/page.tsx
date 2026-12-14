@@ -9,7 +9,7 @@ export default async function ScanAddPage({
   const { saved } = await searchParams;
   return (
     <main className="mx-auto max-w-lg p-4">
-      <h1 className="mb-4 font-display text-2xl font-semibold text-foreground-strong">Scan a Book</h1>
+      <h1 className="mb-4 page-title font-hand text-4xl text-foreground-strong">Scan a Book</h1>
       {/* Shown after "Save & Scan Another", which lands back here. */}
       <SavedNotice code={saved} />
       <ScanAddForm />
