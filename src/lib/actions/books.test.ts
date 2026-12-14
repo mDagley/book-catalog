@@ -12,13 +12,17 @@ vi.mock("@/lib/coverStorage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/coverStorage")>()),
   deleteCoverImage: vi.fn(),
 }));
-vi.mock("@/lib/books", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/books")>()),
-  saveCoverFromUrl: vi.fn(),
-}));
+vi.mock("@/lib/books", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/books")>();
+  return {
+    ...actual,
+    saveCoverFromUrl: vi.fn(),
+    createBookWithCopyData: vi.fn(actual.createBookWithCopyData),
+  };
+});
 
 import { createBookWithCopy } from "@/lib/actions/books";
-import { saveCoverFromUrl } from "@/lib/books";
+import { saveCoverFromUrl, createBookWithCopyData } from "@/lib/books";
 import { deleteCoverImage } from "@/lib/coverStorage";
 
 const TITLE_PREFIX = "Test Create Book Action";
@@ -97,5 +101,23 @@ describe("createBookWithCopy with a cover from the lookup", () => {
     await submit({ title: `${TITLE_PREFIX} Four`, format: "PAPERBACK" });
 
     expect(saveCoverFromUrl).not.toHaveBeenCalled();
+  });
+
+  it("removes the downloaded cover when the database write throws", async () => {
+    vi.mocked(saveCoverFromUrl).mockResolvedValue({ coverImagePath: SAVED_COVER });
+    vi.mocked(createBookWithCopyData).mockRejectedValueOnce(new Error("database unavailable"));
+
+    await expect(
+      submit({ title: `${TITLE_PREFIX} Five`, format: "PAPERBACK", coverUrl: COVER_URL }),
+    ).rejects.toThrow("database unavailable");
+    expect(deleteCoverImage).toHaveBeenCalledWith(SAVED_COVER);
+  });
+
+  it("passes the lookup flag through so a picked edition can join an existing book", async () => {
+    vi.mocked(saveCoverFromUrl).mockResolvedValue({ error: "no cover" });
+
+    await submit({ title: `${TITLE_PREFIX} Six`, format: "PAPERBACK", fromLookup: "1" });
+
+    expect(vi.mocked(createBookWithCopyData).mock.lastCall?.[0].matchExistingTitle).toBe(true);
   });
 });

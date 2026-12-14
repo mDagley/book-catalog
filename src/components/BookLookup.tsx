@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { BookSuggestion, EditionDetails } from "@/lib/bookLookup";
+import type { BookSuggestion, EditionDetails, EditionPage } from "@/lib/bookLookup";
 
 export interface BookPrefill {
   title: string;
@@ -46,6 +46,8 @@ export function BookLookup({ onPick }: BookLookupProps) {
   const [status, setStatus] = useState<"idle" | "searching" | "empty">("idle");
   const [selectedWork, setSelectedWork] = useState<BookSuggestion | null>(null);
   const [editions, setEditions] = useState<EditionDetails[] | null>(null);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   // Bumped on every keystroke or pick; a response only applies if its id is
   // still the latest, so a slow earlier response can't overwrite a newer one.
   const requestIdRef = useRef(0);
@@ -84,6 +86,27 @@ export function BookLookup({ onPick }: BookLookupProps) {
     setStatus("idle");
     setSelectedWork(null);
     setEditions(null);
+    setNextOffset(null);
+  }
+
+  function loadEditions(work: BookSuggestion, offset: number) {
+    if (!work.workId) return;
+    const requestId = ++requestIdRef.current;
+    if (offset > 0) setLoadingMore(true);
+    fetch(`/api/book-lookup/editions?work=${encodeURIComponent(work.workId)}&offset=${offset}`)
+      .then((response) => (response.ok ? response.json() : { editions: [], nextOffset: null }))
+      .then((page: EditionPage) => {
+        if (requestId !== requestIdRef.current) return;
+        setEditions((current) => (offset > 0 && current ? [...current, ...page.editions] : page.editions));
+        setNextOffset(page.nextOffset);
+        setLoadingMore(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setEditions((current) => (offset > 0 && current ? current : []));
+        setNextOffset(null);
+        setLoadingMore(false);
+      });
   }
 
   function chooseWork(work: BookSuggestion) {
@@ -93,19 +116,10 @@ export function BookLookup({ onPick }: BookLookupProps) {
       return;
     }
 
-    const requestId = ++requestIdRef.current;
     setSelectedWork(work);
     setEditions(null);
-    fetch(`/api/book-lookup/editions?work=${encodeURIComponent(work.workId)}`)
-      .then((response) => (response.ok ? response.json() : []))
-      .then((data: EditionDetails[]) => {
-        if (requestId !== requestIdRef.current) return;
-        setEditions(data);
-      })
-      .catch(() => {
-        if (requestId !== requestIdRef.current) return;
-        setEditions([]);
-      });
+    setNextOffset(null);
+    loadEditions(work, 0);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -161,6 +175,16 @@ export function BookLookup({ onPick }: BookLookupProps) {
               {editionLabel(edition)}
             </button>
           ))}
+          {nextOffset !== null && (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => loadEditions(selectedWork, nextOffset)}
+              className={`${rowClass} text-foreground/70`}
+            >
+              {loadingMore ? "Loading more editions..." : "Show more editions"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => finish(prefillFrom(selectedWork, null))}

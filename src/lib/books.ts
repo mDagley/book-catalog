@@ -52,7 +52,19 @@ export function parseCopyFields(
 }
 
 export async function createBookWithCopyData(
-  input: { title: string; author: string; isbn: string; coverImagePath?: string } & CopyFieldsInput,
+  input: {
+    title: string;
+    author: string;
+    isbn: string;
+    coverImagePath?: string;
+    // Set when the title came from the add-book page's lookup (a canonical
+    // work title). Then an exact, case-insensitive title match against ANY
+    // existing book -- not only digitally owned ones -- attaches the new
+    // copy to it, so picking a second edition of a print book you already
+    // have adds a copy instead of a duplicate Book. Kept off for hand-typed
+    // titles so manual entry behaves exactly as before.
+    matchExistingTitle?: boolean;
+  } & CopyFieldsInput,
 ): Promise<{ bookId: string } | { error: string }> {
   const title = input.title.trim();
   const isbn = normalizeIsbn(input.isbn) || null;
@@ -90,6 +102,26 @@ export async function createBookWithCopyData(
 
   if (!title) {
     return { error: "Title is required" };
+  }
+
+  if (input.matchExistingTitle) {
+    const author = input.author.trim().toLowerCase();
+    const sameTitle = await prisma.book.findMany({
+      where: { title: { equals: title, mode: "insensitive" } },
+      select: { id: true, author: true },
+      orderBy: { createdAt: "asc" },
+    });
+    // When both sides name an author they must agree; a book missing an
+    // author still matches on title alone.
+    const existing = sameTitle.find(
+      (book) => !author || !book.author || book.author.trim().toLowerCase() === author,
+    );
+    if (existing) {
+      await prisma.physicalCopy.create({
+        data: { ...copyData, bookId: existing.id },
+      });
+      return { bookId: existing.id };
+    }
   }
 
   // Fuzzy title match fallback: a physical edition's ISBN almost always

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { createBookWithCopy } from "@/lib/actions/books";
 import type { BookFormState } from "@/lib/books";
 import { CopyFormFields } from "@/components/CopyFormFields";
@@ -16,8 +16,14 @@ export default function NewBookPage() {
   // Bumped on every lookup pick so the uncontrolled fields below remount
   // with the picked book's details as their defaults.
   const [prefillVersion, setPrefillVersion] = useState(0);
+  // Special notes aren't something a lookup knows, so carry over whatever
+  // was already typed there across the remount a pick causes.
+  const [notes, setNotes] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
 
   function handlePick(next: BookPrefill) {
+    const notesField = formRef.current?.elements.namedItem("specialNotes");
+    setNotes(notesField instanceof HTMLTextAreaElement ? notesField.value : "");
     setPrefill(next);
     setPrefillVersion((n) => n + 1);
   }
@@ -28,7 +34,8 @@ export default function NewBookPage() {
       <div className="mb-4">
         <BookLookup onPick={handlePick} />
       </div>
-      <form action={formAction} className="space-y-4">
+      <form ref={formRef} action={formAction} className="space-y-4">
+        {prefill && <input type="hidden" name="fromLookup" value="1" />}
         <BookFormFields
           key={`book-${prefillVersion}`}
           defaultTitle={prefill?.title}
@@ -41,6 +48,7 @@ export default function NewBookPage() {
           defaultFormat={prefill?.format}
           defaultPublisher={prefill?.publisher}
           defaultPublishYear={prefill?.publishYear}
+          defaultSpecialNotes={notes}
         />
 
         {prefill?.coverUrl && (

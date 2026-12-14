@@ -11,6 +11,7 @@ import {
 } from "@/lib/books";
 import { deleteCoverImage, saveCoverImage } from "@/lib/coverStorage";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
+import { prisma } from "@/lib/prisma";
 import { stringField, optionalStringField } from "@/lib/formData";
 
 export async function createBookWithCopy(
@@ -32,16 +33,30 @@ export async function createBookWithCopy(
     }
   }
 
-  const result = await createBookWithCopyData({
-    title: stringField(formData, "title"),
-    author: stringField(formData, "author"),
-    isbn: stringField(formData, "isbn"),
-    format: stringField(formData, "format"),
-    publisher: stringField(formData, "publisher"),
-    publishYear: stringField(formData, "publishYear"),
-    specialNotes: stringField(formData, "specialNotes"),
-    coverImagePath,
-  });
+  let result: Awaited<ReturnType<typeof createBookWithCopyData>>;
+  try {
+    result = await createBookWithCopyData({
+      title: stringField(formData, "title"),
+      author: stringField(formData, "author"),
+      isbn: stringField(formData, "isbn"),
+      format: stringField(formData, "format"),
+      publisher: stringField(formData, "publisher"),
+      publishYear: stringField(formData, "publishYear"),
+      specialNotes: stringField(formData, "specialNotes"),
+      coverImagePath,
+      matchExistingTitle: stringField(formData, "fromLookup") === "1",
+    });
+  } catch (error) {
+    // A database failure would otherwise strand the downloaded cover. Keep
+    // it only if a copy was already saved with it before a later step threw.
+    if (savedCoverFromUrl && coverImagePath) {
+      const inUse = await prisma.physicalCopy
+        .count({ where: { coverImagePath } })
+        .catch(() => 1);
+      if (inUse === 0) await deleteCoverImage(coverImagePath);
+    }
+    throw error;
+  }
 
   if ("error" in result) {
     // Don't leave an orphaned cover file behind when the save itself fails;

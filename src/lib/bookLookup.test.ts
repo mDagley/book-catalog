@@ -168,9 +168,10 @@ describe("listWorkEditions", () => {
     );
     global.fetch = fetchMock;
 
-    const editions = await listWorkEditions("OL15358691W");
+    const { editions, nextOffset } = await listWorkEditions("OL15358691W");
 
-    expect(String(fetchMock.mock.calls[0][0])).toContain("/works/OL15358691W/editions.json");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/works/OL15358691W/editions.json?limit=50&offset=0");
+    expect(nextOffset).toBeNull();
     expect(editions).toEqual([
       {
         title: "The Way of Kings",
@@ -206,14 +207,33 @@ describe("listWorkEditions", () => {
     const fetchMock = vi.fn();
     global.fetch = fetchMock;
 
-    expect(await listWorkEditions("../../etc")).toEqual([]);
+    expect(await listWorkEditions("../../etc")).toEqual({ editions: [], nextOffset: null });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns an empty list when Open Library fails", async () => {
     global.fetch = vi.fn().mockResolvedValue(jsonResponse({}, false));
 
-    expect(await listWorkEditions("OL1W")).toEqual([]);
+    expect(await listWorkEditions("OL1W")).toEqual({ editions: [], nextOffset: null });
+  });
+
+  it("reports the next page when a work has more editions than one page", async () => {
+    const entries = Array.from({ length: 50 }, (_, i) => ({ title: `Edition ${i}` }));
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ entries, size: 120 }));
+    global.fetch = fetchMock;
+
+    const page = await listWorkEditions("OL1W", 50);
+
+    expect(String(fetchMock.mock.calls[0][0])).toContain("offset=50");
+    expect(page.editions).toHaveLength(50);
+    expect(page.nextOffset).toBe(100);
+  });
+
+  it("stops at the last page", async () => {
+    const entries = Array.from({ length: 50 }, (_, i) => ({ title: `Edition ${i}` }));
+    global.fetch = vi.fn().mockResolvedValue(jsonResponse({ entries, size: 100 }));
+
+    expect((await listWorkEditions("OL1W", 50)).nextOffset).toBeNull();
   });
 });
 

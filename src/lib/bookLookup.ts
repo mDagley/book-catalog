@@ -220,13 +220,23 @@ interface OpenLibraryEdition {
   covers?: unknown;
 }
 
-// Every edition Open Library lists for one work (up to EDITIONS_LIMIT), so the
-// caller can pick the one actually owned. Never throws.
-export async function listWorkEditions(workId: string): Promise<EditionDetails[]> {
-  if (!isValidWorkId(workId)) return [];
-  const url = `${OPEN_LIBRARY}/works/${workId}/editions.json?limit=${EDITIONS_LIMIT}`;
-  const data = (await getJson(url)) as { entries?: OpenLibraryEdition[] } | null;
-  if (!data || !Array.isArray(data.entries)) return [];
+export interface EditionPage {
+  editions: EditionDetails[];
+  // Offset of the next page, or null when this page reached the end.
+  nextOffset: number | null;
+}
+
+export const EDITIONS_PAGE_SIZE = EDITIONS_LIMIT;
+
+// One page of the editions Open Library lists for a work, so the caller can
+// pick the one actually owned and ask for more when a work has many. Never
+// throws.
+export async function listWorkEditions(workId: string, offset = 0): Promise<EditionPage> {
+  const empty: EditionPage = { editions: [], nextOffset: null };
+  if (!isValidWorkId(workId) || !Number.isInteger(offset) || offset < 0) return empty;
+  const url = `${OPEN_LIBRARY}/works/${workId}/editions.json?limit=${EDITIONS_LIMIT}&offset=${offset}`;
+  const data = (await getJson(url)) as { entries?: OpenLibraryEdition[]; size?: unknown } | null;
+  if (!data || !Array.isArray(data.entries)) return empty;
 
   const editions: EditionDetails[] = [];
   for (const entry of data.entries) {
@@ -244,12 +254,17 @@ export async function listWorkEditions(workId: string): Promise<EditionDetails[]
     });
   }
 
-  // Newest first, undated last: the edition someone just bought is far more
-  // often a recent printing than a first edition.
-  return editions.sort((a, b) => {
+  // Newest first within the page, undated last. This orders one page only;
+  // older or newer editions on later pages come with "Show more editions".
+  editions.sort((a, b) => {
     if (a.publishYear === b.publishYear) return 0;
     if (a.publishYear === null) return 1;
     if (b.publishYear === null) return -1;
     return b.publishYear - a.publishYear;
   });
+
+  const next = offset + data.entries.length;
+  const total = typeof data.size === "number" ? data.size : null;
+  const hasMore = data.entries.length === EDITIONS_LIMIT && (total === null || next < total);
+  return { editions, nextOffset: hasMore ? next : null };
 }

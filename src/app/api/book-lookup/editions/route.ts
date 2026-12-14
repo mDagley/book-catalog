@@ -9,5 +9,10 @@ export async function GET(request: Request) {
   if (!isValidWorkId(work)) {
     return NextResponse.json({ error: "A valid Open Library work id is required" }, { status: 400 });
   }
-  return NextResponse.json(await listWorkEditions(work));
+  const offsetParam = searchParams.get("offset") ?? "0";
+  const offset = /^\d+$/.test(offsetParam) ? parseInt(offsetParam, 10) : NaN;
+  if (!Number.isSafeInteger(offset)) {
+    return NextResponse.json({ error: "offset must be a whole number" }, { status: 400 });
+  }
+  return NextResponse.json(await listWorkEditions(work, offset));
 }

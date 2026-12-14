@@ -17,6 +17,9 @@ describe("GET /api/book-lookup/editions", () => {
     expect(
       (await GET(new Request("http://localhost/api/book-lookup/editions?work=https://evil.example"))).status,
     ).toBe(400);
+    expect(
+      (await GET(new Request("http://localhost/api/book-lookup/editions?work=OL1W&offset=-5"))).status,
+    ).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -29,7 +32,8 @@ describe("GET /api/book-lookup/editions", () => {
     const response = await GET(new Request("http://localhost/api/book-lookup/editions?work=OL1W"));
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body).toHaveLength(1);
-    expect(body[0].format).toBe("PAPERBACK");
+    expect(body.editions).toHaveLength(1);
+    expect(body.editions[0].format).toBe("PAPERBACK");
+    expect(body.nextOffset).toBeNull();
   });
 });
