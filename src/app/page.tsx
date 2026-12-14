@@ -90,7 +90,7 @@ export default async function HomePage({
             Manage all books
           </Link>
           <Link href="/tbr" className="text-link underline">
-            TBR gap view
+            TBR: not yet owned
           </Link>
           <Link href="/preorders" className="text-link underline">
             Preorders

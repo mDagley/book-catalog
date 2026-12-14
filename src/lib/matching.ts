@@ -318,3 +318,31 @@ export function findBestTitleMatch<T extends { title: string }>(
 ): T | null {
   return createTitleIndex(candidates).findBest(title, threshold);
 }
+
+// The volume/book/issue number a title carries, if any ("Vol. 2", "Volume 2",
+// "Book 2", "Part 2", "Issue 2", "#2"), as a plain number string ("2").
+// Used to keep different volumes of one series apart when titles otherwise
+// match: titleForms() strips the part after a colon or the series suffix, so
+// "Dungeon Crawler Carl: The Graphic Novel Vol. 1" and "... Vol. 2" share the
+// form "dungeon crawler carl" and would otherwise score 100.
+const VOLUME_PATTERNS = [
+  /\b(?:vol(?:ume)?|book|bk|part|pt|issue|no)\.?\s*#?\s*(\d+(?:\.\d+)?)\b/i,
+  /#\s*(\d+(?:\.\d+)?)\b/,
+];
+
+export function volumeNumber(title: string): string | null {
+  for (const pattern of VOLUME_PATTERNS) {
+    const match = title.match(pattern);
+    if (match) return String(Number(match[1]));
+  }
+  return null;
+}
+
+// True only when BOTH titles name a volume number and the numbers differ.
+// A title with no number never conflicts ("The Way of Kings" vs "The Way of
+// Kings (The Stormlight Archive, #1)" is still the same book).
+export function haveDifferentVolumes(titleA: string, titleB: string): boolean {
+  const a = volumeNumber(titleA);
+  const b = volumeNumber(titleB);
+  return a !== null && b !== null && a !== b;
+}

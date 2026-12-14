@@ -10,7 +10,8 @@ import { BUTTON_VARIANT_CLASSES } from "@/components/ui/Button";
 import { resolveListingCover } from "@/lib/listingCover";
 import { PandaStamp } from "@/components/PandaStamp";
 import { CoverThumbnail } from "@/components/CoverThumbnail";
-import { bookIsbns } from "@/lib/editions";
+import { describeLabelledIsbn, labelledBookIsbns } from "@/lib/editions";
+import { READ_STATUS_LABELS, ratingStars } from "@/components/ReadingProgressFields";
 import { SavedNotice } from "@/components/SavedNotice";
 import { toggleBookCandidate } from "@/lib/actions/preorders";
 import { OPEN_STATUSES, PREORDER_STATUS_LABELS, formatDateOnly } from "@/lib/preorderFields";
@@ -64,9 +65,9 @@ export default async function BookDetailPage({
   ]);
 
   const heroCoverPath = resolveListingCover(book);
-  // Main ISBN first, then any other edition's. Each copy card below shows
-  // which edition is which.
-  const isbns = bookIsbns(book);
+  // Main ISBN first, then any other edition's, each labelled with the
+  // formats it belongs to (each copy card below also shows its own).
+  const isbns = labelledBookIsbns(book);
 
   // Case-insensitive so "The Daevabad Trilogy" and "the daevabad trilogy"
   // group together. Exact equality only -- no fuzzy matching, deliberately,
@@ -107,7 +108,29 @@ export default async function BookDetailPage({
             {book.author && <p className="text-foreground-muted">{book.author}</p>}
             {isbns.length > 0 && (
               <p className="font-mono text-sm text-foreground-muted">
-                {isbns.length === 1 ? "ISBN" : "ISBNs"}: {isbns.join(", ")}
+                {isbns.length === 1 ? "ISBN" : "ISBNs"}: {isbns.map(describeLabelledIsbn).join(", ")}
+              </p>
+            )}
+            {/* Read status and rating as words as well as stars, so people
+                and agents can read them without opening the edit page. */}
+            <p className="mt-1 text-sm text-foreground">
+              Status: {book.readStatus ? READ_STATUS_LABELS[book.readStatus] : "No status"}
+              {" · "}
+              {book.rating !== null ? (
+                <span>
+                  Rating: <span aria-hidden="true">{ratingStars(book.rating)}</span>{" "}
+                  <span className="text-foreground-muted">({book.rating} of 5)</span>
+                </span>
+              ) : (
+                "Not rated"
+              )}
+            </p>
+            {/* The "Part of" list below only appears when another book shares
+                the series, so a lone series book says its series here. */}
+            {book.seriesName && seriesMembers.length <= 1 && (
+              <p className="text-sm text-foreground-muted">
+                Series: {book.seriesName}
+                {book.seriesPosition !== null ? `, book ${book.seriesPosition}` : ""}
               </p>
             )}
           </div>
