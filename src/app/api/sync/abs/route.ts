@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { syncAbsCache } from "@/lib/absSync";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
-import { fetchMissingTbrCovers } from "@/lib/tbrCovers";
 
 export async function POST() {
   const absUrl = process.env.ABS_URL;
@@ -43,16 +42,6 @@ export async function POST() {
       },
       { status: 502 },
     );
-  }
-
-  // Covers for TBR items with an ISBN (this used to run in the Goodreads
-  // sync, removed when Goodreads retired its shelf feeds in October 2026).
-  // A failure here is logged, not reported: the cron tries again in 30
-  // minutes, and the books themselves synced fine.
-  try {
-    await fetchMissingTbrCovers();
-  } catch (error) {
-    console.error("TBR cover fetch failed:", error);
   }
 
   return NextResponse.json({ success: true, synced: syncResult.synced });

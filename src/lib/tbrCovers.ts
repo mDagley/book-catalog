@@ -11,8 +11,10 @@ export const TBR_COVER_FETCH_CAP = 25;
 // never had a cover-fetch attempt (coverCheckedAt null). coverCheckedAt is
 // always set after an attempt, whether or not a cover was found, so a
 // permanently missing cover is never retried. Runs from the 30-minute cron
-// and the "Refresh now" button (used to run inside the Goodreads sync,
-// which was removed when Goodreads retired its shelf feeds in October 2026).
+// only, not from "Refresh now", so up to 25 slow lookups can never hold up
+// that request until the proxy times it out. It used to run inside the
+// Goodreads sync, removed when Goodreads retired its shelf feeds in
+// October 2026.
 export async function fetchMissingTbrCovers(): Promise<void> {
   // Stable order, so "the first TBR_COVER_FETCH_CAP pending rows" is the
   // same set from run to run.
