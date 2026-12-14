@@ -23,8 +23,10 @@ function subscribe(listener: () => void) {
 // Storage is best-effort: when the browser blocks localStorage (it can
 // throw), the choice still works for this page view from memory.
 let pausedInMemory = false;
+let storageWriteFailed = false;
 
 function readPaused() {
+  if (storageWriteFailed) return pausedInMemory;
   try {
     return window.localStorage.getItem(PETALS_STORAGE_KEY) === "true";
   } catch {
@@ -37,7 +39,9 @@ function writePaused(paused: boolean) {
   try {
     window.localStorage.setItem(PETALS_STORAGE_KEY, String(paused));
   } catch {
-    // Keep the in-memory choice only.
+    // Storage refused the write (blocked or full), so read from memory from
+    // now on rather than the stale stored value.
+    storageWriteFailed = true;
   }
 }
 
