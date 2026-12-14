@@ -33,7 +33,8 @@ export default async function DuplicateBooksPage() {
         multiple rows (e.g. a physical copy scanned separately from an already-owned ebook or
         audiobook). Review each group and, if they really are the same book, pick the one to keep
         — its title, author, and ISBN are kept as-is; the others&apos; physical copies and
-        ebook/audiobook ownership move onto it, and the other rows are removed.
+        ebook/audiobook ownership move onto it as more editions, each keeping its own ISBN, and the
+        other rows are removed.
       </p>
       {truncated && (
         <p className="mb-4 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-800">
@@ -56,7 +57,11 @@ export default async function DuplicateBooksPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-foreground-strong">{book.title}</p>
                       {book.author && <p className="text-foreground/70">{book.author}</p>}
-                      {book.isbn && <p className="font-mono text-foreground/70">ISBN: {book.isbn}</p>}
+                      {book.isbns.length > 0 && (
+                        <p className="font-mono text-foreground/70">
+                          {book.isbns.length === 1 ? "ISBN" : "ISBNs"}: {book.isbns.join(", ")}
+                        </p>
+                      )}
                       <p className="text-foreground/70">
                         {book.copiesCount} {book.copiesCount === 1 ? "copy" : "copies"}
                         {book.hasEbook ? ", ebook" : ""}

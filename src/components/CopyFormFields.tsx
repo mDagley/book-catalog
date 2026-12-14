@@ -14,6 +14,11 @@ interface CopyFormFieldsProps {
   defaultPublisher?: string;
   defaultPublishYear?: string;
   defaultSpecialNotes?: string;
+  // Shows an ISBN field for this copy's own edition. Off by default because
+  // the add-book and scan forms already ask for the ISBN once, at the book
+  // level, and pass it to the copy themselves.
+  showIsbn?: boolean;
+  defaultIsbn?: string;
   // Distinguishes this instance's field ids from any other CopyFormFields
   // rendered on the same page (e.g. one section per physical copy on the
   // consolidated book edit page) -- without it, every instance would emit
@@ -29,6 +34,8 @@ export function CopyFormFields({
   defaultPublisher = "",
   defaultPublishYear = "",
   defaultSpecialNotes = "",
+  showIsbn = false,
+  defaultIsbn = "",
   idPrefix = "",
 }: CopyFormFieldsProps) {
   const fieldId = (name: string) => (idPrefix ? `${idPrefix}-${name}` : name);
@@ -85,6 +92,24 @@ export function CopyFormFields({
           className={fieldClass}
         />
       </div>
+      {showIsbn && (
+        <div>
+          <label htmlFor={fieldId("isbn")} className="block text-sm font-medium text-foreground">
+            ISBN of this edition
+          </label>
+          <input
+            id={fieldId("isbn")}
+            name="isbn"
+            inputMode="numeric"
+            defaultValue={defaultIsbn}
+            aria-describedby={fieldId("isbn-hint")}
+            className={`${fieldClass} font-mono`}
+          />
+          <p id={fieldId("isbn-hint")} className="mt-1 text-xs text-foreground/70">
+            Optional. Each edition you own can have its own ISBN.
+          </p>
+        </div>
+      )}
     </>
   );
 }

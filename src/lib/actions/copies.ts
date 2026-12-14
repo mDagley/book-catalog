@@ -16,6 +16,7 @@ export async function addCopy(
     publisher: stringField(formData, "publisher"),
     publishYear: stringField(formData, "publishYear"),
     specialNotes: stringField(formData, "specialNotes"),
+    isbn: optionalStringField(formData, "isbn"),
   });
 
   if ("error" in result) {
@@ -38,6 +39,7 @@ export async function updateCopy(
     publisher: stringField(formData, "publisher"),
     publishYear: stringField(formData, "publishYear"),
     specialNotes: stringField(formData, "specialNotes"),
+    isbn: optionalStringField(formData, "isbn"),
     selectedCoverDataUrl: stringField(formData, "selectedCoverDataUrl"),
     selectedCoverSource: optionalStringField(formData, "selectedCoverSource"),
   });

@@ -7,6 +7,7 @@ import { deleteCoverImage, saveCoverImage, UnsupportedCoverFormatError } from "@
 import { markTbrItemsOwnedByTitles, recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { parseSeriesFromTitle } from "@/lib/series";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
+import { BOOK_ISBNS_SELECT, bookIsbns } from "@/lib/editions";
 
 // Per-request limit for calls to the Audiobookshelf server. Generous for a
 // single page of 100 items on a self-hosted box, but short enough that an
@@ -140,14 +141,18 @@ const SYNC_BOOK_SELECT = { id: true, title: true } as const;
 // false-positive fuzzy match. Title never changes here, so (unlike the old
 // array-based version) there's nothing to refresh on the in-memory `books`
 // list afterward -- only a newly CREATED book needs to be added to it.
+//
+// The item's own ISBN IS stored, on the new copy: that's this edition's ISBN,
+// which is copy-level data, not the book's identity.
 async function linkItemToExistingBook(
   book: SyncBook,
   mediaType: AbsMediaType,
   absItemId: string,
+  isbn: string | null,
 ): Promise<void> {
   if (mediaType === "EBOOK") {
     await prisma.$transaction([
-      prisma.ebookCopy.create({ data: { bookId: book.id, absItemId } }),
+      prisma.ebookCopy.create({ data: { bookId: book.id, absItemId, isbn } }),
       prisma.book.update({
         where: { id: book.id },
         data: { hasEbook: true, lastAbsSyncedAt: new Date() },
@@ -156,7 +161,7 @@ async function linkItemToExistingBook(
     return;
   }
   await prisma.$transaction([
-    prisma.audiobookCopy.create({ data: { bookId: book.id, absItemId } }),
+    prisma.audiobookCopy.create({ data: { bookId: book.id, absItemId, isbn } }),
     prisma.book.update({
       where: { id: book.id },
       data: { hasAudiobook: true, lastAbsSyncedAt: new Date() },
@@ -182,7 +187,7 @@ async function createBookForItem(item: AbsBookItem, mediaType: AbsMediaType): Pr
         ...seriesFields,
         hasEbook: true,
         lastAbsSyncedAt: new Date(),
-        ebookCopies: { create: { absItemId: item.absItemId } },
+        ebookCopies: { create: { absItemId: item.absItemId, isbn: item.isbn } },
       },
       select: SYNC_BOOK_SELECT,
     });
@@ -195,7 +200,7 @@ async function createBookForItem(item: AbsBookItem, mediaType: AbsMediaType): Pr
       ...seriesFields,
       hasAudiobook: true,
       lastAbsSyncedAt: new Date(),
-      audiobookCopies: { create: { absItemId: item.absItemId } },
+      audiobookCopies: { create: { absItemId: item.absItemId, isbn: item.isbn } },
     },
     select: SYNC_BOOK_SELECT,
   });
@@ -482,16 +487,35 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
     return { synced: 0 };
   }
 
-  const books: SyncBook[] = await prisma.book.findMany({ select: SYNC_BOOK_SELECT });
+  const booksWithIsbns = await prisma.book.findMany({
+    select: { ...SYNC_BOOK_SELECT, ...BOOK_ISBNS_SELECT },
+    orderBy: { createdAt: "asc" },
+  });
+  const books: SyncBook[] = booksWithIsbns.map(({ id, title }) => ({ id, title }));
+  // Every known ISBN (each book's main ISBN and every edition's), so an
+  // item whose ISBN the catalog already has links to that book before any
+  // fuzzy title guess. Oldest book wins a shared ISBN, the same rule
+  // createBookWithCopyData uses.
+  const bookByIsbn = new Map<string, SyncBook>();
+  booksWithIsbns.forEach((book, i) => {
+    for (const isbn of bookIsbns(book)) {
+      if (!bookByIsbn.has(isbn)) bookByIsbn.set(isbn, books[i]);
+    }
+  });
 
   const [existingEbookCopies, existingAudiobookCopies] = await Promise.all([
-    prisma.ebookCopy.findMany({ select: { absItemId: true } }),
-    prisma.audiobookCopy.findMany({ select: { absItemId: true } }),
+    prisma.ebookCopy.findMany({ select: { absItemId: true, isbn: true } }),
+    prisma.audiobookCopy.findMany({ select: { absItemId: true, isbn: true } }),
   ]);
   const linkedEbookIds = new Set<string>(existingEbookCopies.map((c) => c.absItemId));
   const linkedAudiobookIds = new Set<string>(existingAudiobookCopies.map((c) => c.absItemId));
   const linkedIdSetFor = (mediaType: AbsMediaType): Set<string> =>
     mediaType === "EBOOK" ? linkedEbookIds : linkedAudiobookIds;
+  // Each already-linked copy's stored ISBN, so a copy linked before copies
+  // had ISBNs (or whose ISBN changed in Audiobookshelf) gets this edition's
+  // ISBN filled in, without rewriting the many copies that are unchanged.
+  const ebookIsbnById = new Map(existingEbookCopies.map((c) => [c.absItemId, c.isbn]));
+  const audiobookIsbnById = new Map(existingAudiobookCopies.map((c) => [c.absItemId, c.isbn]));
 
   const seenItemIds = new Set<string>();
   // Titles of books this pass actually created. Accumulated so the TBR
@@ -506,17 +530,30 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
 
     const linkedIds = linkedIdSetFor(mediaType);
     if (linkedIds.has(item.absItemId)) {
+      const storedIsbns = mediaType === "EBOOK" ? ebookIsbnById : audiobookIsbnById;
+      // Only fills in or corrects an ISBN Audiobookshelf actually reports --
+      // an item with no ISBN never clears one.
+      if (item.isbn && storedIsbns.get(item.absItemId) !== item.isbn) {
+        const where = { absItemId: item.absItemId };
+        const data = { isbn: item.isbn };
+        if (mediaType === "EBOOK") await prisma.ebookCopy.updateMany({ where, data });
+        else await prisma.audiobookCopy.updateMany({ where, data });
+        storedIsbns.set(item.absItemId, item.isbn);
+      }
       synced++;
       continue;
     }
 
     try {
-      const match = findBestTitleMatch(books, item.title);
+      const match =
+        (item.isbn ? bookByIsbn.get(item.isbn) : undefined) ?? findBestTitleMatch(books, item.title);
       if (match) {
-        await linkItemToExistingBook(match, mediaType, item.absItemId);
+        await linkItemToExistingBook(match, mediaType, item.absItemId, item.isbn);
+        if (item.isbn && !bookByIsbn.has(item.isbn)) bookByIsbn.set(item.isbn, match);
       } else {
         const created = await createBookForItem(item, mediaType);
         books.push(created);
+        if (item.isbn && !bookByIsbn.has(item.isbn)) bookByIsbn.set(item.isbn, created);
         // Collected, not marked here -- see the single markTbrItemsOwnedByTitles
         // call after this loop.
         createdTitles.push(created.title);

@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
-import { findBestTitleMatch } from "@/lib/matching";
+import { findBestTitleMatch, normalizeTitle } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
+import { bookHasIsbnWhere } from "@/lib/editions";
 import { markTbrItemsOwnedByTitle, recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { parseSeriesFromTitle } from "@/lib/series";
@@ -67,7 +68,9 @@ export async function createBookWithCopyData(
     return { error: "Invalid cover image reference" };
   }
 
-  const copyData = { ...parsedCopy, coverImagePath };
+  // The ISBN belongs to the edition being added, so it's stored on the new
+  // copy as well as (for a brand-new book) the book's main ISBN.
+  const copyData = { ...parsedCopy, coverImagePath, isbn };
 
   // Check for an ISBN match before validating the title: a rescan that attaches
   // a new copy to an already-existing book must not require a title, since the
@@ -75,9 +78,11 @@ export async function createBookWithCopyData(
   if (isbn) {
     // Book.isbn has no unique constraint, so if duplicate rows ever share an
     // ISBN, order deterministically (oldest first) rather than letting the
-    // DB pick an arbitrary match.
+    // DB pick an arbitrary match. Checks every edition's ISBN, not only the
+    // book's main one, so rescanning a second edition you already own
+    // finds its book.
     const existingBook = await prisma.book.findFirst({
-      where: { isbn },
+      where: bookHasIsbnWhere(isbn),
       orderBy: { createdAt: "asc" },
     });
     if (existingBook) {
@@ -90,6 +95,23 @@ export async function createBookWithCopyData(
 
   if (!title) {
     return { error: "Title is required" };
+  }
+
+  const author = input.author.trim() || null;
+
+  // Another edition of a book already in the catalog: same exact title (after
+  // the usual case/punctuation normalization) and the same author, but an
+  // ISBN the catalog doesn't know yet. It becomes another copy of that book,
+  // keeping its own ISBN, rather than a second Book row. Requires a
+  // non-empty author on both sides -- the same narrow signature
+  // findDuplicateBookGroups uses for physical-only books -- so two different
+  // books that merely share a title (and no author) stay separate.
+  const editionMatch = await findSameTitleAndAuthor(title, author);
+  if (editionMatch) {
+    await prisma.physicalCopy.create({
+      data: { ...copyData, bookId: editionMatch.id },
+    });
+    return { bookId: editionMatch.id };
   }
 
   // Fuzzy title match fallback: a physical edition's ISBN almost always
@@ -131,7 +153,7 @@ export async function createBookWithCopyData(
   const book = await prisma.book.create({
     data: {
       title,
-      author: input.author.trim() || null,
+      author,
       isbn,
       // seriesManual stays false: this is a derived value, not a hand-edit.
       seriesName: series?.seriesName ?? null,
@@ -146,6 +168,30 @@ export async function createBookWithCopyData(
   await markTbrItemsOwnedByTitle(title);
 
   return { bookId: book.id };
+}
+
+async function findSameTitleAndAuthor(
+  title: string,
+  author: string | null,
+): Promise<{ id: string } | null> {
+  if (!author) return null;
+  const normalizedTitle = normalizeTitle(title);
+  const normalizedAuthor = normalizeTitle(author);
+  // normalizeTitle() strips non-Latin characters, so an all-non-Latin title
+  // or author normalizes to "" and would "match" any other such one.
+  if (!normalizedTitle || !normalizedAuthor) return null;
+  const books = await prisma.book.findMany({
+    where: { author: { not: null } },
+    select: { id: true, title: true, author: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return (
+    books.find(
+      (book) =>
+        normalizeTitle(book.title) === normalizedTitle &&
+        normalizeTitle(book.author!) === normalizedAuthor,
+    ) ?? null
+  );
 }
 
 // Open Library is the only source CoverPicker ever populates selectedCoverDataUrl

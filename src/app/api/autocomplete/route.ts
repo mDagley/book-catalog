@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTbrGap } from "@/lib/tbrGap";
 import { normalizeIsbn } from "@/lib/isbn";
+import { bookIsbnContainsWhere } from "@/lib/editions";
 
 const SCOPES = ["home", "books", "tbr"] as const;
 type Scope = (typeof SCOPES)[number];
@@ -43,7 +44,7 @@ async function fetchSuggestions(scope: Scope, q: string): Promise<Suggestion[]> 
         { title: { contains: q, mode: "insensitive" } },
         { author: { contains: q, mode: "insensitive" } },
         ...(normalizedIsbnQuery
-          ? [{ isbn: { contains: normalizedIsbnQuery, mode: "insensitive" as const } }]
+          ? bookIsbnContainsWhere(normalizedIsbnQuery)
           : []),
       ],
     },

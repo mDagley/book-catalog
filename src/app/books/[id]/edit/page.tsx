@@ -137,8 +137,9 @@ export default async function EditBookPage({
                   defaultPublisher={copy.publisher ?? ""}
                   defaultPublishYear={copy.publishYear?.toString() ?? ""}
                   defaultSpecialNotes={copy.specialNotes ?? ""}
+                  defaultIsbn={copy.isbn ?? ""}
                   currentCoverPath={copy.coverImagePath}
-                  bookIsbn={book.isbn}
+                  bookIsbn={copy.isbn ?? book.isbn}
                 />
               </TicketCard>
             ))}
@@ -155,11 +156,16 @@ export default async function EditBookPage({
                 <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground/70">
                   Ebook #{index + 1}
                 </h3>
+                {copy.isbn && (
+                  <p className="mb-2 font-mono text-sm text-foreground/70">
+                    ISBN: {copy.isbn} (from Audiobookshelf)
+                  </p>
+                )}
                 <EditEbookCopyCoverForm
                   copyId={copy.id}
                   bookId={book.id}
                   currentCoverPath={copy.coverImagePath}
-                  bookIsbn={book.isbn}
+                  bookIsbn={copy.isbn ?? book.isbn}
                 />
               </TicketCard>
             ))}
@@ -176,11 +182,16 @@ export default async function EditBookPage({
                 <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground/70">
                   Audiobook #{index + 1}
                 </h3>
+                {copy.isbn && (
+                  <p className="mb-2 font-mono text-sm text-foreground/70">
+                    ISBN: {copy.isbn} (from Audiobookshelf)
+                  </p>
+                )}
                 <EditAudiobookCopyCoverForm
                   copyId={copy.id}
                   bookId={book.id}
                   currentCoverPath={copy.coverImagePath}
-                  bookIsbn={book.isbn}
+                  bookIsbn={copy.isbn ?? book.isbn}
                 />
               </TicketCard>
             ))}

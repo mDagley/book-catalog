@@ -30,6 +30,10 @@ model Book {
   id        String         @id @default(cuid())
   title     String
   author    String?
+  // The book's main ISBN. Each edition you own keeps its own ISBN on its
+  // copy row (PhysicalCopy/EbookCopy/AudiobookCopy.isbn), so this is no
+  // longer the only ISBN a book can have: every ISBN match checks this AND
+  // the copies' ISBNs (see src/lib/editions.ts).
   isbn      String?
   createdAt DateTime       @default(now())
   copies    PhysicalCopy[]
@@ -91,9 +95,12 @@ model PhysicalCopy {
   publishYear    Int?
   specialNotes   String?
   coverImagePath String?
+  // This edition's own ISBN (see Book.isbn).
+  isbn           String?
   createdAt      DateTime @default(now())
 
   @@index([bookId])
+  @@index([isbn])
 }
 
 enum Format {
@@ -111,9 +118,12 @@ model EbookCopy {
   coverImagePath          String?
   coverCheckedAt          DateTime?
   coverFetchFailureReason String?
+  // This edition's own ISBN, from Audiobookshelf's metadata (see Book.isbn).
+  isbn                    String?
   createdAt               DateTime  @default(now())
 
   @@index([bookId])
+  @@index([isbn])
 }
 
 model AudiobookCopy {
@@ -124,9 +134,12 @@ model AudiobookCopy {
   coverImagePath          String?
   coverCheckedAt          DateTime?
   coverFetchFailureReason String?
+  // This edition's own ISBN, from Audiobookshelf's metadata (see Book.isbn).
+  isbn                    String?
   createdAt               DateTime  @default(now())
 
   @@index([bookId])
+  @@index([isbn])
 }
 
 model GoodreadsTbrItem {

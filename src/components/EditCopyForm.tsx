@@ -16,7 +16,10 @@ interface EditCopyFormProps {
   defaultPublisher: string;
   defaultPublishYear: string;
   defaultSpecialNotes: string;
+  defaultIsbn: string;
   currentCoverPath: string | null;
+  // The ISBN the cover lookup uses: this edition's own ISBN when it has
+  // one, else the book's main ISBN.
   bookIsbn: string | null;
 }
 
@@ -27,6 +30,7 @@ export function EditCopyForm({
   defaultPublisher,
   defaultPublishYear,
   defaultSpecialNotes,
+  defaultIsbn,
   currentCoverPath,
   bookIsbn,
 }: EditCopyFormProps) {
@@ -42,6 +46,8 @@ export function EditCopyForm({
         defaultPublisher={defaultPublisher}
         defaultPublishYear={defaultPublishYear}
         defaultSpecialNotes={defaultSpecialNotes}
+        showIsbn
+        defaultIsbn={defaultIsbn}
       />
       <CoverEditor
         currentCoverPath={currentCoverPath}
