@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { bookIsbns } from "@/lib/editions";
 import { createBookWithCopyData } from "@/lib/books";
-import { addCopyData, updateCopyData } from "@/lib/copies";
+import { addCopyData, updateCopyData, deleteCopyData } from "@/lib/copies";
 import { searchCatalog } from "@/lib/search";
 import { findDuplicateBookGroups, mergeBooksData, getDuplicateGroups, refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { syncOwnedPhysicalBooks } from "@/lib/ownedPhysicalSync";
@@ -175,6 +175,30 @@ describe("duplicates with editions", () => {
     expect(listed?.isbns).toEqual(["9780000000141", "9780000000158"]);
   });
 
+  it("updates the duplicate groups when deleting a copy removes the ISBN two books shared", async () => {
+    const a = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Delete Shared Isbn`,
+        author: "Ann Author",
+        isbn: "9780000000233",
+        copies: { create: [{ format: "OTHER" }, { format: "HARDCOVER", isbn: "9780000000240" }] },
+      },
+      include: { copies: true },
+    });
+    await prisma.book.create({
+      data: { title: `${PREFIX} Delete Shared Isbn`, author: "Ann Author", isbn: "9780000000240", copies: { create: { format: "OTHER" } } },
+    });
+    await refreshDuplicateGroupsCache();
+    const grouped = async () =>
+      (await getDuplicateGroups()).groups.some((g) => g.books.some((book) => book.id === a.id));
+    expect(await grouped()).toBe(true);
+
+    const sharedCopy = a.copies.find((c) => c.isbn === "9780000000240")!;
+    expect(await deleteCopyData(sharedCopy.id)).toEqual({ bookId: a.id, bookDeleted: false });
+
+    expect(await grouped()).toBe(false);
+  });
+
   it("moves a merged-away book's main ISBN onto its own copies so it isn't lost", async () => {
     const keep = await prisma.book.create({
       data: { title: `${PREFIX} Merge Keep`, isbn: "9780000000165", copies: { create: { format: "HARDCOVER", isbn: "9780000000165" } } },
@@ -241,6 +265,28 @@ describe("syncOwnedPhysicalBooks with editions", () => {
     const copies = await prisma.physicalCopy.findMany({ where: { bookId: book.id } });
     expect(copies.map((c) => c.isbn)).toEqual(["9780000000202"]);
   });
+
+  it("matches a later shelf item by an ISBN an earlier item just added", async () => {
+    const first = await prisma.book.create({
+      data: { title: `${PREFIX} Owned Shelf First`, hasEbook: true, ebookCopies: { create: { absItemId: "editions-owned-first" } } },
+    });
+    const second = await prisma.book.create({
+      data: { title: `${PREFIX} Owned Shelf Second`, hasEbook: true, ebookCopies: { create: { absItemId: "editions-owned-second" } } },
+    });
+
+    mockShelf(
+      rssPage([
+        { title: `${PREFIX} Owned Shelf First`, isbn13: "9780000000257" },
+        { title: `${PREFIX} Owned Shelf Second`, isbn13: "9780000000257" },
+      ]),
+    );
+    await syncOwnedPhysicalBooks("1", "owned-physical");
+
+    expect((await prisma.physicalCopy.findMany({ where: { bookId: first.id } })).map((c) => c.isbn)).toEqual([
+      "9780000000257",
+    ]);
+    expect(await prisma.physicalCopy.count({ where: { bookId: second.id } })).toBe(0);
+  });
 });
 
 function mockAbs(items: Array<{ id: string; title: string; isbn: string | null }>): void {
@@ -274,6 +320,21 @@ describe("syncAbsCache with editions", () => {
     const ebook = await prisma.ebookCopy.findUniqueOrThrow({ where: { absItemId: "editions-abs-1" } });
     expect(ebook.bookId).toBe(book.id);
     expect(ebook.isbn).toBe("9780000000219");
+  });
+
+  it("links a new item by an ISBN that a later, already-linked item fills in during the same sync", async () => {
+    const book = await prisma.book.create({
+      data: { title: `${PREFIX} Abs Order Book`, hasEbook: true, ebookCopies: { create: { absItemId: "editions-abs-3" } } },
+    });
+
+    mockAbs([
+      { id: "editions-abs-4", title: "Another Title That Matches Nothing Zzq", isbn: "9780000000264" },
+      { id: "editions-abs-3", title: `${PREFIX} Abs Order Book`, isbn: "9780000000264" },
+    ]);
+    await syncAbsCache("https://abs.example.com", "token");
+
+    const ebook = await prisma.ebookCopy.findUniqueOrThrow({ where: { absItemId: "editions-abs-4" } });
+    expect(ebook.bookId).toBe(book.id);
   });
 
   it("fills in the ISBN of a copy that was linked before copies had ISBNs", async () => {

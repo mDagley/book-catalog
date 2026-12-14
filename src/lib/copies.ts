@@ -101,7 +101,7 @@ export async function deleteCopyData(
 ): Promise<{ bookId: string; bookDeleted: boolean }> {
   const copy = await prisma.physicalCopy.findUniqueOrThrow({
     where: { id: copyId },
-    select: { bookId: true, coverImagePath: true },
+    select: { bookId: true, coverImagePath: true, isbn: true },
   });
 
   await prisma.physicalCopy.delete({ where: { id: copyId } });
@@ -134,6 +134,12 @@ export async function deleteCopyData(
       await refreshDuplicateGroupsCache();
       return { bookId: copy.bookId, bookDeleted: true };
     }
+  }
+
+  // The book survives, but losing this edition's ISBN can change whether it
+  // and a look-alike count as the same book (see isbnCompatible).
+  if (copy.isbn) {
+    await refreshDuplicateGroupsCache();
   }
 
   return { bookId: copy.bookId, bookDeleted: false };

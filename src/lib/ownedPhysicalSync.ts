@@ -42,6 +42,9 @@ function toCandidate(book: {
 interface PoolMatcher {
   find(item: GoodreadsBook): OwnedPhysicalCandidate | null;
   add(candidate: OwnedPhysicalCandidate): void;
+  // Records an ISBN newly stored on a candidate's copy, so a later shelf
+  // item with that ISBN matches the same book.
+  addIsbn(candidate: OwnedPhysicalCandidate, isbn: string): void;
 }
 
 function createPoolMatcher(pool: OwnedPhysicalCandidate[]): PoolMatcher {
@@ -74,6 +77,10 @@ function createPoolMatcher(pool: OwnedPhysicalCandidate[]): PoolMatcher {
 
   return {
     add,
+    addIsbn(candidate, isbn) {
+      if (!candidate.isbns.includes(isbn)) candidate.isbns.push(isbn);
+      if (!byIsbn.has(isbn)) byIsbn.set(isbn, candidate);
+    },
     find(item: GoodreadsBook): OwnedPhysicalCandidate | null {
       if (item.isbn) {
         const isbnMatch = byIsbn.get(item.isbn);
@@ -99,6 +106,7 @@ function createPoolMatcher(pool: OwnedPhysicalCandidate[]): PoolMatcher {
 async function attachPlaceholderCopy(
   match: OwnedPhysicalCandidate,
   isbn: string | null,
+  matcher: PoolMatcher,
 ): Promise<void> {
   if (match.copiesCount > 0) return;
   // match.copiesCount can be a snapshot from an earlier read, so it can go
@@ -117,7 +125,7 @@ async function attachPlaceholderCopy(
     data: { bookId: match.id, format: "OTHER", isbn: placeholderIsbn },
   });
   match.copiesCount += 1;
-  if (placeholderIsbn) match.isbns.push(placeholderIsbn);
+  if (placeholderIsbn) matcher.addIsbn(match, placeholderIsbn);
 }
 
 // Matches an incoming shelf item against an existing Book by ISBN or fuzzy
@@ -132,7 +140,7 @@ async function applyShelfItem(
   const match = matcher.find(item);
 
   if (match) {
-    await attachPlaceholderCopy(match, item.isbn);
+    await attachPlaceholderCopy(match, item.isbn, matcher);
     return;
   }
 
@@ -170,7 +178,7 @@ async function applyShelfItem(
   }
   if (freshMatch) {
     matcher.add(freshMatch);
-    await attachPlaceholderCopy(freshMatch, item.isbn);
+    await attachPlaceholderCopy(freshMatch, item.isbn, matcher);
     return;
   }
 

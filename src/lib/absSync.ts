@@ -504,8 +504,8 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
   });
 
   const [existingEbookCopies, existingAudiobookCopies] = await Promise.all([
-    prisma.ebookCopy.findMany({ select: { absItemId: true, isbn: true } }),
-    prisma.audiobookCopy.findMany({ select: { absItemId: true, isbn: true } }),
+    prisma.ebookCopy.findMany({ select: { absItemId: true, isbn: true, bookId: true } }),
+    prisma.audiobookCopy.findMany({ select: { absItemId: true, isbn: true, bookId: true } }),
   ]);
   const linkedEbookIds = new Set<string>(existingEbookCopies.map((c) => c.absItemId));
   const linkedAudiobookIds = new Set<string>(existingAudiobookCopies.map((c) => c.absItemId));
@@ -516,6 +516,29 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
   // ISBN filled in, without rewriting the many copies that are unchanged.
   const ebookIsbnById = new Map(existingEbookCopies.map((c) => [c.absItemId, c.isbn]));
   const audiobookIsbnById = new Map(existingAudiobookCopies.map((c) => [c.absItemId, c.isbn]));
+  const ebookBookById = new Map(existingEbookCopies.map((c) => [c.absItemId, c.bookId]));
+  const audiobookBookById = new Map(existingAudiobookCopies.map((c) => [c.absItemId, c.bookId]));
+  const bookById = new Map(books.map((book) => [book.id, book]));
+
+  // Fills in or corrects already-linked copies' ISBNs BEFORE matching any
+  // new item, so a new item carrying one of those ISBNs links to that book
+  // (rather than a title guess or a new book) wherever it falls in the list.
+  // Only an ISBN Audiobookshelf actually reports is written -- an item with
+  // no ISBN never clears one.
+  for (const { item, mediaType } of pendingItems) {
+    if (!item.isbn || !linkedIdSetFor(mediaType).has(item.absItemId)) continue;
+    const storedIsbns = mediaType === "EBOOK" ? ebookIsbnById : audiobookIsbnById;
+    if (storedIsbns.get(item.absItemId) === item.isbn) continue;
+    const where = { absItemId: item.absItemId };
+    const data = { isbn: item.isbn };
+    if (mediaType === "EBOOK") await prisma.ebookCopy.updateMany({ where, data });
+    else await prisma.audiobookCopy.updateMany({ where, data });
+    storedIsbns.set(item.absItemId, item.isbn);
+    const owner = bookById.get(
+      (mediaType === "EBOOK" ? ebookBookById : audiobookBookById).get(item.absItemId) ?? "",
+    );
+    if (owner && !bookByIsbn.has(item.isbn)) bookByIsbn.set(item.isbn, owner);
+  }
 
   const seenItemIds = new Set<string>();
   // Titles of books this pass actually created. Accumulated so the TBR
@@ -530,16 +553,7 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
 
     const linkedIds = linkedIdSetFor(mediaType);
     if (linkedIds.has(item.absItemId)) {
-      const storedIsbns = mediaType === "EBOOK" ? ebookIsbnById : audiobookIsbnById;
-      // Only fills in or corrects an ISBN Audiobookshelf actually reports --
-      // an item with no ISBN never clears one.
-      if (item.isbn && storedIsbns.get(item.absItemId) !== item.isbn) {
-        const where = { absItemId: item.absItemId };
-        const data = { isbn: item.isbn };
-        if (mediaType === "EBOOK") await prisma.ebookCopy.updateMany({ where, data });
-        else await prisma.audiobookCopy.updateMany({ where, data });
-        storedIsbns.set(item.absItemId, item.isbn);
-      }
+      // Its ISBN was already brought up to date before this loop.
       synced++;
       continue;
     }
