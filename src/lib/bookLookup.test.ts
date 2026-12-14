@@ -203,6 +203,16 @@ describe("listWorkEditions", () => {
     ]);
   });
 
+  it("skips junk ISBN entries ahead of a valid one", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      jsonResponse({ entries: [{ title: "Edition", isbn_13: ["unknown", "978-0-7653-2635-5"] }] }),
+    );
+
+    const { editions } = await listWorkEditions("OL1W");
+
+    expect(editions[0].isbn).toBe("9780765326355");
+  });
+
   it("refuses a malformed work id without calling out", async () => {
     const fetchMock = vi.fn();
     global.fetch = fetchMock;

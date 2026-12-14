@@ -77,11 +77,16 @@ function firstString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+// The first value that is a valid ISBN, skipping junk entries ahead of it
+// (sources sometimes list placeholders like "unknown" first).
 function cleanIsbn(value: unknown): string | null {
-  const raw = firstString(value);
-  if (!raw) return null;
-  const isbn = normalizeIsbn(raw);
-  return isValidIsbn(isbn) ? isbn : null;
+  const values = Array.isArray(value) ? value : [value];
+  for (const raw of values) {
+    if (typeof raw !== "string") continue;
+    const isbn = normalizeIsbn(raw);
+    if (isbn && isValidIsbn(isbn)) return isbn;
+  }
+  return null;
 }
 
 export function mapPhysicalFormat(label: string | null): PhysicalFormat | null {

@@ -79,6 +79,26 @@ describe("createBookWithCopyData", () => {
       expect(result.bookId).not.toBe(otherId);
     });
 
+    it("does not fall through to a digital book by a different author", async () => {
+      const digital = await prisma.book.create({
+        data: { title: "Test Lookup Digital Shared", author: "First Author", hasEbook: true },
+      });
+      createdBookIds.push(digital.id);
+
+      const result = await createBookWithCopyData({
+        ...base,
+        title: "Test Lookup Digital Shared",
+        author: "Second Author",
+        format: "PAPERBACK",
+        matchExistingTitle: true,
+      });
+
+      expect("error" in result).toBe(false);
+      if ("error" in result) return;
+      createdBookIds.push(result.bookId);
+      expect(result.bookId).not.toBe(digital.id);
+    });
+
     it("leaves hand-typed titles creating a new print-only book as before", async () => {
       const firstId = await makeBook("Test Lookup Manual Entry", "Ann Author");
 

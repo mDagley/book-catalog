@@ -104,18 +104,20 @@ export async function createBookWithCopyData(
     return { error: "Title is required" };
   }
 
+  // Lookup picks carry a real author, so a book by someone else is never the
+  // same book: used by the exact-title match below and by the fuzzy
+  // fallback after it. A book with no author on either side still matches.
+  const lookupAuthor = input.matchExistingTitle ? input.author.trim().toLowerCase() : "";
+  const authorCompatible = (bookAuthor: string | null) =>
+    !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
+
   if (input.matchExistingTitle) {
-    const author = input.author.trim().toLowerCase();
     const sameTitle = await prisma.book.findMany({
       where: { title: { equals: title, mode: "insensitive" } },
       select: { id: true, author: true },
       orderBy: { createdAt: "asc" },
     });
-    // When both sides name an author they must agree; a book missing an
-    // author still matches on title alone.
-    const existing = sameTitle.find(
-      (book) => !author || !book.author || book.author.trim().toLowerCase() === author,
-    );
+    const existing = sameTitle.find((book) => authorCompatible(book.author));
     if (existing) {
       await prisma.physicalCopy.create({
         data: { ...copyData, bookId: existing.id },
@@ -147,10 +149,13 @@ export async function createBookWithCopyData(
   // deterministically rather than depending on unspecified DB row order.
   const candidates = await prisma.book.findMany({
     where: { OR: [{ hasEbook: true }, { hasAudiobook: true }] },
-    select: { id: true, title: true },
+    select: { id: true, title: true, author: true },
     orderBy: { createdAt: "asc" },
   });
-  const titleMatch = findBestTitleMatch(candidates, title);
+  const titleMatch = findBestTitleMatch(
+    candidates.filter((book) => authorCompatible(book.author)),
+    title,
+  );
   if (titleMatch) {
     await prisma.physicalCopy.create({
       data: { ...copyData, bookId: titleMatch.id },

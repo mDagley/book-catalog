@@ -48,6 +48,7 @@ export function BookLookup({ onPick }: BookLookupProps) {
   const [editions, setEditions] = useState<EditionDetails[] | null>(null);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   // Bumped on every keystroke or pick; a response only applies if its id is
   // still the latest, so a slow earlier response can't overwrite a newer one.
   const requestIdRef = useRef(0);
@@ -92,9 +93,13 @@ export function BookLookup({ onPick }: BookLookupProps) {
   function loadEditions(work: BookSuggestion, offset: number) {
     if (!work.workId) return;
     const requestId = ++requestIdRef.current;
+    setLoadMoreFailed(false);
     if (offset > 0) setLoadingMore(true);
     fetch(`/api/book-lookup/editions?work=${encodeURIComponent(work.workId)}&offset=${offset}`)
-      .then((response) => (response.ok ? response.json() : { editions: [], nextOffset: null }))
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
       .then((page: EditionPage) => {
         if (requestId !== requestIdRef.current) return;
         setEditions((current) => (offset > 0 && current ? [...current, ...page.editions] : page.editions));
@@ -103,9 +108,14 @@ export function BookLookup({ onPick }: BookLookupProps) {
       })
       .catch(() => {
         if (requestId !== requestIdRef.current) return;
-        setEditions((current) => (offset > 0 && current ? current : []));
-        setNextOffset(null);
         setLoadingMore(false);
+        if (offset > 0) {
+          // Keep nextOffset so the same page can be tried again.
+          setLoadMoreFailed(true);
+        } else {
+          setEditions([]);
+          setNextOffset(null);
+        }
       });
   }
 
@@ -119,6 +129,7 @@ export function BookLookup({ onPick }: BookLookupProps) {
     setSelectedWork(work);
     setEditions(null);
     setNextOffset(null);
+    setLoadMoreFailed(false);
     loadEditions(work, 0);
   }
 
@@ -182,7 +193,11 @@ export function BookLookup({ onPick }: BookLookupProps) {
               onClick={() => loadEditions(selectedWork, nextOffset)}
               className={`${rowClass} text-foreground/70`}
             >
-              {loadingMore ? "Loading more editions..." : "Show more editions"}
+              {loadingMore
+                ? "Loading more editions..."
+                : loadMoreFailed
+                  ? "Couldn't load more editions. Try again"
+                  : "Show more editions"}
             </button>
           )}
           <button
