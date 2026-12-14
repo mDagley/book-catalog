@@ -597,7 +597,7 @@ export async function mergeBooksData(
   // A merged-away book's main ISBN would otherwise be lost with its row, so
   // it moves onto that book's own copies that have no ISBN of their own --
   // the same copies it described before the merge. The kept book's main
-  // ISBN is left as it is.
+  // ISBN is left as it is, unless it has none (see keepIsbn below).
   const carryIsbns = toMerge
     .filter((book) => book.isbn !== null)
     .flatMap((book) => {
@@ -609,6 +609,32 @@ export async function mergeBooksData(
         prisma.audiobookCopy.updateMany({ where, data }),
       ];
     });
+
+  // When every copy of a merged-away book already has its own, different
+  // ISBN, no copy can take that book's main ISBN. If the kept book has no
+  // main ISBN of its own, it takes that one, so the ISBN isn't lost.
+  let keepIsbn: string | null = null;
+  if (keep.isbn === null) {
+    const allIds = [keepId, ...mergeIds];
+    const copyWhere = { bookId: { in: allIds } };
+    const copySelect = { bookId: true, isbn: true } as const;
+    const copies = (
+      await Promise.all([
+        prisma.physicalCopy.findMany({ where: copyWhere, select: copySelect }),
+        prisma.ebookCopy.findMany({ where: copyWhere, select: copySelect }),
+        prisma.audiobookCopy.findMany({ where: copyWhere, select: copySelect }),
+      ])
+    ).flat();
+    const keptIsbns = new Set(copies.flatMap((c) => (c.isbn ? [c.isbn] : [])));
+    for (const book of toMerge) {
+      if (book.isbn === null || keptIsbns.has(book.isbn)) continue;
+      const hasBlankCopy = copies.some((c) => c.bookId === book.id && c.isbn === null);
+      if (!hasBlankCopy) {
+        keepIsbn = book.isbn;
+        break;
+      }
+    }
+  }
 
   await prisma.$transaction([
     ...carryIsbns,
@@ -626,7 +652,7 @@ export async function mergeBooksData(
     }),
     prisma.book.update({
       where: { id: keepId },
-      data: { hasEbook, hasAudiobook },
+      data: { hasEbook, hasAudiobook, ...(keepIsbn ? { isbn: keepIsbn } : {}) },
     }),
     prisma.book.deleteMany({ where: { id: { in: mergeIds } } }),
   ]);

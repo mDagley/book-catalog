@@ -217,6 +217,33 @@ describe("duplicates with editions", () => {
     expect(book.isbn).toBe("9780000000165");
     expect(book.copies.map((c) => c.isbn).sort()).toEqual(["9780000000165", "9780000000172", "9780000000189"]);
   });
+
+  it("gives the kept book a merged-away book's main ISBN when no copy can take it and the kept book has none", async () => {
+    const keep = await prisma.book.create({
+      data: { title: `${PREFIX} Merge Keep No Isbn`, copies: { create: { format: "HARDCOVER" } } },
+    });
+    const gone = await prisma.book.create({
+      data: { title: `${PREFIX} Merge Gone Full`, isbn: "9780000000271", copies: { create: { format: "OTHER", isbn: "9780000000288" } } },
+    });
+
+    expect(await mergeBooksData(keep.id, [gone.id])).toEqual({ ok: true });
+
+    const book = await prisma.book.findUniqueOrThrow({ where: { id: keep.id }, include: { copies: true } });
+    expect(book.isbn).toBe("9780000000271");
+    expect(book.copies.map((c) => c.isbn).sort((a, b) => (a ?? "").localeCompare(b ?? ""))).toEqual([null, "9780000000288"]);
+  });
+
+  it("leaves the kept book's own main ISBN alone", async () => {
+    const keep = await prisma.book.create({
+      data: { title: `${PREFIX} Merge Keep Has Isbn`, isbn: "9780000000295", copies: { create: { format: "HARDCOVER" } } },
+    });
+    const gone = await prisma.book.create({
+      data: { title: `${PREFIX} Merge Gone Full Two`, isbn: "9780000000301", copies: { create: { format: "OTHER", isbn: "9780000000318" } } },
+    });
+
+    expect(await mergeBooksData(keep.id, [gone.id])).toEqual({ ok: true });
+    expect((await prisma.book.findUniqueOrThrow({ where: { id: keep.id } })).isbn).toBe("9780000000295");
+  });
 });
 
 function rssPage(items: Array<{ title: string; isbn13?: string }>): string {
