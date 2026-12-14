@@ -13,13 +13,17 @@ import {
 import { READ_STATUS_OPTIONS, RATING_OPTIONS } from "@/components/ReadingProgressFields";
 import { TicketCard } from "@/components/ui/TicketCard";
 import { Button } from "@/components/ui/Button";
+import { SavedNotice } from "@/components/SavedNotice";
 
 export default async function EditBookPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: string | string[] }>;
 }) {
   const { id } = await params;
+  const { saved } = await searchParams;
   const book = await prisma.book.findUnique({
     where: { id },
     include: {
@@ -40,6 +44,7 @@ export default async function EditBookPage({
     <main className="mx-auto max-w-lg space-y-8 p-4">
       <div>
         <h1 className="mb-4 font-display text-2xl font-semibold text-foreground-strong">Edit Book</h1>
+        <SavedNotice code={saved} />
         <EditBookForm
           bookId={book.id}
           defaultTitle={book.title}
@@ -71,7 +76,7 @@ export default async function EditBookPage({
               ))}
             </select>
             <Button type="submit" variant="secondary">
-              Save
+              Save<span className="sr-only"> read status</span>
             </Button>
           </form>
           <span className="text-xs text-foreground/70">
@@ -105,7 +110,7 @@ export default async function EditBookPage({
               ))}
             </select>
             <Button type="submit" variant="secondary">
-              Save
+              Save<span className="sr-only"> rating</span>
             </Button>
           </form>
           <span className="text-xs text-foreground/70">
@@ -139,6 +144,7 @@ export default async function EditBookPage({
                   defaultSpecialNotes={copy.specialNotes ?? ""}
                   currentCoverPath={copy.coverImagePath}
                   bookIsbn={book.isbn}
+                  label={`physical copy #${index + 1}`}
                 />
               </TicketCard>
             ))}
@@ -160,6 +166,7 @@ export default async function EditBookPage({
                   bookId={book.id}
                   currentCoverPath={copy.coverImagePath}
                   bookIsbn={book.isbn}
+                  label={`ebook #${index + 1} cover`}
                 />
               </TicketCard>
             ))}
@@ -181,6 +188,7 @@ export default async function EditBookPage({
                   bookId={book.id}
                   currentCoverPath={copy.coverImagePath}
                   bookIsbn={book.isbn}
+                  label={`audiobook #${index + 1} cover`}
                 />
               </TicketCard>
             ))}

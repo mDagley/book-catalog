@@ -38,7 +38,7 @@ export async function createBookWithCopy(
   await refreshDuplicateGroupsCache();
 
   revalidatePath("/books");
-  redirect(`/books/${result.bookId}`);
+  redirect(`/books/${result.bookId}?saved=added`);
 }
 
 export interface ScanFormState extends BookFormState {
@@ -119,7 +119,7 @@ export async function createBookFromScan(
 
   const scanAnother = formData.get("scanAnother") === "true";
   revalidatePath("/books");
-  redirect(scanAnother ? "/books/scan" : `/books/${result.bookId}`);
+  redirect(scanAnother ? "/books/scan?saved=scan-added" : `/books/${result.bookId}?saved=added`);
 }
 
 export async function updateBook(
@@ -140,7 +140,7 @@ export async function updateBook(
   revalidatePath("/books");
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
-  redirect(`/books/${bookId}/edit`);
+  redirect(`/books/${bookId}/edit?saved=book`);
 }
 
 export async function updateSeries(
@@ -160,5 +160,5 @@ export async function updateSeries(
   revalidatePath("/books");
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
-  redirect(`/books/${bookId}/edit`);
+  redirect(`/books/${bookId}/edit?saved=series`);
 }

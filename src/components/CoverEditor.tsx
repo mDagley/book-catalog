@@ -125,7 +125,7 @@ export function CoverEditor({
           </button>
         )}
       </div>
-      {lookupError && <p className="mt-1 text-sm text-red-600">{lookupError}</p>}
+      {lookupError && <p role="alert" className="mt-1 text-sm text-red-600">{lookupError}</p>}
       {allowCamera && showCamera && (
         <div
           role="dialog"

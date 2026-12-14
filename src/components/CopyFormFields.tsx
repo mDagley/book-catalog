@@ -9,6 +9,16 @@ export const FORMAT_LABELS: Record<string, string> = Object.fromEntries(
   FORMAT_OPTIONS.map((opt) => [opt.value, opt.label]),
 );
 
+// Short hints tied to each input with aria-describedby (same idea as
+// BOOK_FIELD_HINTS in BookFormFields), so screen readers and AI agents using
+// the form get the guidance a person reads on screen.
+export const COPY_FIELD_HINTS = {
+  format: "Required. The physical format of this copy. Ebooks and audiobooks aren't added here; they come in from syncing.",
+  publisher: "Optional. The publisher of this edition.",
+  publishYear: "Optional. Four digits, for example 2019.",
+  specialNotes: "Optional. Anything special about this copy, like signed or first edition.",
+} as const;
+
 interface CopyFormFieldsProps {
   defaultFormat?: string;
   defaultPublisher?: string;
@@ -34,6 +44,12 @@ export function CopyFormFields({
   const fieldId = (name: string) => (idPrefix ? `${idPrefix}-${name}` : name);
   const fieldClass =
     "mt-1 w-full rounded-lg border border-perforation bg-background px-3 py-2 text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent";
+  const hintClass = "mt-1 text-xs text-foreground/70";
+  const hint = (name: keyof typeof COPY_FIELD_HINTS) => (
+    <p id={fieldId(`${name}-hint`)} className={hintClass}>
+      {COPY_FIELD_HINTS[name]}
+    </p>
+  );
 
   return (
     <>
@@ -45,6 +61,7 @@ export function CopyFormFields({
           id={fieldId("format")}
           name="format"
           required
+          aria-describedby={fieldId("format-hint")}
           defaultValue={defaultFormat}
           className={fieldClass}
         >
@@ -55,12 +72,20 @@ export function CopyFormFields({
             </option>
           ))}
         </select>
+        {hint("format")}
       </div>
       <div>
         <label htmlFor={fieldId("publisher")} className="block text-sm font-medium text-foreground">
           Publisher
         </label>
-        <input id={fieldId("publisher")} name="publisher" defaultValue={defaultPublisher} className={fieldClass} />
+        <input
+          id={fieldId("publisher")}
+          name="publisher"
+          aria-describedby={fieldId("publisher-hint")}
+          defaultValue={defaultPublisher}
+          className={fieldClass}
+        />
+        {hint("publisher")}
       </div>
       <div>
         <label htmlFor={fieldId("publishYear")} className="block text-sm font-medium text-foreground">
@@ -70,9 +95,11 @@ export function CopyFormFields({
           id={fieldId("publishYear")}
           name="publishYear"
           type="number"
+          aria-describedby={fieldId("publishYear-hint")}
           defaultValue={defaultPublishYear}
           className={`${fieldClass} font-mono`}
         />
+        {hint("publishYear")}
       </div>
       <div>
         <label htmlFor={fieldId("specialNotes")} className="block text-sm font-medium text-foreground">
@@ -81,9 +108,11 @@ export function CopyFormFields({
         <textarea
           id={fieldId("specialNotes")}
           name="specialNotes"
+          aria-describedby={fieldId("specialNotes-hint")}
           defaultValue={defaultSpecialNotes}
           className={fieldClass}
         />
+        {hint("specialNotes")}
       </div>
     </>
   );

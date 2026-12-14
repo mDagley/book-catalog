@@ -177,6 +177,10 @@ export function SearchAutocomplete({
         onKeyDown={handleKeyDown}
         onFocus={() => setIsOpen(suggestions.length > 0)}
         placeholder={placeholder}
+        // The box has no visible label; naming it after its placeholder gives
+        // screen readers and AI agents a stable name to find it by, instead
+        // of relying on placeholder fallback.
+        aria-label={placeholder}
         autoComplete="off"
         className="w-full rounded-lg border border-perforation bg-background px-3 py-2 text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
       />

@@ -18,6 +18,7 @@ import { CatalogFilters } from "@/components/CatalogFilters";
 import { CatalogResultCard } from "@/components/CatalogResultCard";
 import { CoverGridCard } from "@/components/CoverGridCard";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
+import { SavedNotice } from "@/components/SavedNotice";
 import { Button, BUTTON_VARIANT_CLASSES } from "@/components/ui/Button";
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -50,6 +51,7 @@ export default async function BooksPage({
     sort?: string;
     startsWith?: string;
     limit?: string;
+    saved?: string;
   }>;
 }) {
   const {
@@ -61,6 +63,7 @@ export default async function BooksPage({
     sort: sortParam,
     startsWith: startsWithParam,
     limit: limitParam,
+    saved,
   } = await searchParams;
   const query = q?.trim() ?? "";
   const types = parseTypesParam(typesParam);
@@ -160,9 +163,14 @@ export default async function BooksPage({
         </Link>
       </div>
 
+      <SavedNotice code={saved} />
+
       <div className="mb-4 flex flex-wrap gap-4 text-sm">
         <Link href="/" className="text-link underline">
           Back to search
+        </Link>
+        <Link href="/books/new" className="text-link underline">
+          Type in a book by hand
         </Link>
         <Link href="/books/duplicates" className="text-link underline">
           Check for duplicate books

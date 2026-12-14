@@ -99,7 +99,7 @@ function ScanBookForm({ isbn, capturedImage, lookup, lookupNotice, onRetake }: S
         defaultPublishYear={state.values?.publishYear ?? lookup?.publishYear}
         defaultSpecialNotes={state.values?.specialNotes}
       />
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
       <div className="flex gap-3">
         <Button type="submit" disabled={isPending} className="flex-1">
           {isPending ? "Saving..." : "Save"}

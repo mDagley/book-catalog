@@ -9,13 +9,17 @@ import { BUTTON_VARIANT_CLASSES } from "@/components/ui/Button";
 import { resolveListingCover } from "@/lib/listingCover";
 import { PandaStamp } from "@/components/PandaStamp";
 import { CoverThumbnail } from "@/components/CoverThumbnail";
+import { SavedNotice } from "@/components/SavedNotice";
 
 export default async function BookDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: string | string[] }>;
 }) {
   const { id } = await params;
+  const { saved } = await searchParams;
   const book = await prisma.book.findUnique({
     where: { id },
     include: {
@@ -46,6 +50,7 @@ export default async function BookDetailPage({
 
   return (
     <main className="mx-auto max-w-2xl p-4">
+      <SavedNotice code={saved} />
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-start gap-4">
           {heroCoverPath && (
@@ -72,6 +77,10 @@ export default async function BookDetailPage({
         </div>
         <Link
           href={`/books/${book.id}/edit`}
+          // The accessible name starts with the visible word "Edit" (so voice
+          // control "click Edit" still works) but says what it edits, since
+          // every physical copy below has its own "Edit" link too.
+          aria-label="Edit book details"
           className={`rounded-lg px-3 py-2 text-sm font-medium ${BUTTON_VARIANT_CLASSES.secondary}`}
         >
           Edit
@@ -121,7 +130,7 @@ export default async function BookDetailPage({
       </div>
 
       <ul className="space-y-3">
-        {book.copies.map((copy) => (
+        {book.copies.map((copy, index) => (
           <TicketCard key={copy.id} className="p-3">
             <p className="font-medium text-foreground-strong">{FORMAT_LABELS[copy.format]}</p>
             {copy.publisher && <p className="text-sm text-foreground/70">{copy.publisher}</p>}
@@ -136,11 +145,19 @@ export default async function BookDetailPage({
               />
             )}
             <div className="mt-2 flex gap-2">
-              <Link href={`/books/${book.id}/edit#copy-${copy.id}`} className="text-sm text-link underline">
+              <Link
+                href={`/books/${book.id}/edit#copy-${copy.id}`}
+                aria-label={`Edit physical copy #${index + 1}`}
+                className="text-sm text-link underline"
+              >
                 Edit
               </Link>
               <form action={deleteCopy.bind(null, copy.id)}>
-                <button type="submit" className="text-sm text-red-600 underline">
+                <button
+                  type="submit"
+                  aria-label={`Delete physical copy #${index + 1}`}
+                  className="text-sm text-red-600 underline"
+                >
                   Delete
                 </button>
               </form>

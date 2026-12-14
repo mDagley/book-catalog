@@ -1,0 +1,54 @@
+// A plain-language confirmation shown after a form saves.
+//
+// Every save in the app ends in a redirect, and before this the page you
+// landed on looked exactly like it did before you pressed Save -- nothing on
+// it said the save had worked. That is easy to shrug off for a person, but an
+// AI agent driving the site (see /help) reads the page as text and has no
+// other way to tell "saved" from "nothing happened". So each save action now
+// redirects with a `?saved=<code>` query param, and the destination page
+// renders this notice as a role="status" message, which screen readers and
+// agents both pick up.
+//
+// Only the fixed codes below produce a message; anything else in the param
+// (a typo, a hand-edited URL) renders nothing rather than echoing
+// user-controlled text into the page.
+export const SAVED_MESSAGES = {
+  added: "Saved. A copy of this book is now in your catalog.",
+  "copy-added": "Saved. The new copy was added to this book.",
+  "copy-deleted": "Deleted. That copy was removed from this book.",
+  "book-deleted": "Deleted. That was the book's last copy, so the book was removed from your catalog.",
+  book: "Saved. The book's title, author and ISBN were updated.",
+  series: "Saved. The series details were updated.",
+  copy: "Saved. The copy's details were updated.",
+  cover: "Saved. The cover was updated.",
+  "tbr-added": "Saved. The book was added to your TBR as a book to buy.",
+  "tbr-removed": "Removed. The book was taken off your TBR.",
+  "tbr-not-removed":
+    "Nothing was removed. That book was already gone, or it now comes from your Goodreads to-read shelf, so it stays on the TBR.",
+  "read-status": "Saved. The read status was updated.",
+  rating: "Saved. The rating was updated.",
+  "read-status-synced": "Saved. Goodreads will manage the read status again.",
+  "rating-synced": "Saved. Goodreads will manage the rating again.",
+  "scan-added": "Saved. A copy of that book is now in your catalog. Scan the next one.",
+} as const;
+
+export type SavedCode = keyof typeof SAVED_MESSAGES;
+
+export function savedMessage(code: string | string[] | undefined): string | null {
+  const value = Array.isArray(code) ? code[0] : code;
+  if (!value || !Object.hasOwn(SAVED_MESSAGES, value)) return null;
+  return SAVED_MESSAGES[value as SavedCode];
+}
+
+export function SavedNotice({ code }: { code: string | string[] | undefined }) {
+  const message = savedMessage(code);
+  if (!message) return null;
+  return (
+    <p
+      role="status"
+      className="mb-4 rounded-lg border border-dashed border-perforation bg-surface px-3 py-2 text-sm text-foreground-strong"
+    >
+      {message}
+    </p>
+  );
+}

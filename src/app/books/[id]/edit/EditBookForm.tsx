@@ -49,9 +49,15 @@ export function EditBookForm({
           defaultAuthor={defaultAuthor}
           defaultIsbn={defaultIsbn}
         />
-        {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+        {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
         <Button type="submit" disabled={isPending} className="w-full">
-          {isPending ? "Saving..." : "Save"}
+          {isPending ? (
+            "Saving..."
+          ) : (
+            <>
+              Save<span className="sr-only"> book details</span>
+            </>
+          )}
         </Button>
       </form>
 
@@ -81,7 +87,7 @@ export function EditBookForm({
             className={fieldClass}
           />
         </div>
-        {seriesState.error && <p className="text-sm text-red-600">{seriesState.error}</p>}
+        {seriesState.error && <p role="alert" className="text-sm text-red-600">{seriesState.error}</p>}
         <Button type="submit" disabled={isSeriesPending} className="w-full">
           {isSeriesPending ? "Saving..." : "Save series"}
         </Button>
