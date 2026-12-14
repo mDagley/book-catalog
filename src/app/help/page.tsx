@@ -3,11 +3,16 @@ import Link from "next/link";
 import { BOOK_FIELD_HINTS } from "@/components/BookFormFields";
 import { COPY_FIELD_HINTS, FORMAT_OPTIONS } from "@/components/CopyFormFields";
 import { SAVED_MESSAGES } from "@/components/SavedNotice";
+import {
+  PREORDER_FIELD_HINTS,
+  PREORDER_FORMAT_OPTIONS,
+  PREORDER_STATUS_LABELS,
+} from "@/lib/preorderFields";
 
 export const metadata: Metadata = {
   title: "How to use this site · Book Catalog",
   description:
-    "How to find, add and update books in this catalog, written for people and for AI agents that use the site on the owner's behalf.",
+    "How to find, add and update books and preorders in this catalog, written for people and for AI agents that use the site on the owner's behalf.",
 };
 
 // A plain-text guide to the site's forms, written so an AI agent driving a
@@ -150,7 +155,15 @@ export default function HelpPage() {
           </li>
           <li>
             <strong>+ Add a copy</strong> on the book&apos;s page adds another physical copy, using
-            the same Format, Publisher, Publish Year and Special Notes fields as above.
+            the same Format, Publisher, Publish Year and Special Notes fields as above, plus an ISBN
+            field (name=&quot;isbn&quot;) for that copy&apos;s own edition. Each edition keeps its own
+            ISBN, so a book can list several, and a search by any of them finds the book.
+          </li>
+          <li>
+            Ebook and audiobook copies show what Audiobookshelf has for them: the edition&apos;s ISBN,
+            the narrator of an audiobook, and how far the owner has read or listened. A book with
+            listening history also lists its recent Audiobookshelf listening sessions. These come in
+            with the Audiobookshelf sync and can&apos;t be edited here, except each copy&apos;s cover.
           </li>
         </ul>
       </section>
@@ -167,6 +180,71 @@ export default function HelpPage() {
           <Link href="/tbr" className="text-link underline">TBR page</Link> until a matching book is
           added to the catalog. Books on the owner&apos;s Goodreads to-read shelf already show there on
           their own.
+        </p>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="preorders">
+        <h2 id="preorders" className={h2Class}>
+          Track a preorder
+        </h2>
+        <p>
+          The site only records preorders. It never places an order or pays for anything. A preorder
+          moves through these statuses:{" "}
+          {Object.values(PREORDER_STATUS_LABELS).join(", ")}. Nothing is added to the catalog until a
+          preorder is marked received. Preorders never show on the public shelf.
+        </p>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>
+            <strong>Flag a candidate</strong> (a book the owner wants to preorder but hasn&apos;t
+            ordered): on the <Link href="/tbr" className="text-link underline">TBR page</Link>, press{" "}
+            <strong>Flag as preorder candidate</strong> on the book&apos;s row. The same button is on a
+            catalog book&apos;s page, for example for a new edition. For a book that is in neither
+            place, use <Link href="/preorders/new" className="text-link underline">/preorders/new</Link>{" "}
+            and leave Status at Candidate. <strong>Unflag</strong> takes the flag back off.
+          </li>
+          <li>
+            <strong>Convert it to a preorder</strong> once it is ordered: open it from{" "}
+            <Link href="/preorders/candidates" className="text-link underline">
+              /preorders/candidates
+            </Link>{" "}
+            (&quot;Convert to a preorder&quot;), set Status to Ordered, fill in the order details
+            below and press <strong>Save</strong>. Later, set Status to Shipped, or Cancelled if the
+            order won&apos;t come.
+          </li>
+          <li>
+            <strong>Receive it</strong> when it arrives: open it from{" "}
+            <Link href="/preorders" className="text-link underline">/preorders</Link> (active
+            preorders, earliest release first, with the total committed) and press{" "}
+            <strong>Mark received</strong>. That adds an owned physical copy with the preorder&apos;s
+            format and notes, and moves the preorder to{" "}
+            <Link href="/preorders/history" className="text-link underline">/preorders/history</Link>.
+            Set the Format first; a Comic issue becomes an &quot;Other&quot; copy marked &quot;Comic
+            issue&quot;.
+          </li>
+        </ol>
+        <p>The preorder form&apos;s fields:</p>
+        <FieldList
+          fields={[
+            { name: "title", label: "Title", hint: PREORDER_FIELD_HINTS.title },
+            { name: "author", label: "Author", hint: PREORDER_FIELD_HINTS.author },
+            { name: "isbn", label: "ISBN", hint: PREORDER_FIELD_HINTS.isbn },
+            { name: "status", label: "Status", hint: PREORDER_FIELD_HINTS.status },
+            { name: "store", label: "Store", hint: PREORDER_FIELD_HINTS.store },
+            { name: "orderNumber", label: "Order number", hint: PREORDER_FIELD_HINTS.orderNumber },
+            { name: "orderDate", label: "Order date", hint: PREORDER_FIELD_HINTS.orderDate },
+            {
+              name: "priceCents",
+              label: "Price paid (total, including shipping)",
+              hint: PREORDER_FIELD_HINTS.priceCents,
+            },
+            { name: "format", label: "Format", hint: PREORDER_FIELD_HINTS.format },
+            { name: "releaseDate", label: "Release date", hint: PREORDER_FIELD_HINTS.releaseDate },
+            { name: "notes", label: "Notes", hint: PREORDER_FIELD_HINTS.notes },
+          ]}
+        />
+        <p>
+          Dates are date fields (YYYY-MM-DD). Format is a dropdown with these choices:{" "}
+          {PREORDER_FORMAT_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}.
         </p>
       </section>
 
@@ -195,7 +273,11 @@ export default function HelpPage() {
           Leave these to the owner unless they ask
         </h2>
         <ul className={listClass}>
-          <li>Delete buttons. Deleting a book&apos;s last copy removes the book.</li>
+          <li>
+            Delete buttons, including &quot;Delete this preorder&quot;. Deleting a book&apos;s last
+            copy removes the book.
+          </li>
+          <li>Ordering or paying for a book. The site only records a preorder after the owner orders it.</li>
           <li>Merging duplicate books on the duplicates page.</li>
           <li>
             Refresh, sync, recompute and price tracking buttons. These pull in data from Goodreads,
