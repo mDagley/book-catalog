@@ -5,7 +5,6 @@ import { createBookWithCopyData } from "@/lib/books";
 import { addCopyData, updateCopyData, deleteCopyData } from "@/lib/copies";
 import { searchCatalog } from "@/lib/search";
 import { findDuplicateBookGroups, mergeBooksData, getDuplicateGroups, refreshDuplicateGroupsCache } from "@/lib/duplicates";
-import { syncOwnedPhysicalBooks } from "@/lib/ownedPhysicalSync";
 import { syncAbsCache } from "@/lib/absSync";
 
 // Every fixture title starts with this, so cleanup can find them all.
@@ -243,76 +242,6 @@ describe("duplicates with editions", () => {
 
     expect(await mergeBooksData(keep.id, [gone.id])).toEqual({ ok: true });
     expect((await prisma.book.findUniqueOrThrow({ where: { id: keep.id } })).isbn).toBe("9780000000295");
-  });
-});
-
-function rssPage(items: Array<{ title: string; isbn13?: string }>): string {
-  const itemsXml = items
-    .map((i) => `<item><title>${i.title}</title><author_name></author_name><isbn13>${i.isbn13 ?? ""}</isbn13></item>`)
-    .join("");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel>${itemsXml}</channel></rss>`;
-}
-
-function mockShelf(page: string): void {
-  const empty = rssPage([]);
-  global.fetch = vi
-    .fn()
-    .mockResolvedValueOnce({ ok: true, text: async () => page } as Response)
-    .mockResolvedValue({ ok: true, text: async () => empty } as Response);
-}
-
-describe("syncOwnedPhysicalBooks with editions", () => {
-  it("matches a book by an edition's ISBN", async () => {
-    const book = await prisma.book.create({
-      data: {
-        title: `${PREFIX} Owned Shelf Match`,
-        hasEbook: true,
-        ebookCopies: { create: { absItemId: "editions-owned-shelf", isbn: "9780000000196" } },
-      },
-    });
-
-    mockShelf(rssPage([{ title: "Some Other Title Entirely", isbn13: "9780000000196" }]));
-    await syncOwnedPhysicalBooks("1", "owned-physical");
-
-    const copies = await prisma.physicalCopy.findMany({ where: { bookId: book.id } });
-    // Matched by the ebook's ISBN; the placeholder doesn't take that ISBN,
-    // since it already belongs to the ebook edition.
-    expect(copies).toHaveLength(1);
-    expect(copies[0].isbn).toBeNull();
-  });
-
-  it("puts the shelf item's ISBN on a placeholder for a book matched by title", async () => {
-    const book = await prisma.book.create({
-      data: { title: `${PREFIX} Owned Shelf Title Match`, hasEbook: true, ebookCopies: { create: { absItemId: "editions-owned-title" } } },
-    });
-
-    mockShelf(rssPage([{ title: `${PREFIX} Owned Shelf Title Match`, isbn13: "9780000000202" }]));
-    await syncOwnedPhysicalBooks("1", "owned-physical");
-
-    const copies = await prisma.physicalCopy.findMany({ where: { bookId: book.id } });
-    expect(copies.map((c) => c.isbn)).toEqual(["9780000000202"]);
-  });
-
-  it("matches a later shelf item by an ISBN an earlier item just added", async () => {
-    const first = await prisma.book.create({
-      data: { title: `${PREFIX} Owned Shelf First`, hasEbook: true, ebookCopies: { create: { absItemId: "editions-owned-first" } } },
-    });
-    const second = await prisma.book.create({
-      data: { title: `${PREFIX} Owned Shelf Second`, hasEbook: true, ebookCopies: { create: { absItemId: "editions-owned-second" } } },
-    });
-
-    mockShelf(
-      rssPage([
-        { title: `${PREFIX} Owned Shelf First`, isbn13: "9780000000257" },
-        { title: `${PREFIX} Owned Shelf Second`, isbn13: "9780000000257" },
-      ]),
-    );
-    await syncOwnedPhysicalBooks("1", "owned-physical");
-
-    expect((await prisma.physicalCopy.findMany({ where: { bookId: first.id } })).map((c) => c.isbn)).toEqual([
-      "9780000000257",
-    ]);
-    expect(await prisma.physicalCopy.count({ where: { bookId: second.id } })).toBe(0);
   });
 });
 

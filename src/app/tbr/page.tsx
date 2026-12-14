@@ -26,24 +26,26 @@ function anchorId(letter: string): string {
   return letter === "#" ? "letter-hash" : `letter-${letter}`;
 }
 
-// Shown only on books added in the app (not from Goodreads): a small label
-// so it's clear where the item came from, and a Remove button -- the one way
-// to take a manual item off the list short of adding the book to the catalog.
-// Goodreads items get neither, since the next sync would just re-add them.
-function ManualItemControls({
+// A Remove button on every TBR book -- the way to take one off the list short
+// of adding it to the catalog. Books that came from Goodreads can be removed
+// too, since no sync brings them back any more. Books added in the app also
+// get a small "Added here" label.
+function TbrItemControls({
   id,
   title,
+  addedManually,
   query,
   pendingOnly,
 }: {
   id: string;
   title: string;
+  addedManually: boolean;
   query: string;
   pendingOnly: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/70">
-      <span>Added here</span>
+      {addedManually && <span>Added here</span>}
       <form action={removeTbrItem.bind(null, id)}>
         {/* Carried through so removing an item returns to this same view. */}
         {query && <input type="hidden" name="q" value={query} />}
@@ -215,16 +217,15 @@ export default async function TbrGapPage({
                         pendingOnly={pendingOnly}
                       />
                     </div>
-                    {item.addedManually && (
-                      <div className="mt-1 px-1">
-                        <ManualItemControls
-                          id={item.id}
-                          title={item.title}
-                          query={query}
-                          pendingOnly={pendingOnly}
-                        />
-                      </div>
-                    )}
+                    <div className="mt-1 px-1">
+                      <TbrItemControls
+                        id={item.id}
+                        title={item.title}
+                        addedManually={item.addedManually}
+                        query={query}
+                        pendingOnly={pendingOnly}
+                      />
+                    </div>
                   </CoverGridCard>
                 ))}
               </ul>
@@ -251,16 +252,15 @@ export default async function TbrGapPage({
                         pendingOnly={pendingOnly}
                       />
                     </div>
-                    {item.addedManually && (
-                      <div className="mt-1">
-                        <ManualItemControls
-                          id={item.id}
-                          title={item.title}
-                          query={query}
-                          pendingOnly={pendingOnly}
-                        />
-                      </div>
-                    )}
+                    <div className="mt-1">
+                      <TbrItemControls
+                        id={item.id}
+                        title={item.title}
+                        addedManually={item.addedManually}
+                        query={query}
+                        pendingOnly={pendingOnly}
+                      />
+                    </div>
                   </TicketCard>
                 ))}
               </ul>

@@ -1,6 +1,6 @@
 // A fetch() that gives up after `timeoutMs` instead of waiting forever.
 //
-// Used by the ABS and Goodreads syncs. Without a timeout, a slow or
+// Used by the ABS sync. Without a timeout, a slow or
 // unresponsive upstream makes the sync hang until the hosting reverse proxy
 // gives up and returns its own HTML error page -- which the "Refresh now"
 // button can only report as a generic failure. With one, the sync fails

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { saveCoverImage } from "@/lib/coverStorage";
-import { addManualTbrItem, removeManualTbrItem } from "@/lib/tbrManual";
+import { addManualTbrItem, removeTbrItemById } from "@/lib/tbrManual";
 import { getTbrGap } from "@/lib/tbrGap";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -131,28 +131,28 @@ describe("addManualTbrItem", () => {
   });
 });
 
-describe("removeManualTbrItem", () => {
+describe("removeTbrItemById", () => {
   it("deletes a manual row and its cover file", async () => {
     const coverPath = await saveCoverImage(ONE_PX_PNG_DATA_URL);
     const row = await prisma.goodreadsTbrItem.create({
       data: { title: "Test Manual TBR Remove Me", source: "MANUAL", coverImagePath: coverPath },
     });
 
-    expect(await removeManualTbrItem(row.id)).toBe(true);
+    expect(await removeTbrItemById(row.id)).toBe(true);
     expect(await prisma.goodreadsTbrItem.findUnique({ where: { id: row.id } })).toBeNull();
     await expect(readFile(path.join(uploadsDir, coverPath))).rejects.toThrow();
   });
 
-  it("refuses to delete a Goodreads row, which the next sync would bring back", async () => {
+  it("also deletes a row that came from Goodreads, now that no sync brings it back", async () => {
     const row = await prisma.goodreadsTbrItem.create({
       data: { title: "Test Manual TBR Goodreads Row" },
     });
 
-    expect(await removeManualTbrItem(row.id)).toBe(false);
-    expect(await prisma.goodreadsTbrItem.findUnique({ where: { id: row.id } })).not.toBeNull();
+    expect(await removeTbrItemById(row.id)).toBe(true);
+    expect(await prisma.goodreadsTbrItem.findUnique({ where: { id: row.id } })).toBeNull();
   });
 
   it("returns false for an id that doesn't exist", async () => {
-    expect(await removeManualTbrItem("does-not-exist")).toBe(false);
+    expect(await removeTbrItemById("does-not-exist")).toBe(false);
   });
 });

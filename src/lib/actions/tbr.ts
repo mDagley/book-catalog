@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { addManualTbrItem, removeManualTbrItem } from "@/lib/tbrManual";
+import { addManualTbrItem, removeTbrItemById } from "@/lib/tbrManual";
 import { stringField } from "@/lib/formData";
 import { tbrReturnUrl } from "@/lib/tbrReturnUrl";
 
@@ -40,14 +40,13 @@ export async function addTbrItem(
 }
 
 export async function removeTbrItem(id: string, formData: FormData): Promise<void> {
-  const removed = await removeManualTbrItem(id);
+  const removed = await removeTbrItemById(id);
   revalidatePath("/tbr");
   // Reload with a confirmation (see SavedNotice) so the outcome is visible
   // to screen readers and AI agents, not just as a row disappearing. The
   // form carries the page's search and pending filter so the person lands
-  // back on the same view. removeManualTbrItem refuses rows the Goodreads
-  // sync has adopted (and ones already gone), so only claim a removal when
-  // it actually happened.
+  // back on the same view. removeTbrItemById returns false for a row
+  // that's already gone, so only claim a removal when it actually happened.
   redirect(
     tbrReturnUrl({
       q: stringField(formData, "q"),

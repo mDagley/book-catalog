@@ -3,7 +3,7 @@
 // edition list so the caller can pick the exact edition owned.
 //
 // Kept separate from isbnLookup.ts (single-ISBN lookups used by the barcode
-// scan page and the Goodreads sync) so neither changes behavior here. Any
+// scan page and the TBR cover fetch) so neither changes behavior here. Any
 // caller that needs book details from outside the catalog -- the add-book
 // form's suggestions today, the sheet import or the TBR later -- should go
 // through this module rather than calling the services directly.

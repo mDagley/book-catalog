@@ -383,7 +383,7 @@ async function fetchAbsCoverAndSave(
 // Backfills a cover for any EbookCopy/AudiobookCopy that has never had a
 // cover-fetch attempt (coverCheckedAt null) and doesn't already have one --
 // capped per run, same rationale as fetchMissingTbrCovers in
-// goodreadsSync.ts: the first sync after this shipped has every existing
+// tbrCovers.ts: the first sync after this shipped has every existing
 // copy missing both fields, so fetching all of them in one run would be a
 // long-running burst against the ABS server. coverCheckedAt is always set
 // after an attempt, success or not, so a permanently-missing cover is never
@@ -437,7 +437,7 @@ async function backfillAbsCovers(baseUrl: string, token: string): Promise<void> 
     };
     // Optimistic guard: only write if this row still has coverCheckedAt ===
     // null -- see the identical rationale in fetchMissingTbrCovers
-    // (goodreadsSync.ts).
+    // (tbrCovers.ts).
     const updateResult =
       copy.table === "ebook"
         ? await prisma.ebookCopy.updateMany({

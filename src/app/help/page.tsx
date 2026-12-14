@@ -147,11 +147,11 @@ export default function HelpPage() {
             read status and rating; and each copy. Each part has its own Save button.
           </li>
           <li>
-            Read status and rating normally come from Goodreads, and read status also follows
-            Audiobookshelf listening: the book gets whichever is further along. Saving read status by
-            hand stops both syncs from changing it, until someone presses &quot;Let the syncs manage
-            this again&quot;. Saving rating by hand stops Goodreads from changing it, until someone
-            presses &quot;Let Goodreads manage this again&quot;.
+            Read status follows Audiobookshelf listening, and only ever moves forward (to read, then
+            reading, then read). Saving read status by hand stops Audiobookshelf from changing it,
+            until someone presses &quot;Let Audiobookshelf manage this again&quot;. Rating is set by
+            hand only. Statuses and ratings that came from Goodreads before its sync ended in
+            October 2026 stay as they are.
           </li>
           <li>
             <strong>+ Add a copy</strong> on the book&apos;s page adds another physical copy, using
@@ -178,8 +178,9 @@ export default function HelpPage() {
           Buy&quot;), not /books/new. It has the same Title, Author and ISBN fields, then an{" "}
           <strong>Add to TBR</strong> button. The book shows on the{" "}
           <Link href="/tbr" className="text-link underline">TBR page</Link> until a matching book is
-          added to the catalog. Books on the owner&apos;s Goodreads to-read shelf already show there on
-          their own.
+          added to the catalog, or the owner takes it off with its <strong>Remove</strong> button. Books
+          that came from the owner&apos;s Goodreads to-read shelf stay there too; the Goodreads sync
+          ended in October 2026, when Goodreads retired its shelf feeds.
         </p>
       </section>
 
@@ -274,13 +275,14 @@ export default function HelpPage() {
         </h2>
         <ul className={listClass}>
           <li>
-            Delete buttons, including &quot;Delete this preorder&quot;. Deleting a book&apos;s last
+            Delete buttons, including &quot;Delete this preorder&quot; and the TBR page&apos;s
+            &quot;Remove&quot; buttons. Deleting a book&apos;s last
             copy removes the book.
           </li>
           <li>Ordering or paying for a book. The site only records a preorder after the owner orders it.</li>
           <li>Merging duplicate books on the duplicates page.</li>
           <li>
-            Refresh, sync, recompute and price tracking buttons. These pull in data from Goodreads,
+            Refresh, sync, recompute and price tracking buttons. These pull in data from
             Audiobookshelf and stores.
           </li>
           <li>
