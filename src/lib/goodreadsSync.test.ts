@@ -1320,6 +1320,109 @@ describe("syncGoodreadsTbr", () => {
     expect(wellOfAscensionRow?.coverImagePath).toBe("well-of-ascension-cover.jpg");
   });
 
+  it("keeps a book added in the app (MANUAL) that isn't on the Goodreads shelf", async () => {
+    const manual = await prisma.goodreadsTbrItem.create({
+      data: { title: "Test Goodreads Sync Manual Book To Buy", source: "MANUAL" },
+    });
+    await prisma.goodreadsTbrItem.create({
+      data: { title: "Test Goodreads Sync Shelf Book Removed" },
+    });
+
+    mockShelfFetch({
+      "to-read": [buildRssPage([{ title: "Test Goodreads Sync Other Shelf Book" }])],
+    });
+
+    await syncGoodreadsTbr("1993628");
+
+    const items = await prisma.goodreadsTbrItem.findMany();
+    const manualAfter = items.find((i) => i.id === manual.id);
+    expect(manualAfter?.title).toBe("Test Goodreads Sync Manual Book To Buy");
+    expect(manualAfter?.source).toBe("MANUAL");
+    // The ordinary shelf row that left the shelf is still deleted.
+    expect(items.some((i) => i.title === "Test Goodreads Sync Shelf Book Removed")).toBe(false);
+  });
+
+  it("adopts a MANUAL row (same id, no duplicate) when the same book appears on the shelf by exact title", async () => {
+    const manual = await prisma.goodreadsTbrItem.create({
+      data: {
+        title: "Test Goodreads Sync Adopted Book",
+        source: "MANUAL",
+        coverImagePath: "adopted-cover.jpg",
+      },
+    });
+
+    mockShelfFetch({
+      "to-read": [
+        buildRssPage([{ title: "Test Goodreads Sync Adopted Book", author: "Some Author" }]),
+      ],
+    });
+
+    await syncGoodreadsTbr("1993628");
+
+    const items = await prisma.goodreadsTbrItem.findMany({
+      where: { title: "Test Goodreads Sync Adopted Book" },
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe(manual.id);
+    expect(items[0].source).toBe("GOODREADS");
+    expect(items[0].author).toBe("Some Author");
+    expect(items[0].coverImagePath).toBe("adopted-cover.jpg");
+  });
+
+  it("adopts a MANUAL row matched by ISBN", async () => {
+    const manual = await prisma.goodreadsTbrItem.create({
+      data: {
+        title: "Test Goodreads Sync Typed Title",
+        isbn: "9780000000123",
+        source: "MANUAL",
+      },
+    });
+
+    mockShelfFetch({
+      "to-read": [
+        buildRssPage([
+          { title: "Test Goodreads Sync Goodreads Title", isbn13: "9780000000123" },
+        ]),
+      ],
+    });
+
+    await syncGoodreadsTbr("1993628");
+
+    const items = await prisma.goodreadsTbrItem.findMany({
+      where: { title: { startsWith: "Test Goodreads Sync" } },
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe(manual.id);
+    expect(items[0].title).toBe("Test Goodreads Sync Goodreads Title");
+    expect(items[0].source).toBe("GOODREADS");
+  });
+
+  it("never adopts a MANUAL row through a fuzzy match (colon-prefix collision would overwrite a typed-in book)", async () => {
+    const manual = await prisma.goodreadsTbrItem.create({
+      data: {
+        title: "Test Goodreads Sync Mistborn: The Well of Ascension",
+        source: "MANUAL",
+      },
+    });
+
+    mockShelfFetch({
+      "to-read": [buildRssPage([{ title: "Test Goodreads Sync Mistborn: The Final Empire" }])],
+    });
+
+    await syncGoodreadsTbr("1993628");
+
+    const items = await prisma.goodreadsTbrItem.findMany({
+      where: { title: { startsWith: "Test Goodreads Sync Mistborn" } },
+    });
+    expect(items).toHaveLength(2);
+    const manualAfter = items.find((i) => i.id === manual.id);
+    expect(manualAfter?.title).toBe("Test Goodreads Sync Mistborn: The Well of Ascension");
+    expect(manualAfter?.source).toBe("MANUAL");
+    const shelfRow = items.find((i) => i.id !== manual.id);
+    expect(shelfRow?.title).toBe("Test Goodreads Sync Mistborn: The Final Empire");
+    expect(shelfRow?.source).toBe("GOODREADS");
+  });
+
   it("sets owned:true on a newly-created shelf item that matches an existing owned Book", async () => {
     await prisma.book.create({
       data: { title: "Test Goodreads Sync Owned Match" },

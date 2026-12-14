@@ -1,0 +1,53 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+import { addTbrItem, type AddTbrFormState } from "@/lib/actions/tbr";
+import { BookFormFields } from "@/components/BookFormFields";
+import { Button } from "@/components/ui/Button";
+
+const initialState: AddTbrFormState = {};
+
+export default function NewTbrItemPage() {
+  const [state, formAction, isPending] = useActionState(addTbrItem, initialState);
+
+  return (
+    <main className="mx-auto max-w-lg p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="font-display text-2xl font-semibold text-foreground-strong">
+          Add a Book to Buy
+        </h1>
+        <Link href="/tbr" className="text-sm text-link underline">
+          Back to TBR
+        </Link>
+      </div>
+      <p className="mb-4 text-sm text-foreground/70">
+        For a book you want to read but don&apos;t own yet. It shows on your TBR until a matching
+        book is added to your catalog. Books on your Goodreads to-read shelf already show there
+        on their own.
+      </p>
+      {/* Keyed on the last submitted values so a failed save re-renders the
+          inputs with what was typed, instead of clearing the form. */}
+      <form
+        key={JSON.stringify(state.values ?? {})}
+        action={formAction}
+        className="space-y-4"
+      >
+        <BookFormFields
+          defaultTitle={state.values?.title}
+          defaultAuthor={state.values?.author}
+          defaultIsbn={state.values?.isbn}
+        />
+        <p className="text-xs text-foreground/70">
+          Author and ISBN are optional. With an ISBN, a cover is fetched at the next sync.
+        </p>
+
+        {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+        {state.notice && <p className="text-sm text-foreground/70">{state.notice}</p>}
+        <Button type="submit" disabled={isPending} className="w-full">
+          {isPending ? "Saving..." : "Add to TBR"}
+        </Button>
+      </form>
+    </main>
+  );
+}

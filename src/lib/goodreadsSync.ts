@@ -1,5 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
-import type { ReadStatus } from "@prisma/client";
+import type { ReadStatus, TbrSource } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { normalizeIsbn as normalizeIsbnShared } from "@/lib/isbn";
 import { findBestTitleMatch, normalizeTitle, isTitleMatch, createTitleIndex } from "@/lib/matching";
@@ -262,6 +262,7 @@ interface ExistingTbrItem {
   author: string | null;
   isbn: string | null;
   coverImagePath: string | null;
+  source: TbrSource;
 }
 
 // Reconciles the "to-read" shelf against existing GoodreadsTbrItem rows
@@ -340,6 +341,14 @@ interface ExistingTbrItem {
 // its cover file cleaned up first -- same pattern as PR #19's orphaned-cover
 // cleanup.
 //
+// MANUAL rows (books added in the app's own "Add a book to buy" form, see
+// src/lib/tbrManual.ts) are part of the match pool but are never deleted
+// here -- they were never on the shelf, so "not on the shelf" says nothing
+// about them. If one of them later shows up on the Goodreads shelf too, by
+// ISBN or exact title, it is matched instead of duplicated (its cover and
+// price matches kept) and becomes a GOODREADS row from then on, since
+// Goodreads now tracks it.
+//
 // Runs as sequential individual Prisma calls, not one large transaction --
 // deliberately avoiding the kind of long-held-transaction/connection-pool
 // risk that caused the PR #17 production incident (Prisma P2028, "Unable to
@@ -361,7 +370,7 @@ const FUZZY_FALLBACK_CAP = 50;
 
 async function reconcileTbrItems(shelfItems: GoodreadsBook[]): Promise<void> {
   const existing = await prisma.goodreadsTbrItem.findMany({
-    select: { id: true, title: true, author: true, isbn: true, coverImagePath: true },
+    select: { id: true, title: true, author: true, isbn: true, coverImagePath: true, source: true },
   });
 
   // Fetched once per sync (not per shelf item) so computing `owned` below
@@ -423,7 +432,15 @@ async function reconcileTbrItems(shelfItems: GoodreadsBook[]): Promise<void> {
           continue;
         }
         fuzzyFallbackCount++;
-        const available = existing.filter((item) => !matchedIds.has(item.id));
+        // MANUAL rows are left out of the fuzzy tier: a fuzzy hit can be a
+        // different book (the colon-prefix collision described above), and
+        // for a Goodreads row that self-corrects -- but adopting a manual
+        // row by mistake would overwrite a book the user typed in by hand.
+        // A manual row is only adopted on an ISBN or exact-title match; a
+        // cosmetically different title just leaves both rows in place.
+        const available = existing.filter(
+          (item) => !matchedIds.has(item.id) && item.source !== "MANUAL",
+        );
         matched = findBestTitleMatch(available, shelfItem.title);
       }
     }
@@ -431,10 +448,12 @@ async function reconcileTbrItems(shelfItems: GoodreadsBook[]): Promise<void> {
     if (matched) {
       matchedIds.add(matched.id);
       const isbnChanged = matched.isbn !== shelfItem.isbn;
+      const adoptManualRow = matched.source === "MANUAL";
       if (
         matched.title !== shelfItem.title ||
         matched.author !== shelfItem.author ||
-        isbnChanged
+        isbnChanged ||
+        adoptManualRow
       ) {
         await prisma.goodreadsTbrItem.update({
           where: { id: matched.id },
@@ -442,6 +461,10 @@ async function reconcileTbrItems(shelfItems: GoodreadsBook[]): Promise<void> {
             title: shelfItem.title,
             author: shelfItem.author,
             isbn: shelfItem.isbn,
+            // A manually-added row that now appears on the Goodreads shelf
+            // is handed over to Goodreads: from here on, removing it from
+            // the shelf removes it here too, like any other shelf book.
+            ...(adoptManualRow ? { source: "GOODREADS" as const } : {}),
             // A corrected isbn deserves a fresh cover-fetch attempt -- the
             // previous attempt (if any) used the OLD, now-stale isbn.
             // Only relevant when there's no cover yet; harmless no-op
@@ -497,7 +520,9 @@ async function reconcileTbrItems(shelfItems: GoodreadsBook[]): Promise<void> {
     return;
   }
 
-  const toDelete = existing.filter((item) => !matchedIds.has(item.id));
+  const toDelete = existing.filter(
+    (item) => !matchedIds.has(item.id) && item.source !== "MANUAL",
+  );
   for (const item of toDelete) {
     if (item.coverImagePath) {
       await deleteCoverImage(item.coverImagePath);
