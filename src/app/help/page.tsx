@@ -55,6 +55,12 @@ export default function HelpPage() {
           password; the owner signs in, or types the password themselves. Never ask for the password
           in a chat.
         </p>
+        <p>
+          The one exception is the read-only shelf at <code>/shelf</code> (and its to-read list at{" "}
+          <code>/shelf/tbr</code>), which anyone with the link can view without the password. It
+          shows titles, authors, covers, formats, read status and ratings, and nothing can be changed
+          there. To add or update books, use the pages below.
+        </p>
       </div>
 
       <section className={sectionClass} aria-labelledby="before-you-add">
