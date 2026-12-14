@@ -17,6 +17,21 @@ export async function createBookWithCopy(
   _prevState: BookFormState,
   formData: FormData,
 ): Promise<BookFormState> {
+  let coverImagePath = optionalStringField(formData, "coverImagePath");
+  // Set by the add-book page's lookup when the picked book has an Open
+  // Library cover. saveCoverFromUrl only fetches from Open Library's cover
+  // hosts, so a hand-crafted URL can't point the server elsewhere. A cover
+  // that fails to download never blocks saving the book itself.
+  const coverUrl = optionalStringField(formData, "coverUrl");
+  let savedCoverFromUrl = false;
+  if (!coverImagePath && coverUrl) {
+    const coverResult = await saveCoverFromUrl(coverUrl);
+    if ("coverImagePath" in coverResult) {
+      coverImagePath = coverResult.coverImagePath;
+      savedCoverFromUrl = true;
+    }
+  }
+
   const result = await createBookWithCopyData({
     title: stringField(formData, "title"),
     author: stringField(formData, "author"),
@@ -25,10 +40,15 @@ export async function createBookWithCopy(
     publisher: stringField(formData, "publisher"),
     publishYear: stringField(formData, "publishYear"),
     specialNotes: stringField(formData, "specialNotes"),
-    coverImagePath: optionalStringField(formData, "coverImagePath"),
+    coverImagePath,
   });
 
   if ("error" in result) {
+    // Don't leave an orphaned cover file behind when the save itself fails;
+    // the form still holds the cover link, so a retry downloads it again.
+    if (savedCoverFromUrl && coverImagePath) {
+      await deleteCoverImage(coverImagePath);
+    }
     return result;
   }
 
