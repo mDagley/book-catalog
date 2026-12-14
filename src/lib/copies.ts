@@ -4,6 +4,7 @@ import { resolveCoverUpdate, type CoverSelectionInput } from "@/lib/copyCovers";
 import { deleteCoverImage } from "@/lib/coverStorage";
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
+import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 
 export interface CopyFormState {
   error?: string;
@@ -14,6 +15,20 @@ interface CopyFieldsInput {
   publisher: string;
   publishYear: string;
   specialNotes: string;
+  // This edition's ISBN. Optional so callers that don't offer the field
+  // leave a copy's existing ISBN untouched.
+  isbn?: string;
+}
+
+// undefined = field not submitted (leave as is), null = cleared.
+function parseCopyIsbn(raw: string | undefined): string | null | undefined | { error: string } {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!isValidIsbn(trimmed)) {
+    return { error: "ISBN must be 10 or 13 digits (an ISBN-10 can end in X)" };
+  }
+  return normalizeIsbn(trimmed);
 }
 
 export async function addCopyData(
@@ -24,10 +39,20 @@ export async function addCopyData(
   if ("error" in parsed) {
     return parsed;
   }
+  const isbn = parseCopyIsbn(input.isbn);
+  if (isbn && typeof isbn === "object") {
+    return isbn;
+  }
 
   const copy = await prisma.physicalCopy.create({
-    data: { bookId, ...parsed },
+    data: { bookId, ...parsed, isbn: isbn ?? null },
   });
+
+  // A new edition's ISBN can settle whether this book and a look-alike are
+  // really the same book (see isbnCompatible in duplicates.ts).
+  if (isbn) {
+    await refreshDuplicateGroupsCache();
+  }
 
   return { copyId: copy.id };
 }
@@ -40,10 +65,14 @@ export async function updateCopyData(
   if ("error" in parsed) {
     return parsed;
   }
+  const isbn = parseCopyIsbn(input.isbn);
+  if (isbn && typeof isbn === "object") {
+    return isbn;
+  }
 
   const existing = await prisma.physicalCopy.findUniqueOrThrow({
     where: { id: copyId },
-    select: { coverImagePath: true },
+    select: { coverImagePath: true, isbn: true },
   });
 
   const coverResult = await resolveCoverUpdate(input, existing.coverImagePath);
@@ -53,8 +82,16 @@ export async function updateCopyData(
 
   await prisma.physicalCopy.update({
     where: { id: copyId },
-    data: { ...parsed, coverImagePath: coverResult.coverImagePath },
+    data: {
+      ...parsed,
+      coverImagePath: coverResult.coverImagePath,
+      ...(isbn !== undefined ? { isbn } : {}),
+    },
   });
+
+  if (isbn !== undefined && isbn !== existing.isbn) {
+    await refreshDuplicateGroupsCache();
+  }
 
   return { ok: true };
 }
@@ -64,7 +101,7 @@ export async function deleteCopyData(
 ): Promise<{ bookId: string; bookDeleted: boolean }> {
   const copy = await prisma.physicalCopy.findUniqueOrThrow({
     where: { id: copyId },
-    select: { bookId: true, coverImagePath: true },
+    select: { bookId: true, coverImagePath: true, isbn: true },
   });
 
   await prisma.physicalCopy.delete({ where: { id: copyId } });
@@ -97,6 +134,12 @@ export async function deleteCopyData(
       await refreshDuplicateGroupsCache();
       return { bookId: copy.bookId, bookDeleted: true };
     }
+  }
+
+  // The book survives, but losing this edition's ISBN can change whether it
+  // and a look-alike count as the same book (see isbnCompatible).
+  if (copy.isbn) {
+    await refreshDuplicateGroupsCache();
   }
 
   return { bookId: copy.bookId, bookDeleted: false };

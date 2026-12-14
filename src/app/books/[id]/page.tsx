@@ -9,6 +9,7 @@ import { BUTTON_VARIANT_CLASSES } from "@/components/ui/Button";
 import { resolveListingCover } from "@/lib/listingCover";
 import { PandaStamp } from "@/components/PandaStamp";
 import { CoverThumbnail } from "@/components/CoverThumbnail";
+import { bookIsbns } from "@/lib/editions";
 import { SavedNotice } from "@/components/SavedNotice";
 
 export default async function BookDetailPage({
@@ -34,6 +35,9 @@ export default async function BookDetailPage({
   }
 
   const heroCoverPath = resolveListingCover(book);
+  // Main ISBN first, then any other edition's. Each copy card below shows
+  // which edition is which.
+  const isbns = bookIsbns(book);
 
   // Case-insensitive so "The Daevabad Trilogy" and "the daevabad trilogy"
   // group together. Exact equality only -- no fuzzy matching, deliberately,
@@ -72,7 +76,11 @@ export default async function BookDetailPage({
           <div>
             <h1 className="font-display text-2xl font-semibold text-foreground-strong">{book.title}</h1>
             {book.author && <p className="text-foreground/70">{book.author}</p>}
-            {book.isbn && <p className="font-mono text-sm text-foreground/70">ISBN: {book.isbn}</p>}
+            {isbns.length > 0 && (
+              <p className="font-mono text-sm text-foreground/70">
+                {isbns.length === 1 ? "ISBN" : "ISBNs"}: {isbns.join(", ")}
+              </p>
+            )}
           </div>
         </div>
         <Link
@@ -135,6 +143,7 @@ export default async function BookDetailPage({
             <p className="font-medium text-foreground-strong">{FORMAT_LABELS[copy.format]}</p>
             {copy.publisher && <p className="text-sm text-foreground/70">{copy.publisher}</p>}
             {copy.publishYear && <p className="font-mono text-sm text-foreground/70">{copy.publishYear}</p>}
+            {copy.isbn && <p className="font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
             {copy.specialNotes && <p className="text-sm text-foreground/70">{copy.specialNotes}</p>}
             {copy.coverImagePath && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -174,6 +183,7 @@ export default async function BookDetailPage({
           <ul className="space-y-3">
             {book.ebookCopies.map((copy) => (
               <TicketCard key={copy.id} className="p-3">
+                {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
                 {copy.coverImagePath ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -204,6 +214,8 @@ export default async function BookDetailPage({
           <ul className="space-y-3">
             {book.audiobookCopies.map((copy) => (
               <TicketCard key={copy.id} className="p-3">
+                {copy.narrator && <p className="mb-1 text-sm text-foreground">Narrated by {copy.narrator}</p>}
+                {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
                 {copy.coverImagePath ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img

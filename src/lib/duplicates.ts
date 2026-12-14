@@ -16,6 +16,8 @@ export interface DuplicateCandidate {
   title: string;
   author: string | null;
   isbn: string | null;
+  // Main ISBN plus every edition's (see src/lib/editions.ts).
+  isbns: string[];
   copiesCount: number;
   hasEbook: boolean;
   hasAudiobook: boolean;
@@ -84,12 +86,41 @@ function authorsMatchNonNull(a: string | null, b: string | null): boolean {
   return normalizedA !== "" && normalizedA === normalizeTitle(b);
 }
 
-// A different, non-null ISBN on each side is a real signal of a different
+// ISBNs that share nothing on each side are a real signal of a different
 // edition/printing, not a sync race, so that case is excluded. Either side
-// missing an ISBN (Goodreads regularly omits it) isn't a conflict.
-function isbnCompatible(a: string | null, b: string | null): boolean {
-  if (a === null || b === null) return true;
-  return a === b;
+// missing ISBNs (Goodreads regularly omits it) isn't a conflict. With
+// several editions per book, each side is the book's full set of ISBNs, and
+// sharing any one of them is enough.
+function isbnCompatible(a: string[], b: string[]): boolean {
+  if (a.length === 0 || b.length === 0) return true;
+  return a.some((isbn) => b.includes(isbn));
+}
+
+// bookId -> every ISBN stored on that book's copies, one query per copy
+// table. Kept out of the main book query because those queries already use
+// the copy relations for the cover pick (a relation can only be selected
+// once per query).
+async function loadCopyIsbnsByBook(bookIds?: string[]): Promise<Map<string, string[]>> {
+  const where = { isbn: { not: null }, ...(bookIds ? { bookId: { in: bookIds } } : {}) };
+  const select = { bookId: true, isbn: true } as const;
+  const rows = (
+    await Promise.all([
+      prisma.physicalCopy.findMany({ where, select }),
+      prisma.ebookCopy.findMany({ where, select }),
+      prisma.audiobookCopy.findMany({ where, select }),
+    ])
+  ).flat();
+  const byBook = new Map<string, string[]>();
+  for (const row of rows) {
+    const list = byBook.get(row.bookId) ?? [];
+    list.push(row.isbn!);
+    byBook.set(row.bookId, list);
+  }
+  return byBook;
+}
+
+function allIsbns(mainIsbn: string | null, copyIsbns: string[] | undefined): string[] {
+  return Array.from(new Set([...(mainIsbn ? [mainIsbn] : []), ...(copyIsbns ?? [])]));
 }
 
 // One-time cleanup helper for the duplicate Book rows the ISBN-only-match
@@ -157,11 +188,13 @@ export async function findDuplicateBookGroups(
     orderBy: { createdAt: "asc" },
   });
 
+  const copyIsbns = await loadCopyIsbnsByBook();
   const candidates: DuplicateCandidate[] = books.map((book) => ({
     id: book.id,
     title: book.title,
     author: book.author,
     isbn: book.isbn,
+    isbns: allIsbns(book.isbn, copyIsbns.get(book.id)),
     copiesCount: book._count.copies,
     hasEbook: book.hasEbook,
     hasAudiobook: book.hasAudiobook,
@@ -239,7 +272,7 @@ export async function findDuplicateBookGroups(
               normalizedTitle === "" ||
               normalizedTitle !== normalizeTitle(occupant.title) ||
               !authorsMatchNonNull(c.author, occupant.author) ||
-              !isbnCompatible(c.isbn, occupant.isbn)
+              !isbnCompatible(c.isbns, occupant.isbns)
             ) {
               continue;
             }
@@ -479,6 +512,10 @@ export async function getDuplicateGroups(): Promise<GetDuplicateGroupsResult> {
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
 
+  // Display-only (which editions each book has), so read after the
+  // snapshot above rather than inside it.
+  const copyIsbns = await loadCopyIsbnsByBook(groups.flatMap((g) => g.books.map((b) => b.id)));
+
   return {
     // Every write path that can remove a book from a group (merge, and any
     // other Book deletion -- see deleteCopyData in copies.ts and
@@ -499,6 +536,7 @@ export async function getDuplicateGroups(): Promise<GetDuplicateGroupsResult> {
           title: book.title,
           author: book.author,
           isbn: book.isbn,
+          isbns: allIsbns(book.isbn, copyIsbns.get(book.id)),
           copiesCount: book._count.copies,
           hasEbook: book.hasEbook,
           hasAudiobook: book.hasAudiobook,
@@ -556,7 +594,50 @@ export async function mergeBooksData(
   const hasEbook = keepEbookCount + mergeEbookCount > 0;
   const hasAudiobook = keepAudiobookCount + mergeAudiobookCount > 0;
 
+  // A merged-away book's main ISBN would otherwise be lost with its row, so
+  // it moves onto that book's own copies that have no ISBN of their own --
+  // the same copies it described before the merge. The kept book's main
+  // ISBN is left as it is, unless it has none (see keepIsbn below).
+  const carryIsbns = toMerge
+    .filter((book) => book.isbn !== null)
+    .flatMap((book) => {
+      const where = { bookId: book.id, isbn: null };
+      const data = { isbn: book.isbn };
+      return [
+        prisma.physicalCopy.updateMany({ where, data }),
+        prisma.ebookCopy.updateMany({ where, data }),
+        prisma.audiobookCopy.updateMany({ where, data }),
+      ];
+    });
+
+  // When every copy of a merged-away book already has its own, different
+  // ISBN, no copy can take that book's main ISBN. If the kept book has no
+  // main ISBN of its own, it takes that one, so the ISBN isn't lost.
+  let keepIsbn: string | null = null;
+  if (keep.isbn === null) {
+    const allIds = [keepId, ...mergeIds];
+    const copyWhere = { bookId: { in: allIds } };
+    const copySelect = { bookId: true, isbn: true } as const;
+    const copies = (
+      await Promise.all([
+        prisma.physicalCopy.findMany({ where: copyWhere, select: copySelect }),
+        prisma.ebookCopy.findMany({ where: copyWhere, select: copySelect }),
+        prisma.audiobookCopy.findMany({ where: copyWhere, select: copySelect }),
+      ])
+    ).flat();
+    const keptIsbns = new Set(copies.flatMap((c) => (c.isbn ? [c.isbn] : [])));
+    for (const book of toMerge) {
+      if (book.isbn === null || keptIsbns.has(book.isbn)) continue;
+      const hasBlankCopy = copies.some((c) => c.bookId === book.id && c.isbn === null);
+      if (!hasBlankCopy) {
+        keepIsbn = book.isbn;
+        break;
+      }
+    }
+  }
+
   await prisma.$transaction([
+    ...carryIsbns,
     prisma.physicalCopy.updateMany({
       where: { bookId: { in: mergeIds } },
       data: { bookId: keepId },
@@ -571,7 +652,7 @@ export async function mergeBooksData(
     }),
     prisma.book.update({
       where: { id: keepId },
-      data: { hasEbook, hasAudiobook },
+      data: { hasEbook, hasAudiobook, ...(keepIsbn ? { isbn: keepIsbn } : {}) },
     }),
     prisma.book.deleteMany({ where: { id: { in: mergeIds } } }),
   ]);

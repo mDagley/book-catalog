@@ -16,7 +16,10 @@ interface EditCopyFormProps {
   defaultPublisher: string;
   defaultPublishYear: string;
   defaultSpecialNotes: string;
+  defaultIsbn: string;
   currentCoverPath: string | null;
+  // The ISBN the cover lookup uses: this edition's own ISBN when it has
+  // one, else the book's main ISBN.
   bookIsbn: string | null;
   // Names the copy for screen readers and AI agents (e.g. "ebook #2"), so
   // the several "Save" buttons on the edit page are told apart. Rendered
@@ -31,6 +34,7 @@ export function EditCopyForm({
   defaultPublisher,
   defaultPublishYear,
   defaultSpecialNotes,
+  defaultIsbn,
   currentCoverPath,
   bookIsbn,
   label,
@@ -47,6 +51,8 @@ export function EditCopyForm({
         defaultPublisher={defaultPublisher}
         defaultPublishYear={defaultPublishYear}
         defaultSpecialNotes={defaultSpecialNotes}
+        showIsbn
+        defaultIsbn={defaultIsbn}
       />
       <CoverEditor
         currentCoverPath={currentCoverPath}

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { normalizeIsbn } from "@/lib/isbn";
+import { bookIsbnContainsWhere } from "@/lib/editions";
 import { resolveListingCover } from "@/lib/listingCover";
 import { letterBucket, sortLetters } from "@/lib/alphabetize";
 import type { Format, Prisma, ReadStatus } from "@prisma/client";
@@ -196,7 +197,7 @@ export function buildCatalogWhere(options: SearchOptions): Prisma.BookWhereInput
         { title: { contains: trimmed, mode: "insensitive" as const } },
         { author: { contains: trimmed, mode: "insensitive" as const } },
         ...(normalizedIsbnQuery
-          ? [{ isbn: { contains: normalizedIsbnQuery, mode: "insensitive" as const } }]
+          ? bookIsbnContainsWhere(normalizedIsbnQuery)
           : []),
       ],
     });

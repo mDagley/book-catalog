@@ -3,20 +3,22 @@ import { createTitleIndex, normalizeTitle } from "@/lib/matching";
 import { fetchAllGoodreadsBooks, type GoodreadsBook } from "@/lib/goodreadsSync";
 import { markTbrItemsOwnedByTitles } from "@/lib/tbrGap";
 import { parseSeriesFromTitle } from "@/lib/series";
+import { BOOK_ISBNS_SELECT, bookHasIsbnWhere, bookIsbns } from "@/lib/editions";
 
 export const DEFAULT_OWNED_PHYSICAL_SHELF = "owned-physical";
 
 interface OwnedPhysicalCandidate {
   id: string;
   title: string;
-  isbn: string | null;
+  // The book's main ISBN and every edition's (see src/lib/editions.ts).
+  isbns: string[];
   copiesCount: number;
 }
 
 const CANDIDATE_SELECT = {
   id: true,
   title: true,
-  isbn: true,
+  ...BOOK_ISBNS_SELECT,
   _count: { select: { copies: true } },
 } as const;
 
@@ -24,9 +26,12 @@ function toCandidate(book: {
   id: string;
   title: string;
   isbn: string | null;
+  copies: { isbn: string | null }[];
+  ebookCopies: { isbn: string | null }[];
+  audiobookCopies: { isbn: string | null }[];
   _count: { copies: number };
 }): OwnedPhysicalCandidate {
-  return { id: book.id, title: book.title, isbn: book.isbn, copiesCount: book._count.copies };
+  return { id: book.id, title: book.title, isbns: bookIsbns(book), copiesCount: book._count.copies };
 }
 
 // The candidate pool GROWS during a sync (applyShelfItem pushes newly
@@ -37,6 +42,9 @@ function toCandidate(book: {
 interface PoolMatcher {
   find(item: GoodreadsBook): OwnedPhysicalCandidate | null;
   add(candidate: OwnedPhysicalCandidate): void;
+  // Records an ISBN newly stored on a candidate's copy, so a later shelf
+  // item with that ISBN matches the same book.
+  addIsbn(candidate: OwnedPhysicalCandidate, isbn: string): void;
 }
 
 function createPoolMatcher(pool: OwnedPhysicalCandidate[]): PoolMatcher {
@@ -57,7 +65,9 @@ function createPoolMatcher(pool: OwnedPhysicalCandidate[]): PoolMatcher {
   let cachedIndex: ReturnType<typeof createTitleIndex<OwnedPhysicalCandidate>> | null = null;
 
   const add = (candidate: OwnedPhysicalCandidate) => {
-    if (candidate.isbn && !byIsbn.has(candidate.isbn)) byIsbn.set(candidate.isbn, candidate);
+    for (const isbn of candidate.isbns) {
+      if (!byIsbn.has(isbn)) byIsbn.set(isbn, candidate);
+    }
     const normalized = normalizeTitle(candidate.title);
     if (!byNormalizedTitle.has(normalized)) byNormalizedTitle.set(normalized, candidate);
     fuzzyPool.push(candidate);
@@ -67,6 +77,10 @@ function createPoolMatcher(pool: OwnedPhysicalCandidate[]): PoolMatcher {
 
   return {
     add,
+    addIsbn(candidate, isbn) {
+      if (!candidate.isbns.includes(isbn)) candidate.isbns.push(isbn);
+      if (!byIsbn.has(isbn)) byIsbn.set(isbn, candidate);
+    },
     find(item: GoodreadsBook): OwnedPhysicalCandidate | null {
       if (item.isbn) {
         const isbnMatch = byIsbn.get(item.isbn);
@@ -86,7 +100,14 @@ function createPoolMatcher(pool: OwnedPhysicalCandidate[]): PoolMatcher {
 // design spec's Scope section for why (no way to tell a sync-created copy
 // apart from a user-entered one, so this sync only ever adds, never
 // removes).
-async function attachPlaceholderCopy(match: OwnedPhysicalCandidate): Promise<void> {
+//
+// The placeholder carries the shelf item's ISBN (Goodreads lists the edition
+// you shelved), unless the book already has that ISBN.
+async function attachPlaceholderCopy(
+  match: OwnedPhysicalCandidate,
+  isbn: string | null,
+  matcher: PoolMatcher,
+): Promise<void> {
   if (match.copiesCount > 0) return;
   // match.copiesCount can be a snapshot from an earlier read, so it can go
   // stale if another sync run (cron vs. manual refresh) adds a copy to the
@@ -97,8 +118,14 @@ async function attachPlaceholderCopy(match: OwnedPhysicalCandidate): Promise<voi
     match.copiesCount = currentCount;
     return;
   }
-  await prisma.physicalCopy.create({ data: { bookId: match.id, format: "OTHER" } });
+  // An ISBN this book already has belongs to an edition already recorded
+  // (often its ebook or audiobook), so it isn't copied onto the placeholder.
+  const placeholderIsbn = isbn && !match.isbns.includes(isbn) ? isbn : null;
+  await prisma.physicalCopy.create({
+    data: { bookId: match.id, format: "OTHER", isbn: placeholderIsbn },
+  });
   match.copiesCount += 1;
+  if (placeholderIsbn) matcher.addIsbn(match, placeholderIsbn);
 }
 
 // Matches an incoming shelf item against an existing Book by ISBN or fuzzy
@@ -113,7 +140,7 @@ async function applyShelfItem(
   const match = matcher.find(item);
 
   if (match) {
-    await attachPlaceholderCopy(match);
+    await attachPlaceholderCopy(match, item.isbn, matcher);
     return;
   }
 
@@ -137,7 +164,7 @@ async function applyShelfItem(
   let freshMatch: OwnedPhysicalCandidate | null = null;
   if (item.isbn) {
     const isbnMatch = await prisma.book.findFirst({
-      where: { isbn: item.isbn },
+      where: bookHasIsbnWhere(item.isbn),
       orderBy: { createdAt: "asc" },
       select: CANDIDATE_SELECT,
     });
@@ -151,7 +178,7 @@ async function applyShelfItem(
   }
   if (freshMatch) {
     matcher.add(freshMatch);
-    await attachPlaceholderCopy(freshMatch);
+    await attachPlaceholderCopy(freshMatch, item.isbn, matcher);
     return;
   }
 
@@ -165,7 +192,7 @@ async function applyShelfItem(
       // not a hand-edit.
       seriesName: series?.seriesName ?? null,
       seriesPosition: series?.seriesPosition ?? null,
-      copies: { create: { format: "OTHER" } },
+      copies: { create: { format: "OTHER", isbn: item.isbn } },
     },
     select: CANDIDATE_SELECT,
   });

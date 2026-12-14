@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
 import { findBestTitleMatch } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
+import { bookHasIsbnWhere } from "@/lib/editions";
 import { markTbrItemsOwnedByTitle, recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { parseSeriesFromTitle } from "@/lib/series";
@@ -79,7 +80,9 @@ export async function createBookWithCopyData(
     return { error: "Invalid cover image reference" };
   }
 
-  const copyData = { ...parsedCopy, coverImagePath };
+  // The ISBN belongs to the edition being added, so it's stored on the new
+  // copy as well as (for a brand-new book) the book's main ISBN.
+  const copyData = { ...parsedCopy, coverImagePath, isbn };
 
   // Check for an ISBN match before validating the title: a rescan that attaches
   // a new copy to an already-existing book must not require a title, since the
@@ -87,9 +90,11 @@ export async function createBookWithCopyData(
   if (isbn) {
     // Book.isbn has no unique constraint, so if duplicate rows ever share an
     // ISBN, order deterministically (oldest first) rather than letting the
-    // DB pick an arbitrary match.
+    // DB pick an arbitrary match. Checks every edition's ISBN, not only the
+    // book's main one, so rescanning a second edition you already own
+    // finds its book.
     const existingBook = await prisma.book.findFirst({
-      where: { isbn },
+      where: bookHasIsbnWhere(isbn),
       orderBy: { createdAt: "asc" },
     });
     if (existingBook) {
@@ -125,6 +130,8 @@ export async function createBookWithCopyData(
       return { bookId: existing.id };
     }
   }
+
+  const author = input.author.trim() || null;
 
   // Fuzzy title match fallback: a physical edition's ISBN almost always
   // differs from an ebook/audiobook edition's ISBN, so the ISBN check above
@@ -168,7 +175,7 @@ export async function createBookWithCopyData(
   const book = await prisma.book.create({
     data: {
       title,
-      author: input.author.trim() || null,
+      author,
       isbn,
       // seriesManual stays false: this is a derived value, not a hand-edit.
       seriesName: series?.seriesName ?? null,
