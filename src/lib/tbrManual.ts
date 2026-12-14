@@ -1,3 +1,4 @@
+import type { TbrPriority } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isTitleMatch, normalizeTitle } from "@/lib/matching";
 import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
@@ -13,6 +14,35 @@ export interface ManualTbrInput {
   title: string;
   author: string;
   isbn: string;
+  // "HIGH", "MEDIUM", "LOW", or "" (or left out) for not set.
+  priority?: string;
+}
+
+export const TBR_PRIORITY_VALUES = ["HIGH", "MEDIUM", "LOW"] as const satisfies readonly TbrPriority[];
+
+export const TBR_PRIORITY_LABELS: Record<TbrPriority, string> = {
+  HIGH: "High",
+  MEDIUM: "Medium",
+  LOW: "Low",
+};
+
+// A priority from a form: the enum value, null for "" (not set), or
+// undefined for anything else, which callers treat as an error.
+export function parseTbrPriority(raw: string): TbrPriority | null | undefined {
+  const value = raw.trim();
+  if (value === "") return null;
+  return (TBR_PRIORITY_VALUES as readonly string[]).includes(value)
+    ? (value as TbrPriority)
+    : undefined;
+}
+
+// Sets or clears one TBR row's priority. Returns false when there was no
+// row with that id or the value isn't a priority.
+export async function setTbrPriorityById(id: string, raw: string): Promise<boolean> {
+  const priority = parseTbrPriority(raw);
+  if (priority === undefined) return false;
+  const { count } = await prisma.goodreadsTbrItem.updateMany({ where: { id }, data: { priority } });
+  return count > 0;
 }
 
 export type AddManualTbrResult =
@@ -36,6 +66,10 @@ export async function addManualTbrItem(input: ManualTbrInput): Promise<AddManual
     return { error: "That ISBN doesn't look right. Check it, or leave it blank." };
   }
   const isbn = rawIsbn ? normalizeIsbn(rawIsbn) : null;
+  const priority = parseTbrPriority(input.priority ?? "");
+  if (priority === undefined) {
+    return { error: "Pick high, medium, low, or no priority." };
+  }
 
   // One TBR list, so no second row for a book that's already on it, whether
   // it came from Goodreads or was added here earlier. Exact checks only
@@ -60,7 +94,7 @@ export async function addManualTbrItem(input: ManualTbrInput): Promise<AddManual
   const ownedMatch = books.find((book) => isTitleMatch(title, book.title)) ?? null;
 
   const created = await prisma.goodreadsTbrItem.create({
-    data: { title, author, isbn, source: "MANUAL", owned: ownedMatch !== null },
+    data: { title, author, isbn, priority, source: "MANUAL", owned: ownedMatch !== null },
     select: { id: true },
   });
   return { id: created.id, alreadyOwnedAs: ownedMatch?.title ?? null };

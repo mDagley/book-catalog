@@ -146,7 +146,8 @@ export default function HelpPage() {
             The <strong>Edit</strong> button at the top of a book&apos;s page (named &quot;Edit book
             details&quot;) opens its edit page. There, each part saves on its own:
             the book&apos;s title, author and ISBN; its series name and position in the series; its
-            read status and rating; and each copy. Each part has its own Save button.
+            read status, rating and read date; its genre and language; and each copy. Each part has
+            its own Save button.
           </li>
           <li>
             Read status follows Audiobookshelf listening, and only ever moves forward (to read, then
@@ -154,6 +155,18 @@ export default function HelpPage() {
             until someone presses &quot;Let Audiobookshelf manage this again&quot;. Rating is set by
             hand only. Statuses and ratings that came from Goodreads before its sync ended in
             October 2026 stay as they are.
+          </li>
+          <li>
+            The statuses are To Read, Reading, Read, Did Not Finish and On Hold. Did Not Finish and
+            On Hold are set by hand only. More listening in Audiobookshelf doesn&apos;t change them,
+            but finishing the book there moves it to Read.
+          </li>
+          <li>
+            Read date (a date field, name=&quot;finishedOn&quot;) is when the book was read. Left
+            blank, the date the book was finished in Audiobookshelf is used, when there is one. The{" "}
+            <Link href="/stats" className="text-link underline">Stats page</Link> counts finished
+            books by year and month from it. Genre and language (name=&quot;genre&quot; and
+            name=&quot;language&quot;) are free text, saved together with one Save button.
           </li>
           <li>
             <strong>+ Add a copy</strong> on the book&apos;s page adds another physical copy, using
@@ -177,8 +190,10 @@ export default function HelpPage() {
         <p>
           For a book the owner wants to read but doesn&apos;t own yet, use{" "}
           <Link href="/tbr/new" className="text-link underline">/tbr/new</Link> (&quot;Add a Book to
-          Buy&quot;), not /books/new. It has the same Title, Author and ISBN fields, then an{" "}
-          <strong>Add to TBR</strong> button. The book shows on the{" "}
+          Buy&quot;), not /books/new. It has the same Title, Author and ISBN fields, an optional
+          Priority (High, Medium or Low, name=&quot;priority&quot;), then an{" "}
+          <strong>Add to TBR</strong> button. Each book on the TBR page has a Priority menu with its
+          own Save button to change it later. The book shows on the{" "}
           <Link href="/tbr" className="text-link underline">TBR page</Link> until a matching book is
           added to the catalog, or the owner takes it off with its <strong>Remove</strong> button. Books
           that came from the owner&apos;s Goodreads to-read shelf stay there too; the Goodreads sync

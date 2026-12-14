@@ -40,7 +40,13 @@ export interface SearchOptions {
   limit?: number;
 }
 
-export type ReadStatusFilterValue = "to_read" | "reading" | "read" | "unrated";
+export type ReadStatusFilterValue =
+  | "to_read"
+  | "reading"
+  | "read"
+  | "did_not_finish"
+  | "on_hold"
+  | "unrated";
 export type StatusFilterMode = "or" | "and";
 
 // `as const satisfies` ties each literal to the real type, so a typo (e.g.
@@ -54,6 +60,8 @@ const VALID_STATUS_VALUES = [
   "to_read",
   "reading",
   "read",
+  "did_not_finish",
+  "on_hold",
   "unrated",
 ] as const satisfies readonly ReadStatusFilterValue[];
 
@@ -61,6 +69,8 @@ const STATUS_VALUE_TO_ENUM: Record<Exclude<ReadStatusFilterValue, "unrated">, Re
   to_read: "TO_READ",
   reading: "READING",
   read: "READ",
+  did_not_finish: "DID_NOT_FINISH",
+  on_hold: "ON_HOLD",
 };
 
 export function parseFormatParam(value: string | undefined): Format | undefined {

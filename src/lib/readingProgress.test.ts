@@ -113,6 +113,12 @@ describe("furthestReadStatus", () => {
     expect(furthestReadStatus("TO_READ", "TO_READ")).toBe("TO_READ");
   });
 
+  it("keeps did not finish and on hold over reading, but not over read", () => {
+    expect(furthestReadStatus("DID_NOT_FINISH", "READING")).toBe("DID_NOT_FINISH");
+    expect(furthestReadStatus("ON_HOLD", "READING")).toBe("ON_HOLD");
+    expect(furthestReadStatus("ON_HOLD", "READ")).toBe("READ");
+  });
+
   it("treats no status as behind every status", () => {
     expect(furthestReadStatus(null, "TO_READ")).toBe("TO_READ");
     expect(furthestReadStatus("READING", null)).toBe("READING");

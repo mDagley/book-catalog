@@ -12,6 +12,7 @@ import { PandaStamp } from "@/components/PandaStamp";
 import { CoverThumbnail } from "@/components/CoverThumbnail";
 import { describeLabelledIsbn, labelledBookIsbns } from "@/lib/editions";
 import { READ_STATUS_LABELS, ratingStars } from "@/components/ReadingProgressFields";
+import { bookReadDate } from "@/lib/readDate";
 import { SavedNotice } from "@/components/SavedNotice";
 import { toggleBookCandidate } from "@/lib/actions/preorders";
 import { OPEN_STATUSES, PREORDER_STATUS_LABELS, formatDateOnly } from "@/lib/preorderFields";
@@ -68,6 +69,7 @@ export default async function BookDetailPage({
   // Main ISBN first, then any other edition's, each labelled with the
   // formats it belongs to (each copy card below also shows its own).
   const isbns = labelledBookIsbns(book);
+  const readDate = bookReadDate(book);
 
   // Case-insensitive so "The Daevabad Trilogy" and "the daevabad trilogy"
   // group together. Exact equality only -- no fuzzy matching, deliberately,
@@ -125,6 +127,19 @@ export default async function BookDetailPage({
                 "Not rated"
               )}
             </p>
+            {(book.genre || book.language || readDate) && (
+              <p className="text-sm text-foreground-muted">
+                {[
+                  book.genre ? `Genre: ${book.genre}` : null,
+                  book.language ? `Language: ${book.language}` : null,
+                  readDate
+                    ? `Read: ${formatDay(readDate.source === "manual" ? readDate.date.toISOString().slice(0, 10) : readDate.date)}${readDate.source === "abs" ? " (from Audiobookshelf)" : ""}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
             {/* The "Part of" list below only appears when another book shares
                 the series, so a lone series book says its series here. */}
             {book.seriesName && seriesMembers.length <= 1 && (

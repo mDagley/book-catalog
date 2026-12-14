@@ -8,6 +8,7 @@ afterEach(async () => {
   await prisma.audiobookCopy.deleteMany({ where: { book: { title: { startsWith: "Test Stats" } } } });
   await prisma.book.deleteMany({ where: { title: { startsWith: "Test Stats" } } });
   await prisma.goodreadsTbrItem.deleteMany({ where: { title: { startsWith: "Test Stats" } } });
+  await prisma.preorder.deleteMany({ where: { title: { startsWith: "Test Stats" } } });
 });
 
 describe("getLibraryStats totals", () => {
@@ -85,6 +86,8 @@ describe("getLibraryStats reading", () => {
       "Read",
       "Reading",
       "To read",
+      "On hold",
+      "Did not finish",
       "No status",
     ]);
     expect(stats.readStatus.find((b) => b.label === "Reading")!.count).toBe(0);
@@ -317,5 +320,60 @@ describe("getLibraryStats ordering stability", () => {
       "Test Stats Tie Bravo",
       "Test Stats Tie Charlie",
     ]);
+  });
+
+  it("counts did not finish and on hold books in their own buckets", async () => {
+    await prisma.book.create({ data: { title: "Test Stats DNF", readStatus: "DID_NOT_FINISH" } });
+    await prisma.book.create({ data: { title: "Test Stats Hold", readStatus: "ON_HOLD" } });
+
+    const stats = await getLibraryStats();
+    const byLabel = Object.fromEntries(stats.readStatus.map((b) => [b.label, b.count]));
+
+    expect(byLabel["Did not finish"]).toBeGreaterThanOrEqual(1);
+    expect(byLabel["On hold"]).toBeGreaterThanOrEqual(1);
+    expect(stats.readStatus.reduce((n, b) => n + b.count, 0)).toBe(stats.totals.books);
+  });
+
+  it("counts finished books by year from the read date, then the Audiobookshelf date", async () => {
+    await prisma.book.create({
+      data: {
+        title: "Test Stats Typed Date",
+        readStatus: "READ",
+        finishedOn: new Date("1991-03-05T00:00:00Z"),
+        audiobookCopies: {
+          create: { absItemId: "test-stats-abs-1", absFinishedAt: new Date("1992-01-01T12:00:00Z") },
+        },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Stats Abs Date",
+        readStatus: "READ",
+        ebookCopies: {
+          create: { absItemId: "test-stats-abs-2", absFinishedAt: new Date("1991-07-04T12:00:00Z") },
+        },
+      },
+    });
+
+    const stats = await getLibraryStats();
+
+    // The typed date wins over the Audiobookshelf one, so 1992 gets nothing.
+    expect(stats.more.finished.byYear.find((b) => b.label === "1991")?.count).toBe(2);
+    expect(stats.more.finished.byYear.find((b) => b.label === "1992")).toBeUndefined();
+  });
+
+  it("totals preorder money by status and store", async () => {
+    await prisma.preorder.createMany({
+      data: [
+        { title: "Test Stats Pre A", status: "ORDERED", priceCents: 1000, store: "Test Stats Shop" },
+        { title: "Test Stats Pre B", status: "RECEIVED", priceCents: 250, store: "Test Stats Shop" },
+        { title: "Test Stats Pre C", status: "CANDIDATE", priceCents: 9999, store: "Test Stats Shop" },
+      ],
+    });
+
+    const stats = await getLibraryStats();
+    const shop = stats.more.money.byStore.find((s) => s.store === "Test Stats Shop");
+
+    expect(shop).toEqual({ store: "Test Stats Shop", committedCents: 1000, spentCents: 250 });
   });
 });

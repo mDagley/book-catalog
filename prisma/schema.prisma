@@ -10,6 +10,16 @@ enum ReadStatus {
   TO_READ
   READING
   READ
+  // Set by hand only; the Audiobookshelf sync never chooses these.
+  DID_NOT_FINISH
+  ON_HOLD
+}
+
+// How much the owner wants a TBR book, set by hand on the TBR.
+enum TbrPriority {
+  HIGH
+  MEDIUM
+  LOW
 }
 
 enum Retailer {
@@ -55,6 +65,13 @@ model Book {
   absReadStatus    ReadStatus?
   rating           Int?
   ratingManual     Boolean     @default(false)
+  // The day the owner finished the book, set by hand. Stats fall back to the
+  // latest Audiobookshelf finished date on its copies (absFinishedAt) when
+  // this is empty, so no date is copied onto existing books.
+  finishedOn       DateTime?   @db.Date
+  // Free text, set by hand (for example "Fantasy", "English").
+  genre            String?
+  language         String?
 
   seriesName     String?
   seriesPosition Float?
@@ -164,6 +181,8 @@ model AudiobookCopy {
   // Who reads this recording, as Audiobookshelf lists it (several names are
   // comma-separated).
   narrator                String?
+  // The recording's length in seconds, from Audiobookshelf's metadata.
+  durationSeconds         Float?
   // This copy's progress from Audiobookshelf for the ABS_TOKEN's user
   // (src/lib/absHistory.ts). Null/false when Audiobookshelf has none.
   absProgress          Float?
@@ -210,6 +229,7 @@ model GoodreadsTbrItem {
   owned                   Boolean   @default(false)
   // See TbrSource. Existing rows all came from Goodreads, hence the default.
   source                  TbrSource @default(GOODREADS)
+  priority                TbrPriority?
   retailerMatches         RetailerMatch[]
   preorders               Preorder[]
 

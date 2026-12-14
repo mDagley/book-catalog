@@ -6,6 +6,8 @@ import {
   updateReadStatusData,
   updateRatingData,
   clearReadStatusManualData,
+  updateFinishedOnData,
+  updateGenreLanguageData,
 } from "@/lib/readingProgress";
 import { stringField } from "@/lib/formData";
 
@@ -37,4 +39,30 @@ export async function clearReadStatusManual(bookId: string): Promise<void> {
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
   redirect(`/books/${bookId}/edit?saved=read-status-synced`);
+}
+
+export async function updateFinishedOn(bookId: string, formData: FormData): Promise<void> {
+  const result = await updateFinishedOnData(bookId, stringField(formData, "finishedOn"));
+  if ("error" in result) {
+    redirect(`/books/${bookId}/edit?saved=read-date-invalid`);
+  }
+  revalidatePath(`/books/${bookId}`);
+  revalidatePath(`/books/${bookId}/edit`);
+  revalidatePath("/stats");
+  redirect(`/books/${bookId}/edit?saved=read-date`);
+}
+
+export async function updateGenreLanguage(bookId: string, formData: FormData): Promise<void> {
+  const result = await updateGenreLanguageData(
+    bookId,
+    stringField(formData, "genre"),
+    stringField(formData, "language"),
+  );
+  if ("error" in result) {
+    redirect(`/books/${bookId}/edit?saved=genre-invalid`);
+  }
+  revalidatePath(`/books/${bookId}`);
+  revalidatePath(`/books/${bookId}/edit`);
+  revalidatePath("/stats");
+  redirect(`/books/${bookId}/edit?saved=genre-language`);
 }

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getMoreStats, type MoreStats } from "@/lib/statsMore";
 import type { Format, ReadStatus } from "@prisma/client";
 
 // groupBy only returns buckets that actually have rows, so every
@@ -10,6 +11,8 @@ const READ_STATUS_BUCKETS: { label: string; value: ReadStatus | null }[] = [
   { label: "Read", value: "READ" },
   { label: "Reading", value: "READING" },
   { label: "To read", value: "TO_READ" },
+  { label: "On hold", value: "ON_HOLD" },
+  { label: "Did not finish", value: "DID_NOT_FINISH" },
   // A book never touched by a Goodreads shelf sync has no status at all.
   // That is genuinely different from "to read" and is shown as its own
   // bucket rather than folded in.
@@ -60,6 +63,7 @@ export interface LibraryStats {
   publishYearUnknown: number;
   topAuthors: CountBucket[];
   tbr: { total: number; owned: number; gap: number };
+  more: MoreStats;
 }
 
 // Every figure here is a COUNT or GROUP BY executed inside Postgres --
@@ -89,6 +93,7 @@ export async function getLibraryStats(): Promise<LibraryStats> {
     authorGroups,
     tbrTotal,
     tbrOwned,
+    more,
   ] = await Promise.all([
     prisma.book.count(),
     prisma.physicalCopy.count(),
@@ -151,6 +156,7 @@ export async function getLibraryStats(): Promise<LibraryStats> {
     // Reads the `owned` column added by the TBR performance work, so this is
     // two cheap COUNTs rather than any title matching.
     prisma.goodreadsTbrItem.count({ where: { owned: true } }),
+    getMoreStats(),
   ]);
 
   const readStatus = READ_STATUS_BUCKETS.map(({ label, value }) => ({
@@ -211,5 +217,6 @@ export async function getLibraryStats(): Promise<LibraryStats> {
     publishYearUnknown,
     topAuthors,
     tbr: { total: tbrTotal, owned: tbrOwned, gap: tbrTotal - tbrOwned },
+    more,
   };
 }

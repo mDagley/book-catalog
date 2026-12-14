@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { addTbrItem, type AddTbrFormState } from "@/lib/actions/tbr";
 import { BookFormFields } from "@/components/BookFormFields";
 import { Button } from "@/components/ui/Button";
+import { TBR_PRIORITY_OPTIONS } from "@/components/TbrPriorityOptions";
 
 const initialState: AddTbrFormState = {};
 
@@ -37,8 +38,26 @@ export default function NewTbrItemPage() {
           defaultAuthor={state.values?.author}
           defaultIsbn={state.values?.isbn}
         />
+        <div className="flex flex-col gap-1">
+          <label htmlFor="priority" className="text-sm font-medium text-foreground">
+            Priority
+          </label>
+          <select
+            id="priority"
+            name="priority"
+            defaultValue={state.values?.priority ?? ""}
+            className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link"
+          >
+            <option value="">Not set</option>
+            {TBR_PRIORITY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <p className="text-xs text-foreground-muted">
-          Author and ISBN are optional. With an ISBN, a cover is fetched at the next sync.
+          Author, ISBN and priority are optional. With an ISBN, a cover is fetched at the next sync.
         </p>
 
         {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
