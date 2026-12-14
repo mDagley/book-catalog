@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PetalsToggle } from "@/components/PetalsToggle";
 
 // The kawaii stationery decorations: the panda mascot, sakura sprigs, washi
 // tape, sticker badges and the falling-petal background. Everything here is
@@ -226,19 +227,23 @@ export function FallingPetals() {
   );
 }
 
-// The page footer: sakura sprigs in both corners and a trail of paw
-// prints. Decoration only, so it is hidden from assistive technology.
+// The page footer: sakura sprigs in both corners, a trail of paw prints and
+// the pause-petals button. The art is hidden from assistive technology; the
+// button is the footer's only interactive part.
 export function StationeryFooter() {
   return (
-    <footer aria-hidden="true" className="scallop-top mt-10 bg-accent-soft">
+    <footer className="scallop-top mt-10 bg-accent-soft">
       <div className="relative mx-auto flex h-16 max-w-6xl items-center justify-center gap-3 px-4 text-accent-strong">
         <SakuraSprig className="absolute bottom-1 left-0 h-14 w-24 sm:w-28" />
-        {[0, 1, 2, 3, 4].map((step) => (
-          <PawPrint
-            key={step}
-            className={`h-3.5 w-3.5 ${step % 2 === 0 ? "-translate-y-1 rotate-12" : "translate-y-1 -rotate-12"}`}
-          />
-        ))}
+        <div aria-hidden="true" className="flex items-center gap-3">
+          {[0, 1, 2, 3, 4].map((step) => (
+            <PawPrint
+              key={step}
+              className={`h-3.5 w-3.5 ${step % 2 === 0 ? "-translate-y-1 rotate-12" : "translate-y-1 -rotate-12"}`}
+            />
+          ))}
+        </div>
+        <PetalsToggle />
         <SakuraSprig flip className="absolute bottom-1 right-0 h-14 w-24 sm:w-28" />
       </div>
     </footer>

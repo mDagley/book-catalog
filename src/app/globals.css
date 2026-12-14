@@ -280,6 +280,10 @@
   animation-iteration-count: infinite;
   will-change: transform;
 }
+/* The footer's Pause petals button freezes them in place (see PetalsToggle). */
+html[data-petals="paused"] .petal {
+  animation-play-state: paused;
+}
 @keyframes petal-fall {
   0% {
     transform: translate3d(0, -4vh, 0) rotate(0deg);
