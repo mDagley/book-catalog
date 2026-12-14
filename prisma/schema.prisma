@@ -86,6 +86,9 @@ model PhysicalCopy {
   id             String   @id @default(cuid())
   bookId         String
   book           Book     @relation(fields: [bookId], references: [id])
+  // Looked up by file name on every public shelf cover request (see
+  // isPublicCoverFile in src/lib/publicShelf.ts).
+  @@index([coverImagePath])
   format         Format
   publisher      String?
   publishYear    Int?
@@ -107,6 +110,9 @@ model EbookCopy {
   id                      String    @id @default(cuid())
   bookId                  String
   book                    Book      @relation(fields: [bookId], references: [id])
+  // Looked up by file name on every public shelf cover request (see
+  // isPublicCoverFile in src/lib/publicShelf.ts).
+  @@index([coverImagePath])
   absItemId               String    @unique
   coverImagePath          String?
   coverCheckedAt          DateTime?
@@ -120,6 +126,9 @@ model AudiobookCopy {
   id                      String    @id @default(cuid())
   bookId                  String
   book                    Book      @relation(fields: [bookId], references: [id])
+  // Looked up by file name on every public shelf cover request (see
+  // isPublicCoverFile in src/lib/publicShelf.ts).
+  @@index([coverImagePath])
   absItemId               String    @unique
   coverImagePath          String?
   coverCheckedAt          DateTime?
@@ -142,6 +151,10 @@ model GoodreadsTbrItem {
   // See TbrSource. Existing rows all came from Goodreads, hence the default.
   source                  TbrSource @default(GOODREADS)
   retailerMatches         RetailerMatch[]
+
+  // Looked up by file name on every public shelf cover request (see
+  // isPublicCoverFile in src/lib/publicShelf.ts).
+  @@index([coverImagePath])
 }
 
 model RetailerMatch {
