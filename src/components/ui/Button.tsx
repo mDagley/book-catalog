@@ -18,9 +18,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 // exact same class strings instead of hand-copying them.
 export const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "sticker-button rounded-full border-2 border-accent-strong bg-accent text-accent-foreground shadow-[0_2px_0_var(--accent-strong)] hover:shadow-[0_3px_0_var(--accent-strong)] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+    "sticker-button rounded-full border-2 border-accent-strong bg-accent text-accent-foreground shadow-[0_2px_0_var(--accent-strong)] hover:shadow-[0_3px_0_var(--accent-strong)] focus:outline-none focus-visible:ring-2 focus-visible:ring-link focus-visible:ring-offset-2 focus-visible:ring-offset-background",
   secondary:
-    "sticker-button rounded-full border-2 border-dashed border-accent-strong bg-surface text-foreground-strong hover:bg-accent-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+    "sticker-button rounded-full border-2 border-dashed border-accent-strong bg-surface text-foreground-strong hover:bg-accent-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-link focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 };
 
 // Defaults to type="button" rather than the HTML default of "submit" --

@@ -182,7 +182,7 @@ export function SearchAutocomplete({
         // of relying on placeholder fallback.
         aria-label={placeholder}
         autoComplete="off"
-        className="w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent"
+        className="w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link"
       />
       {isOpen && (
         <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl border-2 border-perforation bg-surface shadow-lg">

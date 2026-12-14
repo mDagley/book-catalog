@@ -50,7 +50,7 @@ export function CopyFormFields({
 }: CopyFormFieldsProps) {
   const fieldId = (name: string) => (idPrefix ? `${idPrefix}-${name}` : name);
   const fieldClass =
-    "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent";
+    "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
   const hintClass = "mt-1 text-xs text-foreground-muted";
   const hint = (name: keyof typeof COPY_FIELD_HINTS) => (
     <p id={fieldId(`${name}-hint`)} className={hintClass}>

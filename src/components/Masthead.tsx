@@ -39,7 +39,7 @@ export function Masthead() {
           href={onPublicShelf ? "/shelf" : "/"}
           // inline-flex so the focus ring wraps just the mascot and
           // wordmark, rather than stretching across the full row.
-          className="inline-flex items-center gap-2 rounded-full pr-2 focus:outline-none focus:ring-2 focus:ring-accent-strong"
+          className="inline-flex items-center gap-2 rounded-full pr-2 focus:outline-none focus:ring-2 focus:ring-link"
         >
           <PandaReading branch className="h-11 w-12 shrink-0" />
           <span className="font-hand text-2xl leading-none text-foreground-strong">Book Catalog</span>
@@ -51,7 +51,7 @@ export function Masthead() {
         {!onPublicShelf && (
           <Link
             href="/help"
-            className="sticker sticker-paper sticker-button px-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent-strong"
+            className="sticker sticker-paper sticker-button px-3 text-sm focus:outline-none focus:ring-2 focus:ring-link"
           >
             Help
           </Link>

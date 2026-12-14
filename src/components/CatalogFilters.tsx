@@ -89,7 +89,7 @@ export function CatalogFilters({
         <select
           name="format"
           defaultValue={format ?? ""}
-          className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent"
+          className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link"
           aria-label="Filter by physical format"
         >
           <option value="">Any format</option>

@@ -41,7 +41,7 @@ interface ScanBookFormProps {
 function ScanBookForm({ isbn, capturedImage, lookup, lookupNotice, onRetake }: ScanBookFormProps) {
   const [state, formAction, isPending] = useActionState(createBookFromScan, initialState);
   const fieldClass =
-    "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent";
+    "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
 
   return (
     <form action={formAction} className="space-y-4">

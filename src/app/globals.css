@@ -19,7 +19,7 @@
   --foreground-strong: #3a2f35; /* Deeper ink for titles */
   --foreground-muted: #6e5a66; /* Soft ink for secondary lines */
   --accent: #9fd8d4; /* Aqua Splash */
-  --accent-strong: #5fb3ad; /* Aqua sticker edge, focus ring */
+  --accent-strong: #5fb3ad; /* Aqua sticker edge (decorative, not for focus rings) */
   --accent-soft: #e3f4f2; /* Aqua wash */
   --accent-foreground: #3a2f35;
   --pink: #f7c8d8;
@@ -29,7 +29,7 @@
   --status-positive: #3f7a5e; /* Deep mint, safe as text */
   --status-active: #a8476a; /* Deep sakura, safe as text */
   --perforation: #b9dcd8; /* Stitched-border aqua */
-  --link: #2b6e69; /* Deep aqua ink, safe as text */
+  --link: #2b6e69; /* Deep aqua ink, safe as text and focus rings */
   --danger: #b03a55; /* Deep rose for errors and Delete */
   --paper-shadow: 0 1px 0 rgba(74, 63, 69, 0.04), 0 8px 18px -10px rgba(74, 63, 69, 0.28);
 }
@@ -100,6 +100,9 @@
   }
 }
 
+/* Component classes live in the components layer so Tailwind utilities
+   (hover:, focus:, border-*) on the same element can still override them. */
+@layer components {
 /* ---------- Page titles: handwritten, with a sakura blossom after ---------- */
 .page-title {
   letter-spacing: 0.01em;
@@ -261,6 +264,7 @@
 }
 .sticker-button:active:not(:disabled) {
   transform: translateY(0);
+}
 }
 
 /* ---------- Falling sakura petals (slow, sparse, behind everything) ---------- */

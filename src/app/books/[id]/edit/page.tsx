@@ -38,7 +38,7 @@ export default async function EditBookPage({
   }
 
   const selectClass =
-    "rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent";
+    "rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
 
   return (
     <main className="mx-auto max-w-lg space-y-8 p-4">

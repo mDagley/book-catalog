@@ -12,7 +12,7 @@ import {
 import { Button } from "@/components/ui/Button";
 
 const fieldClass =
-  "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-accent";
+  "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
 const hintClass = "mt-1 text-xs text-foreground-muted";
 
 type FieldName = keyof typeof PREORDER_FIELD_HINTS;
