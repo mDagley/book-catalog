@@ -316,17 +316,23 @@ describe("syncOwnedPhysicalBooks with editions", () => {
   });
 });
 
-function mockAbs(items: Array<{ id: string; title: string; isbn: string | null }>): void {
+function mockAbs(
+  items: Array<{ id: string; title: string; isbn: string | null; narrator?: string }>,
+  library: { id: string; name: string } = { id: "lib-e", name: "Panda Ebooks" },
+): void {
   global.fetch = vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
     if (url.endsWith("/api/libraries")) {
-      return { ok: true, json: async () => ({ libraries: [{ id: "lib-e", name: "Panda Ebooks" }] }) } as Response;
+      return { ok: true, json: async () => ({ libraries: [library] }) } as Response;
     }
-    if (url.includes("/api/libraries/lib-e/items")) {
+    if (url.includes(`/api/libraries/${library.id}/items`)) {
       const page = new URL(url).searchParams.get("page");
       const results =
         page === "0"
-          ? items.map((i) => ({ id: i.id, media: { metadata: { title: i.title, authorName: null, isbn: i.isbn } } }))
+          ? items.map((i) => ({
+              id: i.id,
+              media: { metadata: { title: i.title, authorName: null, isbn: i.isbn, narratorName: i.narrator } },
+            }))
           : [];
       return { ok: true, json: async () => ({ results, total: items.length }) } as Response;
     }
@@ -378,5 +384,29 @@ describe("syncAbsCache with editions", () => {
 
     const ebook = await prisma.ebookCopy.findUniqueOrThrow({ where: { absItemId: "editions-abs-2" } });
     expect(ebook.isbn).toBe("9780000000226");
+  });
+
+  it("stores an audiobook's narrators, and fills them in on one linked before narrators were kept", async () => {
+    await prisma.book.create({
+      data: {
+        title: `${PREFIX} Abs Narrated Linked`,
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "editions-abs-5" } },
+      },
+    });
+
+    mockAbs(
+      [
+        { id: "editions-abs-5", title: `${PREFIX} Abs Narrated Linked`, isbn: null, narrator: "Ray Porter" },
+        { id: "editions-abs-6", title: `${PREFIX} Abs Narrated New`, isbn: null, narrator: " Kate Reading, Michael Kramer " },
+      ],
+      { id: "lib-a", name: "Panda Audiobooks" },
+    );
+    await syncAbsCache("https://abs.example.com", "token");
+
+    const linked = await prisma.audiobookCopy.findUniqueOrThrow({ where: { absItemId: "editions-abs-5" } });
+    const created = await prisma.audiobookCopy.findUniqueOrThrow({ where: { absItemId: "editions-abs-6" } });
+    expect(linked.narrator).toBe("Ray Porter");
+    expect(created.narrator).toBe("Kate Reading, Michael Kramer");
   });
 });

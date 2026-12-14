@@ -136,6 +136,9 @@ model AudiobookCopy {
   coverFetchFailureReason String?
   // This edition's own ISBN, from Audiobookshelf's metadata (see Book.isbn).
   isbn                    String?
+  // Who reads this recording, as Audiobookshelf lists it (several names are
+  // comma-separated).
+  narrator                String?
   createdAt               DateTime  @default(now())
 
   @@index([bookId])

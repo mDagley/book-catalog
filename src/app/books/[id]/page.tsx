@@ -214,6 +214,7 @@ export default async function BookDetailPage({
           <ul className="space-y-3">
             {book.audiobookCopies.map((copy) => (
               <TicketCard key={copy.id} className="p-3">
+                {copy.narrator && <p className="mb-1 text-sm text-foreground">Narrated by {copy.narrator}</p>}
                 {copy.isbn && <p className="mb-2 font-mono text-sm text-foreground/70">ISBN: {copy.isbn}</p>}
                 {copy.coverImagePath ? (
                   // eslint-disable-next-line @next/next/no-img-element

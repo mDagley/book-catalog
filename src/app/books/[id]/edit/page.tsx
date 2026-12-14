@@ -189,6 +189,9 @@ export default async function EditBookPage({
                 <h3 className="mb-2 font-mono text-sm font-semibold uppercase tracking-wide text-foreground/70">
                   Audiobook #{index + 1}
                 </h3>
+                {copy.narrator && (
+                  <p className="mb-1 text-sm text-foreground">Narrated by {copy.narrator} (from Audiobookshelf)</p>
+                )}
                 {copy.isbn && (
                   <p className="mb-2 font-mono text-sm text-foreground/70">
                     ISBN: {copy.isbn} (from Audiobookshelf)

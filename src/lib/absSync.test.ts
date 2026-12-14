@@ -99,8 +99,8 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Book One", author: "Author One", isbn: "111" },
-      { absItemId: "item-2", title: "Book Two", author: "Author Two", isbn: null },
+      { absItemId: "item-1", title: "Book One", author: "Author One", isbn: "111", narrator: null },
+      { absItemId: "item-2", title: "Book Two", author: "Author Two", isbn: null, narrator: null },
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -135,7 +135,7 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "043965548X" },
+      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "043965548X", narrator: null },
     ]);
   });
 
@@ -158,7 +158,7 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "9780765326355" },
+      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "9780765326355", narrator: null },
     ]);
   });
 
