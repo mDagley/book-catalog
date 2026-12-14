@@ -1,0 +1,158 @@
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { saveCoverImage } from "@/lib/coverStorage";
+import { addManualTbrItem, removeManualTbrItem } from "@/lib/tbrManual";
+import { getTbrGap } from "@/lib/tbrGap";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+const uploadsDir = process.env.UPLOADS_DIR ?? "./uploads";
+const ONE_PX_PNG_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await prisma.goodreadsTbrItem.deleteMany({ where: { title: { startsWith: "Test Manual TBR" } } });
+  await prisma.book.deleteMany({ where: { title: { startsWith: "Test Manual TBR" } } });
+});
+
+describe("addManualTbrItem", () => {
+  it("adds an unowned book that then shows on the TBR gap list as added manually", async () => {
+    const result = await addManualTbrItem({
+      title: "  Test Manual TBR Book To Buy  ",
+      author: " Some Author ",
+      isbn: "978-0-00-000017-1",
+    });
+
+    expect(result).toEqual({ id: expect.any(String), alreadyOwnedAs: null });
+    const row = await prisma.goodreadsTbrItem.findFirstOrThrow({
+      where: { title: "Test Manual TBR Book To Buy" },
+    });
+    expect(row.source).toBe("MANUAL");
+    expect(row.owned).toBe(false);
+    expect(row.author).toBe("Some Author");
+    expect(row.isbn).toBe("9780000000171");
+
+    const gap = await getTbrGap("Test Manual TBR Book To Buy");
+    expect(gap).toHaveLength(1);
+    expect(gap[0].addedManually).toBe(true);
+  });
+
+  it("stores a blank author and ISBN as null", async () => {
+    await addManualTbrItem({ title: "Test Manual TBR No Extras", author: "  ", isbn: "" });
+    const row = await prisma.goodreadsTbrItem.findFirstOrThrow({
+      where: { title: "Test Manual TBR No Extras" },
+    });
+    expect(row.author).toBeNull();
+    expect(row.isbn).toBeNull();
+  });
+
+  it("requires a title", async () => {
+    expect(await addManualTbrItem({ title: "   ", author: "Someone", isbn: "" })).toEqual({
+      error: "Title is required.",
+    });
+  });
+
+  it("rejects a malformed ISBN instead of storing it", async () => {
+    const result = await addManualTbrItem({
+      title: "Test Manual TBR Bad Isbn",
+      author: "",
+      isbn: "12345",
+    });
+    expect(result).toHaveProperty("error");
+    expect(
+      await prisma.goodreadsTbrItem.count({ where: { title: "Test Manual TBR Bad Isbn" } }),
+    ).toBe(0);
+  });
+
+  it("refuses a second row for a title already on the TBR (from Goodreads or added here)", async () => {
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test Manual TBR Already On Shelf" } });
+
+    const result = await addManualTbrItem({
+      title: "test manual tbr already on shelf",
+      author: "",
+      isbn: "",
+    });
+
+    expect(result).toEqual({ error: '"Test Manual TBR Already On Shelf" is already on your TBR.' });
+    expect(
+      await prisma.goodreadsTbrItem.count({
+        where: { title: { startsWith: "Test Manual TBR Already" } },
+      }),
+    ).toBe(1);
+  });
+
+  it("refuses a second row with the same ISBN, however it's punctuated", async () => {
+    await prisma.goodreadsTbrItem.create({
+      data: { title: "Test Manual TBR Isbn Original", isbn: "9780000000188" },
+    });
+
+    const result = await addManualTbrItem({
+      title: "Test Manual TBR Isbn Different Title",
+      author: "",
+      isbn: "978-0000000188",
+    });
+
+    expect(result).toEqual({ error: '"Test Manual TBR Isbn Original" is already on your TBR.' });
+  });
+
+  it("does not treat a different book in the same series as a duplicate", async () => {
+    await prisma.goodreadsTbrItem.create({
+      data: { title: "Test Manual TBR Mistborn: The Final Empire" },
+    });
+
+    const result = await addManualTbrItem({
+      title: "Test Manual TBR Mistborn: The Well of Ascension",
+      author: "",
+      isbn: "",
+    });
+
+    expect(result).not.toHaveProperty("error");
+  });
+
+  it("saves but flags a book that matches one already in the catalog, marked owned", async () => {
+    await prisma.book.create({ data: { title: "Test Manual TBR Owned Already" } });
+
+    const result = await addManualTbrItem({
+      title: "Test Manual TBR Owned Already",
+      author: "",
+      isbn: "",
+    });
+
+    expect(result).toEqual({
+      id: expect.any(String),
+      alreadyOwnedAs: "Test Manual TBR Owned Already",
+    });
+    const row = await prisma.goodreadsTbrItem.findFirstOrThrow({
+      where: { title: "Test Manual TBR Owned Already", source: "MANUAL" },
+    });
+    expect(row.owned).toBe(true);
+    expect(await getTbrGap("Test Manual TBR Owned Already")).toHaveLength(0);
+  });
+});
+
+describe("removeManualTbrItem", () => {
+  it("deletes a manual row and its cover file", async () => {
+    const coverPath = await saveCoverImage(ONE_PX_PNG_DATA_URL);
+    const row = await prisma.goodreadsTbrItem.create({
+      data: { title: "Test Manual TBR Remove Me", source: "MANUAL", coverImagePath: coverPath },
+    });
+
+    expect(await removeManualTbrItem(row.id)).toBe(true);
+    expect(await prisma.goodreadsTbrItem.findUnique({ where: { id: row.id } })).toBeNull();
+    await expect(readFile(path.join(uploadsDir, coverPath))).rejects.toThrow();
+  });
+
+  it("refuses to delete a Goodreads row, which the next sync would bring back", async () => {
+    const row = await prisma.goodreadsTbrItem.create({
+      data: { title: "Test Manual TBR Goodreads Row" },
+    });
+
+    expect(await removeManualTbrItem(row.id)).toBe(false);
+    expect(await prisma.goodreadsTbrItem.findUnique({ where: { id: row.id } })).not.toBeNull();
+  });
+
+  it("returns false for an id that doesn't exist", async () => {
+    expect(await removeManualTbrItem("does-not-exist")).toBe(false);
+  });
+});
