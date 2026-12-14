@@ -34,6 +34,88 @@ afterEach(async () => {
 });
 
 describe("createBookWithCopyData", () => {
+  describe("with matchExistingTitle (a lookup pick)", () => {
+    const base = { isbn: "", publisher: "", publishYear: "", specialNotes: "" };
+
+    async function makeBook(title: string, author: string, isbn = "") {
+      const result = await createBookWithCopyData({ ...base, title, author, isbn, format: "HARDCOVER" });
+      if ("error" in result) throw new Error(result.error);
+      createdBookIds.push(result.bookId);
+      return result.bookId;
+    }
+
+    it("attaches a second print edition to the existing print-only book", async () => {
+      const bookId = await makeBook("Test Lookup Edition Match", "Ann Author", "9780000000002");
+
+      const result = await createBookWithCopyData({
+        ...base,
+        title: "test lookup edition match",
+        author: "ann author",
+        isbn: "9780000000019",
+        format: "PAPERBACK",
+        matchExistingTitle: true,
+      });
+
+      expect(result).toEqual({ bookId });
+      const copies = await prisma.physicalCopy.findMany({ where: { bookId }, orderBy: { createdAt: "asc" } });
+      expect(copies.map((c) => c.format)).toEqual(["HARDCOVER", "PAPERBACK"]);
+      expect(await prisma.book.count({ where: { title: { equals: "Test Lookup Edition Match", mode: "insensitive" } } })).toBe(1);
+    });
+
+    it("does not attach to a same-titled book by a different author", async () => {
+      const otherId = await makeBook("Test Lookup Same Title", "First Author");
+
+      const result = await createBookWithCopyData({
+        ...base,
+        title: "Test Lookup Same Title",
+        author: "Second Author",
+        format: "PAPERBACK",
+        matchExistingTitle: true,
+      });
+
+      expect("error" in result).toBe(false);
+      if ("error" in result) return;
+      createdBookIds.push(result.bookId);
+      expect(result.bookId).not.toBe(otherId);
+    });
+
+    it("does not fall through to a digital book by a different author", async () => {
+      const digital = await prisma.book.create({
+        data: { title: "Test Lookup Digital Shared", author: "First Author", hasEbook: true },
+      });
+      createdBookIds.push(digital.id);
+
+      const result = await createBookWithCopyData({
+        ...base,
+        title: "Test Lookup Digital Shared",
+        author: "Second Author",
+        format: "PAPERBACK",
+        matchExistingTitle: true,
+      });
+
+      expect("error" in result).toBe(false);
+      if ("error" in result) return;
+      createdBookIds.push(result.bookId);
+      expect(result.bookId).not.toBe(digital.id);
+    });
+
+    it("leaves hand-typed titles creating a new print-only book as before", async () => {
+      const firstId = await makeBook("Test Lookup Manual Entry", "Ann Author");
+
+      const result = await createBookWithCopyData({
+        ...base,
+        title: "Test Lookup Manual Entry",
+        author: "Ann Author",
+        format: "PAPERBACK",
+      });
+
+      expect("error" in result).toBe(false);
+      if ("error" in result) return;
+      createdBookIds.push(result.bookId);
+      expect(result.bookId).not.toBe(firstId);
+    });
+  });
+
   it("creates a book with an initial copy", async () => {
     const result = await createBookWithCopyData({
       title: "Test Book",

@@ -11,24 +11,59 @@ import {
 } from "@/lib/books";
 import { deleteCoverImage, saveCoverImage } from "@/lib/coverStorage";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
+import { prisma } from "@/lib/prisma";
 import { stringField, optionalStringField } from "@/lib/formData";
 
 export async function createBookWithCopy(
   _prevState: BookFormState,
   formData: FormData,
 ): Promise<BookFormState> {
-  const result = await createBookWithCopyData({
-    title: stringField(formData, "title"),
-    author: stringField(formData, "author"),
-    isbn: stringField(formData, "isbn"),
-    format: stringField(formData, "format"),
-    publisher: stringField(formData, "publisher"),
-    publishYear: stringField(formData, "publishYear"),
-    specialNotes: stringField(formData, "specialNotes"),
-    coverImagePath: optionalStringField(formData, "coverImagePath"),
-  });
+  let coverImagePath = optionalStringField(formData, "coverImagePath");
+  // Set by the add-book page's lookup when the picked book has an Open
+  // Library cover. saveCoverFromUrl only fetches from Open Library's cover
+  // hosts, so a hand-crafted URL can't point the server elsewhere. A cover
+  // that fails to download never blocks saving the book itself.
+  const coverUrl = optionalStringField(formData, "coverUrl");
+  let savedCoverFromUrl = false;
+  if (!coverImagePath && coverUrl) {
+    const coverResult = await saveCoverFromUrl(coverUrl);
+    if ("coverImagePath" in coverResult) {
+      coverImagePath = coverResult.coverImagePath;
+      savedCoverFromUrl = true;
+    }
+  }
+
+  let result: Awaited<ReturnType<typeof createBookWithCopyData>>;
+  try {
+    result = await createBookWithCopyData({
+      title: stringField(formData, "title"),
+      author: stringField(formData, "author"),
+      isbn: stringField(formData, "isbn"),
+      format: stringField(formData, "format"),
+      publisher: stringField(formData, "publisher"),
+      publishYear: stringField(formData, "publishYear"),
+      specialNotes: stringField(formData, "specialNotes"),
+      coverImagePath,
+      matchExistingTitle: stringField(formData, "fromLookup") === "1",
+    });
+  } catch (error) {
+    // A database failure would otherwise strand the downloaded cover. Keep
+    // it only if a copy was already saved with it before a later step threw.
+    if (savedCoverFromUrl && coverImagePath) {
+      const inUse = await prisma.physicalCopy
+        .count({ where: { coverImagePath } })
+        .catch(() => 1);
+      if (inUse === 0) await deleteCoverImage(coverImagePath);
+    }
+    throw error;
+  }
 
   if ("error" in result) {
+    // Don't leave an orphaned cover file behind when the save itself fails;
+    // the form still holds the cover link, so a retry downloads it again.
+    if (savedCoverFromUrl && coverImagePath) {
+      await deleteCoverImage(coverImagePath);
+    }
     return result;
   }
 
