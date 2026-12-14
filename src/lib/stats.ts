@@ -138,7 +138,9 @@ export async function getLibraryStats(): Promise<LibraryStats> {
     prisma.physicalCopy.count({ where: { publishYear: null } }),
     prisma.book.groupBy({
       by: ["author"],
-      where: { author: { not: null } },
+      // Blank authors (an empty string from an older Audiobookshelf sync)
+      // are missing data too, so they're left out like null ones.
+      where: { author: { not: null }, NOT: { author: "" } },
       _count: { _all: true },
       // Secondary alphabetical sort breaks count ties -- see the publisher
       // query above.
@@ -185,10 +187,12 @@ export async function getLibraryStats(): Promise<LibraryStats> {
   // A missing author is absent data, not an author named "Unknown" -- those
   // books are excluded from the ranking rather than bucketed together, which
   // would otherwise often top the list and say nothing.
-  const topAuthors = authorGroups.map((g) => ({
-    label: g.author as string,
-    count: g._count._all,
-  }));
+  const topAuthors = authorGroups
+    .filter((g) => (g.author ?? "").trim() !== "")
+    .map((g) => ({
+      label: g.author as string,
+      count: g._count._all,
+    }));
 
   return {
     totals: {

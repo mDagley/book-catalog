@@ -10,6 +10,8 @@ import {
   charCounts,
   scoreUpperBound,
   createTitleIndex,
+  volumeNumber,
+  haveDifferentVolumes,
 } from "@/lib/matching";
 
 describe("normalizeTitle", () => {
@@ -324,5 +326,31 @@ describe("createTitleIndex", () => {
 
   it("handles an empty candidate list", () => {
     expect(createTitleIndex([]).findBest("anything")).toBeNull();
+  });
+});
+
+describe("volumeNumber / haveDifferentVolumes", () => {
+  it("reads common volume markers", () => {
+    expect(volumeNumber("Dungeon Crawler Carl: The Graphic Novel Vol. 1")).toBe("1");
+    expect(volumeNumber("Saga, Volume 02")).toBe("2");
+    expect(volumeNumber("Mistborn: The Well of Ascension, Book 2")).toBe("2");
+    expect(volumeNumber("The Way of Kings (The Stormlight Archive, #1)")).toBe("1");
+    expect(volumeNumber("The Way of Kings")).toBeNull();
+  });
+
+  it("does not read a number that is part of the title itself", () => {
+    expect(volumeNumber("Fahrenheit 451")).toBeNull();
+    expect(volumeNumber("1984")).toBeNull();
+  });
+
+  it("flags only two titles that both carry different numbers", () => {
+    expect(
+      haveDifferentVolumes(
+        "Dungeon Crawler Carl: The Graphic Novel Vol. 1",
+        "Dungeon Crawler Carl: The Graphic Novel Vol. 2",
+      ),
+    ).toBe(true);
+    expect(haveDifferentVolumes("Mistborn: The Final Empire, Book 1", "The Final Empire (Mistborn #1)")).toBe(false);
+    expect(haveDifferentVolumes("The Way of Kings", "The Way of Kings: Stormlight Archive, Book 1")).toBe(false);
   });
 });

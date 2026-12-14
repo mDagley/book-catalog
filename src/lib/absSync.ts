@@ -116,7 +116,10 @@ export async function fetchAbsLibraryItems(
       allItems.push({
         absItemId: item.id,
         title,
-        author: metadata.authorName ?? null,
+        // Audiobookshelf sends an empty string for an item with no author;
+        // stored as null so it reads as "no author" everywhere.
+        author:
+          typeof metadata.authorName === "string" ? metadata.authorName.trim() || null : null,
         isbn:
           typeof metadata.isbn === "string" || typeof metadata.isbn === "number"
             ? normalizeIsbn(String(metadata.isbn)) || null

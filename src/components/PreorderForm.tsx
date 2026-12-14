@@ -139,15 +139,23 @@ export function PreorderForm({
 }
 
 // "Mark received" with room for its error (no format set, already received).
+// `title` names the book in the button's accessible name, for lists where
+// several "Mark received" buttons share a page.
 export function ReceivePreorderButton({
   action,
+  title,
 }: {
   action: (state: PreorderFormState, formData: FormData) => Promise<PreorderFormState>;
+  title?: string;
 }) {
   const [state, formAction, isPending] = useActionState(action, {});
   return (
     <form action={formAction} className="space-y-2">
-      <Button type="submit" disabled={isPending}>
+      <Button
+        type="submit"
+        disabled={isPending}
+        aria-label={title ? `Mark received: ${title}` : undefined}
+      >
         {isPending ? "Saving..." : "Mark received"}
       </Button>
       {state.error && (

@@ -6,6 +6,7 @@ import {
   charCounts,
   scoreUpperBound,
   sequenceMatcherRatio,
+  haveDifferentVolumes,
   DEFAULT_MATCH_THRESHOLD,
 } from "@/lib/matching";
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
@@ -277,6 +278,9 @@ export async function findDuplicateBookGroups(
               continue;
             }
           }
+          // Different volumes of one series ("Vol. 1" vs "Vol. 2") share a
+          // stripped form but are different books.
+          if (haveDifferentVolumes(c.title, occupant.title)) continue;
           union(c.id, occupant.id);
         }
         bucket.push(c);
@@ -334,6 +338,8 @@ export async function findDuplicateBookGroups(
       // Already grouped by tier 1 (or a prior tier-2 match) -- no need to
       // spend a fuzzy comparison confirming what's already known.
       if (find(a.id) === find(b.id)) continue;
+      // Different volumes of one series are never duplicates (see tier 1).
+      if (haveDifferentVolumes(a.title, b.title)) continue;
 
       const entriesA = formEntriesFor(a);
       const entriesB = formEntriesFor(b);

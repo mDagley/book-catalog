@@ -60,3 +60,49 @@ export function bookIsbns(book: BookWithIsbns): string[] {
   ];
   return Array.from(new Set(all.filter((isbn): isbn is string => !!isbn)));
 }
+
+// Short format names for labelling ISBNs on a book's page. Kept here (not
+// imported from CopyFormFields) so this file stays free of component imports.
+const PHYSICAL_FORMAT_NAMES: Record<string, string> = {
+  HARDCOVER: "Hardcover",
+  PAPERBACK: "Paperback",
+  MASS_MARKET: "Mass Market",
+  OTHER: "Other print",
+};
+
+interface BookWithFormatIsbns {
+  isbn: string | null;
+  copies?: { isbn: string | null; format: string }[];
+  ebookCopies?: { isbn: string | null }[];
+  audiobookCopies?: { isbn: string | null }[];
+}
+
+export interface LabelledIsbn {
+  isbn: string;
+  // Which of the book's copies carry this ISBN ("Hardcover", "Ebook"...), in
+  // physical/ebook/audiobook order without repeats. Empty when only the
+  // book's main ISBN has it and no copy does.
+  formats: string[];
+}
+
+// bookIsbns(), with each ISBN labelled by the formats it belongs to, so a
+// book page can say which edition each ISBN is for.
+export function labelledBookIsbns(book: BookWithFormatIsbns): LabelledIsbn[] {
+  const formatsByIsbn = new Map<string, string[]>();
+  const add = (isbn: string | null, format: string) => {
+    if (!isbn) return;
+    const list = formatsByIsbn.get(isbn) ?? [];
+    if (!list.includes(format)) list.push(format);
+    formatsByIsbn.set(isbn, list);
+  };
+  for (const copy of book.copies ?? []) add(copy.isbn, PHYSICAL_FORMAT_NAMES[copy.format] ?? "Print");
+  for (const copy of book.ebookCopies ?? []) add(copy.isbn, "Ebook");
+  for (const copy of book.audiobookCopies ?? []) add(copy.isbn, "Audiobook");
+  return bookIsbns(book).map((isbn) => ({ isbn, formats: formatsByIsbn.get(isbn) ?? [] }));
+}
+
+// "978... (Hardcover, Ebook)"; an ISBN no copy carries is the book's main
+// ISBN and says so.
+export function describeLabelledIsbn({ isbn, formats }: LabelledIsbn): string {
+  return `${isbn} (${formats.length > 0 ? formats.join(", ") : "main ISBN"})`;
+}

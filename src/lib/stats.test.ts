@@ -201,11 +201,16 @@ describe("getLibraryStats physical shelf", () => {
 });
 
 describe("getLibraryStats authors and TBR", () => {
-  it("ranks authors by book count and excludes books with no author", async () => {
+  it("ranks authors by book count and excludes books with no or a blank author", async () => {
     await prisma.book.create({ data: { title: "Test Stats Author A1", author: "Test Stats Sanderson" } });
     await prisma.book.create({ data: { title: "Test Stats Author A2", author: "Test Stats Sanderson" } });
     await prisma.book.create({ data: { title: "Test Stats Author B1", author: "Test Stats Le Guin" } });
     await prisma.book.create({ data: { title: "Test Stats Author None", author: null } });
+    // An empty-string author (older Audiobookshelf syncs stored these) is
+    // missing data too, and must not show as a blank top author.
+    await prisma.book.create({ data: { title: "Test Stats Author Blank 1", author: "" } });
+    await prisma.book.create({ data: { title: "Test Stats Author Blank 2", author: "" } });
+    await prisma.book.create({ data: { title: "Test Stats Author Blank 3", author: "" } });
 
     const stats = await getLibraryStats();
 

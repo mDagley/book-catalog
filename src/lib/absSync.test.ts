@@ -162,6 +162,20 @@ describe("fetchAbsLibraryItems", () => {
     ]);
   });
 
+  it("stores a blank author as null rather than an empty string", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        results: [{ id: "item-1", media: { metadata: { title: "Some Book", authorName: "  " } } }],
+        total: 1,
+      }),
+    } as Response);
+
+    const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
+
+    expect(items[0].author).toBeNull();
+  });
+
   it("skips items with a blank or missing title instead of storing an empty string", async () => {
     global.fetch = vi
       .fn()

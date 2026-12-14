@@ -45,6 +45,29 @@ describe("findDuplicateBookGroups", () => {
     expect(group?.books.map((book) => book.id).sort()).toEqual([a.id, b.id].sort());
   });
 
+  it("does not group different volumes of one series, even when both are digitally owned", async () => {
+    // Both titles reduce to the same colon-split form ("... dungeon crawler
+    // carl"), which used to put them in one group.
+    await prisma.book.create({
+      data: {
+        title: "Test Duplicates Dungeon Crawler Carl: The Graphic Novel Vol. 1",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "dup-test-volume-1" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Duplicates Dungeon Crawler Carl: The Graphic Novel Vol. 2",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "dup-test-volume-2" } },
+      },
+    });
+
+    const { groups } = await findDuplicateBookGroups();
+
+    expect(groups.some((g) => g.books.some((book) => book.title.includes("Dungeon Crawler Carl")))).toBe(false);
+  });
+
   it("groups books whose titles differ only in formatting the exact-form tier normalizes away", async () => {
     // "Way of Kings" vs "The Way of Kings: Stormlight Archive, Book 1" --
     // colon-split, series-suffix-stripped, and "the"-stripped all reduce to

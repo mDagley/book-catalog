@@ -213,10 +213,10 @@ export default function HelpPage() {
             order won&apos;t come.
           </li>
           <li>
-            <strong>Receive it</strong> when it arrives: open it from{" "}
+            <strong>Receive it</strong> when it arrives: on{" "}
             <Link href="/preorders" className="text-link underline">/preorders</Link> (active
-            preorders, earliest release first, with the total committed) and press{" "}
-            <strong>Mark received</strong>. That adds an owned physical copy with the preorder&apos;s
+            preorders, earliest release first, with the total committed), press{" "}
+            <strong>Mark received</strong> on its card, or open it and press the same button there. That adds an owned physical copy with the preorder&apos;s
             format and notes, and moves the preorder to{" "}
             <Link href="/preorders/history" className="text-link underline">/preorders/history</Link>.
             Set the Format first; a Comic issue becomes an &quot;Other&quot; copy marked &quot;Comic

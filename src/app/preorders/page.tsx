@@ -3,6 +3,8 @@ import { formatCents } from "@/lib/preorderFields";
 import { PreorderCard, PreorderNav } from "@/components/PreorderList";
 import { SavedNotice } from "@/components/SavedNotice";
 import { EmptyState } from "@/components/Kawaii";
+import { ReceivePreorderButton } from "@/components/PreorderForm";
+import { markPreorderReceived } from "@/lib/actions/preorders";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +40,16 @@ export default async function ActivePreordersPage({
       ) : (
         <ul className="space-y-2">
           {preorders.map((preorder) => (
-            <PreorderCard key={preorder.id} preorder={preorder} />
+            <PreorderCard key={preorder.id} preorder={preorder}>
+              {/* Same action as the preorder's own page: adds the owned copy
+                  and moves it to History. */}
+              <div className="mt-2">
+                <ReceivePreorderButton
+                  action={markPreorderReceived.bind(null, preorder.id)}
+                  title={preorder.title}
+                />
+              </div>
+            </PreorderCard>
           ))}
         </ul>
       )}
