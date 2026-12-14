@@ -23,8 +23,7 @@ export default function NewTbrItemPage() {
       </div>
       <p className="mb-4 text-sm text-foreground-muted">
         For a book you want to read but don&apos;t own yet. It shows on your TBR until a matching
-        book is added to your catalog. Books on your Goodreads to-read shelf already show there
-        on their own.
+        book is added to your catalog, or you remove it there.
       </p>
       {/* Keyed on the last submitted values so a failed save re-renders the
           inputs with what was typed, instead of clearing the form. */}

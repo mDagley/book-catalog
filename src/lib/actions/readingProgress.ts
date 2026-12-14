@@ -6,7 +6,6 @@ import {
   updateReadStatusData,
   updateRatingData,
   clearReadStatusManualData,
-  clearRatingManualData,
 } from "@/lib/readingProgress";
 import { stringField } from "@/lib/formData";
 
@@ -38,11 +37,4 @@ export async function clearReadStatusManual(bookId: string): Promise<void> {
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
   redirect(`/books/${bookId}/edit?saved=read-status-synced`);
-}
-
-export async function clearRatingManual(bookId: string): Promise<void> {
-  await clearRatingManualData(bookId);
-  revalidatePath(`/books/${bookId}`);
-  revalidatePath(`/books/${bookId}/edit`);
-  redirect(`/books/${bookId}/edit?saved=rating-synced`);
 }

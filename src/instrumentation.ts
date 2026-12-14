@@ -6,15 +6,14 @@ export async function register() {
 
   const cron = await import("node-cron");
   const { syncAbsCache } = await import("@/lib/absSync");
-  const { syncGoodreadsTbr } = await import("@/lib/goodreadsSync");
-  const { syncOwnedPhysicalBooks } = await import("@/lib/ownedPhysicalSync");
+  const { fetchMissingTbrCovers } = await import("@/lib/tbrCovers");
   const { findRetailerMatches, scrapePrices, getPriceDrops } = await import("@/lib/priceTracking");
   const { sendPriceDropDigest } = await import("@/lib/emailDigest");
   const { tryAcquirePriceTrackingLock, releasePriceTrackingLock } = await import(
     "@/lib/priceTrackingLock"
   );
 
-  // A single cron job running all three syncs sequentially, every 30
+  // A single cron job running the ABS sync and TBR cover fetch in turn, every 30
   // minutes -- within the design spec's "every 30-60 minutes" range. This
   // used to be two separate cron.schedule() calls on offset expressions,
   // but an offset only reduces the chance of overlap, it doesn't prevent
@@ -42,33 +41,22 @@ export async function register() {
         }
       }
 
-      const userId = process.env.GOODREADS_USER_ID;
-      if (!userId) {
-        console.error("Skipping scheduled Goodreads sync: GOODREADS_USER_ID not set");
-        return;
-      }
+      // Used to run inside the Goodreads sync, which was removed when
+      // Goodreads retired its shelf feeds in October 2026.
       try {
-        const result = await syncGoodreadsTbr(userId);
-        console.log(`Scheduled Goodreads sync: ${result.synced} items synced`);
+        await fetchMissingTbrCovers();
       } catch (error) {
-        console.error("Scheduled Goodreads sync failed:", error);
-      }
-      try {
-        const shelfName = process.env.GOODREADS_OWNED_PHYSICAL_SHELF || undefined;
-        const result = await syncOwnedPhysicalBooks(userId, shelfName);
-        console.log(`Scheduled owned-physical sync: ${result.synced} items synced`);
-      } catch (error) {
-        console.error("Scheduled owned-physical sync failed:", error);
+        console.error("Scheduled TBR cover fetch failed:", error);
       }
     },
     { noOverlap: true },
   );
 
-  console.log("Registered ABS and Goodreads sync cron job (every 30 minutes)");
+  console.log("Registered ABS sync cron job (every 30 minutes)");
 
   // Separate daily job (not folded into the 30-minute job above) so a slow
-  // or failing retailer scrape can never delay or block the ABS/Goodreads
-  // syncs, and vice versa -- same reasoning that already justifies
+  // or failing retailer scrape can never delay or block the ABS
+  // sync, and vice versa -- same reasoning that already justifies
   // { noOverlap: true } on the job above, applied across jobs instead of
   // within one.
   //

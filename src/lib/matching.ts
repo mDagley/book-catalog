@@ -189,7 +189,8 @@ export function charCounts(s: string): Map<string, number> {
 // skipped with no possible change to any match decision. That distinction
 // matters here -- two earlier attempts to speed this code up restricted
 // which CANDIDATES were compared, and both silently lost real matches (see
-// the long comment above reconcileTbrItems in goodreadsSync.ts).
+// the long comment above reconcileTbrItems in the since-removed
+// goodreadsSync.ts, in git history).
 export function scoreUpperBound(
   a: string,
   countsA: Map<string, number>,
@@ -303,7 +304,7 @@ export function createTitleIndex<T extends { title: string }>(candidates: T[]): 
 // Scans `candidates` for the best fuzzy title match to `title`, returning
 // null if nothing scores at or above `threshold`. Generic over any shape
 // that carries a `title` string, so every fuzzy-match-then-attach-or-create
-// call site (absSync.ts, goodreadsSync.ts, createBookWithCopyData) shares
+// call site (absSync.ts, createBookWithCopyData) shares
 // one implementation instead of each maintaining a near-identical private
 // copy.
 //

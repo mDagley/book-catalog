@@ -5,10 +5,9 @@ export const READ_STATUS_VALUES = ["TO_READ", "READING", "READ"] as const satisf
 
 const READ_STATUS_RANK: Record<ReadStatus, number> = { TO_READ: 0, READING: 1, READ: 2 };
 
-// The further along of two statuses (read > reading > to-read > none). Used
-// where two syncs both have a say in a book's status -- Goodreads shelves and
-// Audiobookshelf progress -- so neither one can move the book backward and
-// they never undo each other.
+// The further along of two statuses (read > reading > to-read > none). The
+// Audiobookshelf sync uses it so a book only ever moves forward, never
+// backward (e.g. a re-listen in progress doesn't pull a read book back).
 export function furthestReadStatus(a: ReadStatus | null, b: ReadStatus | null): ReadStatus | null {
   if (a === null) return b;
   if (b === null) return a;
@@ -62,8 +61,4 @@ export async function updateRatingData(
 
 export async function clearReadStatusManualData(bookId: string): Promise<void> {
   await prisma.book.update({ where: { id: bookId }, data: { readStatusManual: false } });
-}
-
-export async function clearRatingManualData(bookId: string): Promise<void> {
-  await prisma.book.update({ where: { id: bookId }, data: { ratingManual: false } });
 }
