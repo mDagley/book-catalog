@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseSeriesFromTitle, sortSeriesMembers } from "@/lib/series";
+import { parseAbsSeriesName, parseSeriesFromTitle, sortSeriesMembers } from "@/lib/series";
 
 describe("parseSeriesFromTitle", () => {
   it("parses a real Goodreads series title", () => {
@@ -86,5 +86,26 @@ describe("sortSeriesMembers", () => {
     const input = [m("C", 3), m("A", 1)];
     sortSeriesMembers(input);
     expect(input.map((x) => x.title)).toEqual(["C", "A"]);
+  });
+});
+
+describe("parseAbsSeriesName", () => {
+  it("reads the first series and its number", () => {
+    expect(parseAbsSeriesName("Anne of Green Gables #1")).toEqual({
+      seriesName: "Anne of Green Gables",
+      seriesPosition: 1,
+    });
+    expect(parseAbsSeriesName("Temeraire #1, Other #4")).toEqual({ seriesName: "Temeraire", seriesPosition: 1 });
+    expect(parseAbsSeriesName("The Expanse #2.5")).toEqual({ seriesName: "The Expanse", seriesPosition: 2.5 });
+  });
+
+  it("keeps a series with no number", () => {
+    expect(parseAbsSeriesName("Discworld")).toEqual({ seriesName: "Discworld", seriesPosition: null });
+  });
+
+  it("returns null for no series", () => {
+    expect(parseAbsSeriesName("")).toBeNull();
+    expect(parseAbsSeriesName(null)).toBeNull();
+    expect(parseAbsSeriesName(undefined)).toBeNull();
   });
 });

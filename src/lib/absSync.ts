@@ -5,7 +5,7 @@ import { normalizeIsbn } from "@/lib/isbn";
 import { findBestTitleMatch } from "@/lib/matching";
 import { deleteCoverImage, saveCoverImage, UnsupportedCoverFormatError } from "@/lib/coverStorage";
 import { markTbrItemsOwnedByTitles, recheckOwnedTbrItems } from "@/lib/tbrGap";
-import { parseSeriesFromTitle } from "@/lib/series";
+import { parseAbsSeriesName, parseSeriesFromTitle, type AbsSeries } from "@/lib/series";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { BOOK_ISBNS_SELECT, bookIsbns } from "@/lib/editions";
 import { applyAbsHistory, fetchAbsHistory, type AbsHistory } from "@/lib/absHistory";
@@ -50,6 +50,9 @@ export interface AbsBookItem {
   // An audiobook's length in seconds (Audiobookshelf's media.duration), or
   // null when it reports none. Ebooks have none.
   duration?: number | null;
+  // The first series Audiobookshelf lists for the item (its seriesName), or
+  // null when it lists none.
+  series?: AbsSeries | null;
 }
 
 type AbsMediaType = "EBOOK" | "AUDIOBOOK";
@@ -133,6 +136,7 @@ export async function fetchAbsLibraryItems(
           typeof item.media?.duration === "number" && Number.isFinite(item.media.duration) && item.media.duration > 0
             ? item.media.duration
             : null,
+        series: parseAbsSeriesName(metadata.seriesName),
       });
     }
 
@@ -187,9 +191,10 @@ async function linkItemToExistingBook(
 }
 
 async function createBookForItem(item: AbsBookItem, mediaType: AbsMediaType): Promise<SyncBook> {
-  const series = parseSeriesFromTitle(item.title);
+  // A "(Series, #N)" title suffix first, then Audiobookshelf's own series.
   // seriesManual stays at its false default: this is a derived value, not a
   // hand-edit.
+  const series = parseSeriesFromTitle(item.title) ?? item.series ?? null;
   const seriesFields = {
     seriesName: series?.seriesName ?? null,
     seriesPosition: series?.seriesPosition ?? null,
@@ -649,6 +654,8 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
 
   await removeStaleAbsLinks(seenItemIds, syncedMediaTypes);
 
+  await fillMissingSeriesFromAbs(pendingItems);
+
   // Last, so copies linked this pass get their progress right away and an
   // unlinked copy's sessions go with it.
   if (history) {
@@ -656,4 +663,51 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
   }
 
   return { synced };
+}
+
+// Books linked to an Audiobookshelf item get that item's series when they
+// have none: books made from Audiobookshelf before it was read, or matched
+// to a book whose title had no "(Series, #N)" suffix, otherwise never show
+// a series. Only an EMPTY series is filled, and never on a book whose series
+// was set or cleared by hand (seriesManual), so nothing typed is overwritten.
+// Steady state is one read and no writes.
+async function fillMissingSeriesFromAbs(
+  pendingItems: { item: AbsBookItem; mediaType: AbsMediaType }[],
+): Promise<void> {
+  const seriesByItemId = new Map<string, AbsSeries>();
+  for (const { item } of pendingItems) {
+    if (item.series) seriesByItemId.set(item.absItemId, item.series);
+  }
+  if (seriesByItemId.size === 0) return;
+
+  const itemIds = [...seriesByItemId.keys()];
+  const books = await prisma.book.findMany({
+    where: {
+      seriesName: null,
+      seriesManual: false,
+      OR: [
+        { ebookCopies: { some: { absItemId: { in: itemIds } } } },
+        { audiobookCopies: { some: { absItemId: { in: itemIds } } } },
+      ],
+    },
+    select: {
+      id: true,
+      ebookCopies: { select: { absItemId: true } },
+      audiobookCopies: { select: { absItemId: true } },
+    },
+  });
+
+  for (const book of books) {
+    // An audiobook's series first, then an ebook's.
+    const series = [...book.audiobookCopies, ...book.ebookCopies]
+      .map((copy) => seriesByItemId.get(copy.absItemId))
+      .find((found) => found !== undefined);
+    if (!series) continue;
+    // seriesName: null in the WHERE again, so a hand-edit made while the
+    // sync ran is never overwritten.
+    await prisma.book.updateMany({
+      where: { id: book.id, seriesName: null, seriesManual: false },
+      data: { seriesName: series.seriesName, seriesPosition: series.seriesPosition },
+    });
+  }
 }
