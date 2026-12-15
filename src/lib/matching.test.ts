@@ -342,6 +342,7 @@ describe("volumeNumber / haveDifferentVolumes", () => {
   it("reads a volume written as a word or a Roman numeral", () => {
     expect(volumeNumber("Dungeon Crawler Carl: The Graphic Novel Volume Two")).toBe("2");
     expect(volumeNumber("Dungeon Crawler Carl: The Graphic Novel Vol.1")).toBe("1");
+    expect(volumeNumber("Dungeon Crawler Carl: The Graphic Novel, Volume Two")).toBe("2");
     expect(volumeNumber("The Wheel, Book Three")).toBe("3");
     expect(volumeNumber("Dune Part II")).toBe("2");
   });

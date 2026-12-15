@@ -80,13 +80,13 @@ describe("findDuplicateBookGroups", () => {
     });
     await prisma.book.create({
       data: {
-        title: "Test Duplicates Dungeon Crawler Carl: The Graphic Novel Volume Two",
+        title: "Test Duplicates Dungeon Crawler Carl: The Graphic Novel, Volume Two",
         copies: { create: { format: "PAPERBACK" } },
       },
     });
     await prisma.book.create({
       data: {
-        title: "Test Duplicates Dungeon Crawler Carl: The Graphic Novel Vol.1",
+        title: "Test Duplicates Dungeon Crawler Carl: The Graphic Novel Vol. 1",
         hasEbook: true,
         ebookCopies: { create: { absItemId: "dup-test-dcc-gn-1" } },
       },
