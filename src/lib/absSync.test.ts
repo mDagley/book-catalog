@@ -99,8 +99,8 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Book One", author: "Author One", isbn: "111", narrator: null, duration: null },
-      { absItemId: "item-2", title: "Book Two", author: "Author Two", isbn: null, narrator: null, duration: null },
+      { absItemId: "item-1", title: "Book One", author: "Author One", isbn: "111", narrator: null, duration: null, series: null },
+      { absItemId: "item-2", title: "Book Two", author: "Author Two", isbn: null, narrator: null, duration: null, series: null },
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -135,7 +135,7 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "043965548X", narrator: null, duration: null },
+      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "043965548X", narrator: null, duration: null, series: null },
     ]);
   });
 
@@ -158,7 +158,7 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "9780765326355", narrator: null, duration: null },
+      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "9780765326355", narrator: null, duration: null, series: null },
     ]);
   });
 
@@ -377,6 +377,81 @@ describe("syncAbsCache", () => {
     expect(book.seriesName).toBe("Test Abs Sync Trilogy");
     expect(book.seriesPosition).toBe(2);
     expect(book.seriesManual).toBe(false);
+  });
+
+  it("takes the series from Audiobookshelf when creating a Book whose title has none", async () => {
+    mockLibrariesAndItems(
+      {
+        "audio-lib": [
+          {
+            id: "test-abs-series-new",
+            media: {
+              metadata: {
+                title: "Test Abs Sync Anne Of The Gables",
+                seriesName: "Test Abs Sync Gables #1, Another Series #4",
+              },
+            },
+          },
+        ],
+      },
+      [{ id: "audio-lib", name: "Panda Audiobooks" }],
+    );
+
+    await syncAbsCache("https://abs.example.com", "token");
+
+    const book = await prisma.book.findFirstOrThrow({ where: { title: "Test Abs Sync Anne Of The Gables" } });
+    expect(book.seriesName).toBe("Test Abs Sync Gables");
+    expect(book.seriesPosition).toBe(1);
+    expect(book.seriesManual).toBe(false);
+  });
+
+  it("fills an empty series on an already-linked Book, but never a hand-set or hand-cleared one", async () => {
+    const empty = await prisma.book.create({
+      data: {
+        title: "Test Abs Sync Empty Series",
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "test-abs-series-empty" } },
+      },
+    });
+    const cleared = await prisma.book.create({
+      data: {
+        title: "Test Abs Sync Cleared Series",
+        seriesManual: true,
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "test-abs-series-cleared" } },
+      },
+    });
+    const kept = await prisma.book.create({
+      data: {
+        title: "Test Abs Sync Kept Series",
+        seriesName: "Typed Series",
+        seriesPosition: 3,
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "test-abs-series-kept" } },
+      },
+    });
+
+    mockLibrariesAndItems(
+      {
+        "audio-lib": [
+          { id: "test-abs-series-empty", media: { metadata: { title: "Empty", seriesName: "Test Abs Sync Saga #2.5" } } },
+          { id: "test-abs-series-cleared", media: { metadata: { title: "Cleared", seriesName: "Should Not Apply #1" } } },
+          { id: "test-abs-series-kept", media: { metadata: { title: "Kept", seriesName: "Other Name #9" } } },
+        ],
+      },
+      [{ id: "audio-lib", name: "Panda Audiobooks" }],
+    );
+
+    await syncAbsCache("https://abs.example.com", "token");
+
+    const after = await prisma.book.findMany({
+      where: { id: { in: [empty.id, cleared.id, kept.id] } },
+      select: { id: true, seriesName: true, seriesPosition: true },
+    });
+    const byId = new Map(after.map((b) => [b.id, b]));
+    expect(byId.get(empty.id)).toMatchObject({ seriesName: "Test Abs Sync Saga", seriesPosition: 2.5 });
+    expect(byId.get(cleared.id)).toMatchObject({ seriesName: null, seriesPosition: null });
+    expect(byId.get(kept.id)).toMatchObject({ seriesName: "Typed Series", seriesPosition: 3 });
   });
 
   it("marks a matching TBR item owned when a new Book is created from an ABS item", async () => {

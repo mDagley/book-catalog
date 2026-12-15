@@ -27,6 +27,28 @@ export function parseSeriesFromTitle(title: string): ParsedSeries | null {
   return { seriesName, seriesPosition: Number.parseFloat(match[3]) };
 }
 
+// Audiobookshelf's seriesName: every series the item belongs to, joined
+// with ", ", each as "Name #sequence" (or just "Name" when it has no
+// number), e.g. "Anne of Green Gables #1". The first series is used. A
+// series name that itself contains ", " loses everything after it -- rare,
+// and still better than no series at all.
+const ABS_SERIES_ENTRY = /^(.*?)(?:\s+#\s*(\d+(?:\.\d+)?))?$/;
+
+export interface AbsSeries {
+  seriesName: string;
+  seriesPosition: number | null;
+}
+
+export function parseAbsSeriesName(value: unknown): AbsSeries | null {
+  if (typeof value !== "string") return null;
+  const first = value.split(", ")[0]?.trim() ?? "";
+  const match = ABS_SERIES_ENTRY.exec(first);
+  if (!match) return null;
+  const seriesName = match[1].trim();
+  if (!seriesName) return null;
+  return { seriesName, seriesPosition: match[2] === undefined ? null : Number.parseFloat(match[2]) };
+}
+
 export interface SeriesMember {
   id: string;
   title: string;
