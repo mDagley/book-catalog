@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { getDuplicateGroups, refreshDuplicateGroupsCache } from "@/lib/duplicates";
+import {
+  getDuplicateGroups,
+  isFromBeforeServerStart,
+  refreshDuplicateGroupsCache,
+} from "@/lib/duplicates";
 import { mergeBooks } from "@/lib/actions/duplicates";
 import { MergeButton } from "@/app/books/duplicates/MergeButton";
 import { TicketCard } from "@/components/ui/TicketCard";
@@ -11,13 +15,13 @@ export const dynamic = "force-dynamic";
 export default async function DuplicateBooksPage() {
   // Duplicate groups are computed at sync/create/merge time and persisted
   // (see refreshDuplicateGroupsCache() in duplicates.ts) rather than
-  // recomputed on every page view. `computedAt === null` only happens once
-  // ever, on the very first visit after this cache was introduced (or a
-  // fresh install) before any sync/create/merge has run yet -- bootstrap it
-  // here so the page doesn't just show an empty result.
+  // recomputed on every page view. It is recomputed here when it was never
+  // computed (a fresh install) or was computed before this server started,
+  // since a deploy may have changed the matching rules.
   const cached = await getDuplicateGroups();
-  const { groups, truncated } =
-    cached.computedAt === null ? await refreshDuplicateGroupsCache() : cached;
+  const { groups, truncated } = isFromBeforeServerStart(cached.computedAt)
+    ? await refreshDuplicateGroupsCache()
+    : cached;
 
   return (
     <main className="mx-auto max-w-2xl p-4">

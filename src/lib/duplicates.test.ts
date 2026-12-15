@@ -68,6 +68,56 @@ describe("findDuplicateBookGroups", () => {
     expect(groups.some((g) => g.books.some((book) => book.title.includes("Dungeon Crawler Carl")))).toBe(false);
   });
 
+  it("keeps a novel and two volumes of its graphic novel apart, even when a word names the volume", async () => {
+    // The live catalog grouped these three: the novel matched both graphic
+    // novel volumes, which pulled the two volumes into one group.
+    await prisma.book.create({
+      data: {
+        title: "Test Duplicates Dungeon Crawler Carl",
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "dup-test-dcc-novel" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Duplicates Dungeon Crawler Carl: The Graphic Novel Volume Two",
+        copies: { create: { format: "PAPERBACK" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Duplicates Dungeon Crawler Carl: The Graphic Novel Vol.1",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "dup-test-dcc-gn-1" } },
+      },
+    });
+
+    const { groups } = await findDuplicateBookGroups();
+
+    expect(groups.some((g) => g.books.some((book) => book.title.includes("Dungeon Crawler Carl")))).toBe(false);
+  });
+
+  it("still groups a graphic novel volume with a second row of the same volume", async () => {
+    const a = await prisma.book.create({
+      data: {
+        title: "Test Duplicates Saga Spiral: The Graphic Novel Vol. 1",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "dup-test-gn-same-1" } },
+      },
+    });
+    const b = await prisma.book.create({
+      data: {
+        title: "Test Duplicates Saga Spiral: The Graphic Novel Volume One",
+        copies: { create: { format: "PAPERBACK" } },
+      },
+    });
+
+    const { groups } = await findDuplicateBookGroups();
+
+    const group = groups.find((g) => g.books.some((book) => book.id === a.id));
+    expect(group?.books.map((book) => book.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
   it("groups books whose titles differ only in formatting the exact-form tier normalizes away", async () => {
     // "Way of Kings" vs "The Way of Kings: Stormlight Archive, Book 1" --
     // colon-split, series-suffix-stripped, and "the"-stripped all reduce to

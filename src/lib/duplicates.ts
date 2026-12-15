@@ -6,7 +6,8 @@ import {
   charCounts,
   scoreUpperBound,
   sequenceMatcherRatio,
-  haveDifferentVolumes,
+  volumeNumber,
+  isAdaptation,
   DEFAULT_MATCH_THRESHOLD,
 } from "@/lib/matching";
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
@@ -226,10 +227,35 @@ export async function findDuplicateBookGroups(
     }
     return root;
   }
+  // Each group remembers the volume numbers its titles name and whether its
+  // titles are adaptations ("The Graphic Novel"). Two groups never join when
+  // that would put different volumes, or an adaptation and the book it
+  // adapts, in one group. Checking whole groups (not just the two titles
+  // being compared) matters because grouping is transitive: the novel
+  // "Dungeon Crawler Carl" matches both "...The Graphic Novel Vol. 1" and
+  // "...Volume Two", and a pair-only check let it pull both volumes into
+  // one group.
+  const volumesByRoot = new Map<string, Set<string>>();
+  const adaptationByRoot = new Map<string, boolean>();
+  for (const c of candidates) {
+    const volume = volumeNumber(c.title);
+    volumesByRoot.set(c.id, new Set(volume === null ? [] : [volume]));
+    adaptationByRoot.set(c.id, isAdaptation(c.title));
+  }
+  function canJoin(rootA: string, rootB: string): boolean {
+    if (adaptationByRoot.get(rootA) !== adaptationByRoot.get(rootB)) return false;
+    const volumesA = volumesByRoot.get(rootA)!;
+    const volumesB = volumesByRoot.get(rootB)!;
+    if (volumesA.size === 0 || volumesB.size === 0) return true;
+    // Both groups name volumes: only join when they name the same one(s).
+    return [...volumesA].every((v) => volumesB.has(v)) && [...volumesB].every((v) => volumesA.has(v));
+  }
   function union(a: string, b: string): void {
     const rootA = find(a);
     const rootB = find(b);
-    if (rootA !== rootB) parent.set(rootA, rootB);
+    if (rootA === rootB || !canJoin(rootA, rootB)) return;
+    parent.set(rootA, rootB);
+    for (const v of volumesByRoot.get(rootA)!) volumesByRoot.get(rootB)!.add(v);
   }
 
   // Tier 1: bucket every candidate under each of its titleForms() variants.
@@ -278,9 +304,8 @@ export async function findDuplicateBookGroups(
               continue;
             }
           }
-          // Different volumes of one series ("Vol. 1" vs "Vol. 2") share a
-          // stripped form but are different books.
-          if (haveDifferentVolumes(c.title, occupant.title)) continue;
+          // union() refuses different volumes of one series ("Vol. 1" vs
+          // "Vol. 2"), which share a stripped form but are different books.
           union(c.id, occupant.id);
         }
         bucket.push(c);
@@ -338,8 +363,9 @@ export async function findDuplicateBookGroups(
       // Already grouped by tier 1 (or a prior tier-2 match) -- no need to
       // spend a fuzzy comparison confirming what's already known.
       if (find(a.id) === find(b.id)) continue;
-      // Different volumes of one series are never duplicates (see tier 1).
-      if (haveDifferentVolumes(a.title, b.title)) continue;
+      // Different volumes, or an adaptation and its novel, never group
+      // (see union()), so don't spend a fuzzy comparison on them.
+      if (!canJoin(find(a.id), find(b.id))) continue;
 
       const entriesA = formEntriesFor(a);
       const entriesB = formEntriesFor(b);
@@ -393,6 +419,16 @@ export async function findDuplicateBookGroups(
       .map((books) => ({ books })),
     truncated,
   };
+}
+
+// When this server process started. Every deploy starts a new process, so
+// a saved result computed before this moment may come from older matching
+// rules (a fix to the rules otherwise stayed invisible until the next sync,
+// add or merge). The duplicates page recomputes once in that case.
+const SERVER_STARTED_AT = new Date();
+
+export function isFromBeforeServerStart(computedAt: Date | null): boolean {
+  return computedAt === null || computedAt < SERVER_STARTED_AT;
 }
 
 export interface PersistedDuplicateGroup {

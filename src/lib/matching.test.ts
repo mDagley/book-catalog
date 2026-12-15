@@ -12,6 +12,7 @@ import {
   createTitleIndex,
   volumeNumber,
   haveDifferentVolumes,
+  isAdaptation,
 } from "@/lib/matching";
 
 describe("normalizeTitle", () => {
@@ -338,6 +339,19 @@ describe("volumeNumber / haveDifferentVolumes", () => {
     expect(volumeNumber("The Way of Kings")).toBeNull();
   });
 
+  it("reads a volume written as a word or a Roman numeral", () => {
+    expect(volumeNumber("Dungeon Crawler Carl: The Graphic Novel Volume Two")).toBe("2");
+    expect(volumeNumber("Dungeon Crawler Carl: The Graphic Novel Vol.1")).toBe("1");
+    expect(volumeNumber("The Wheel, Book Three")).toBe("3");
+    expect(volumeNumber("Dune Part II")).toBe("2");
+  });
+
+  it("does not read a number word that is ordinary English", () => {
+    expect(volumeNumber("No One Lives Forever")).toBeNull();
+    expect(volumeNumber("The Book of One Thousand Days")).toBeNull();
+    expect(volumeNumber("Issue One of Many")).toBeNull();
+  });
+
   it("does not read a number that is part of the title itself", () => {
     expect(volumeNumber("Fahrenheit 451")).toBeNull();
     expect(volumeNumber("1984")).toBeNull();
@@ -352,5 +366,13 @@ describe("volumeNumber / haveDifferentVolumes", () => {
     ).toBe(true);
     expect(haveDifferentVolumes("Mistborn: The Final Empire, Book 1", "The Final Empire (Mistborn #1)")).toBe(false);
     expect(haveDifferentVolumes("The Way of Kings", "The Way of Kings: Stormlight Archive, Book 1")).toBe(false);
+  });
+});
+
+describe("isAdaptation", () => {
+  it("spots a graphic novel or manga adaptation", () => {
+    expect(isAdaptation("Dungeon Crawler Carl: The Graphic Novel Vol. 1")).toBe(true);
+    expect(isAdaptation("Fullmetal Alchemist (The Manga)")).toBe(true);
+    expect(isAdaptation("Dungeon Crawler Carl")).toBe(false);
   });
 });
