@@ -325,17 +325,53 @@ export function findBestTitleMatch<T extends { title: string }>(
 // match: titleForms() strips the part after a colon or the series suffix, so
 // "Dungeon Crawler Carl: The Graphic Novel Vol. 1" and "... Vol. 2" share the
 // form "dungeon crawler carl" and would otherwise score 100.
+const VOLUME_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+};
+const VOLUME_ROMAN: Record<string, number> = {
+  i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
+  xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16, xvii: 17, xviii: 18, xix: 19, xx: 20,
+};
+const VOLUME_MARKER = String.raw`\b(?:vol(?:ume)?|book|bk|part|pt|issue|no)\.?\s*#?\s*`;
 const VOLUME_PATTERNS = [
-  /\b(?:vol(?:ume)?|book|bk|part|pt|issue|no)\.?\s*#?\s*(\d+(?:\.\d+)?)\b/i,
+  new RegExp(VOLUME_MARKER + String.raw`(\d+(?:\.\d+)?)\b`, "i"),
   /#\s*(\d+(?:\.\d+)?)\b/,
 ];
+// "Volume Two", "Book Three": a number word straight after a volume word.
+// Not after "no" or "issue", where the word is ordinary English ("No One
+// Lives Forever"). Roman numerals only after "vol"/"volume"/"book"/"part"
+// ("Book II").
+const VOLUME_WORD_PATTERN = new RegExp(
+  String.raw`\b(?:vol(?:ume)?|book|bk|part|pt)(?:\.\s*|\s+)(` + Object.keys(VOLUME_WORDS).join("|") + String.raw`)\b`,
+  "i",
+);
+const VOLUME_ROMAN_PATTERN = /\b(?:vol(?:ume)?|book|part)\.?\s+([ivx]+)\b/i;
 
 export function volumeNumber(title: string): string | null {
   for (const pattern of VOLUME_PATTERNS) {
     const match = title.match(pattern);
     if (match) return String(Number(match[1]));
   }
+  const word = title.match(VOLUME_WORD_PATTERN);
+  if (word) return String(VOLUME_WORDS[word[1].toLowerCase()]);
+  const roman = title.match(VOLUME_ROMAN_PATTERN);
+  if (roman) {
+    const value = VOLUME_ROMAN[roman[1].toLowerCase()];
+    if (value !== undefined) return String(value);
+  }
   return null;
+}
+
+// True when the title names an adaptation into another medium ("The
+// Graphic Novel", "The Manga"). An adaptation is a different book from the
+// novel it adapts even though the series name matches, so "Dungeon Crawler
+// Carl" (the novel) and "Dungeon Crawler Carl: The Graphic Novel Vol. 1"
+// are never duplicates.
+const ADAPTATION_PATTERN = /\b(?:graphic\s+novel|manga|comic\s+(?:book\s+)?adaptation)\b/i;
+export function isAdaptation(title: string): boolean {
+  return ADAPTATION_PATTERN.test(title);
 }
 
 // True only when BOTH titles name a volume number and the numbers differ.
