@@ -26,6 +26,14 @@ vi.mock("@/lib/tbrCovers", () => ({
     order.push("tbr-covers");
   }),
 }));
+const catalogDeadlines: number[] = [];
+vi.mock("@/lib/catalogCovers", () => ({
+  CATALOG_JOB_DEADLINE_MS: 20 * 60 * 1000,
+  fetchMissingCatalogCovers: vi.fn(async (deadline: number) => {
+    catalogDeadlines.push(deadline);
+    order.push("catalog-covers");
+  }),
+}));
 vi.mock("@/lib/priceTracking", () => ({
   findRetailerMatches: vi.fn(async () => undefined),
   scrapePrices: vi.fn(async () => undefined),
@@ -47,6 +55,7 @@ const originalEnv = { ...process.env };
 beforeEach(() => {
   scheduleMock.mockClear();
   order.length = 0;
+  catalogDeadlines.length = 0;
   tryAcquirePriceTrackingLockMock.mockClear().mockReturnValue(true);
   releasePriceTrackingLockMock.mockClear();
   process.env.NEXT_RUNTIME = "nodejs";
@@ -88,16 +97,22 @@ describe("register", () => {
     expect(scheduleMock.mock.calls[1][0]).toBe("0 6 * * *");
   });
 
-  it("runs the ABS sync and then the TBR cover fetch, never concurrently", async () => {
+  it("runs the ABS sync, the TBR cover fetch and then the catalog cover fetch, never concurrently", async () => {
     const { register } = await import("@/instrumentation");
     await register();
 
     const [, callback] = scheduleMock.mock.calls[0];
+    const startedAt = Date.now();
     await callback();
 
     // The cover fetch resolves faster than ABS in isolation, so finishing
     // in call order shows they're awaited one after the other.
-    expect(order).toEqual(["abs", "tbr-covers"]);
+    expect(order).toEqual(["abs", "tbr-covers", "catalog-covers"]);
+    // The catalog deadline is measured from the start of the whole job,
+    // not from when the catalog step begins.
+    const [deadline] = catalogDeadlines;
+    expect(deadline).toBeGreaterThanOrEqual(startedAt + 20 * 60 * 1000);
+    expect(deadline).toBeLessThan(startedAt + 15 + 20 * 60 * 1000);
   });
 
   it("still fetches TBR covers when the ABS sync isn't configured", async () => {
@@ -108,7 +123,7 @@ describe("register", () => {
     const [, callback] = scheduleMock.mock.calls[0];
     await callback();
 
-    expect(order).toEqual(["tbr-covers"]);
+    expect(order).toEqual(["tbr-covers", "catalog-covers"]);
   });
 
   it("skips the daily price-tracking run and releases nothing when the shared lock is already held", async () => {

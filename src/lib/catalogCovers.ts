@@ -64,6 +64,7 @@ export async function fetchMissingCatalogCovers(
   deadline: number = Date.now() + CATALOG_COVER_TIME_BUDGET_MS,
 ): Promise<void> {
   const stopAt = Math.min(deadline, Date.now() + CATALOG_COVER_TIME_BUDGET_MS) - ONE_LOOKUP_MS;
+  if (Date.now() > stopAt) return;
   // Every candidate is read (ids and ISBNs only) and filtered here before
   // the cap, so books with no usable ISBN, or already looked up for their
   // current ISBN, never take a slot in the run.
