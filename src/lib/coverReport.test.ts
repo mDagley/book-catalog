@@ -63,14 +63,34 @@ describe("getCoverReport catalog", () => {
       },
     });
     await prisma.book.create({ data: { title: "Test Covers No Copies" } });
+    for (const [title, reason] of [
+      ["Test Covers Print Not Found", "not_found"],
+      ["Test Covers Print Failed", "lookup_failed"],
+    ]) {
+      await prisma.book.create({
+        data: {
+          title,
+          copies: {
+            create: {
+              format: "PAPERBACK",
+              isbn: "9780000000099",
+              coverCheckedAt: new Date(),
+              coverFetchFailureReason: reason,
+            },
+          },
+        },
+      });
+    }
 
     const { catalog, uploadsFolder } = await getCoverReport();
 
     expect(uploadsFolder).toBe("found");
-    expect(catalog.total).toBe(8);
+    expect(catalog.total).toBe(10);
     expect(catalog.withCover).toBe(1);
     expect(catalog.fileMissing).toBe(1);
-    expect(catalog.missing).toBe(6);
+    expect(catalog.missing).toBe(8);
+    expect(cause(catalog, "printNotFound").examples[0].title).toBe("Test Covers Print Not Found");
+    expect(cause(catalog, "printFailed").examples[0].title).toBe("Test Covers Print Failed");
     expect(cause(catalog, "fileMissing").examples[0].title).toBe("Test Covers File Gone");
     expect(cause(catalog, "printWithIsbn").examples[0].title).toBe("Test Covers Print Isbn");
     expect(cause(catalog, "printNoIsbn").examples[0].title).toBe("Test Covers Print Bare");

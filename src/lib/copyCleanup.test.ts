@@ -48,6 +48,21 @@ describe("copy cleanup (issue #84)", () => {
     }
   });
 
+  it("still collapses when only the kept copy has a cover, but not when an extra copy has its own", async () => {
+    const order = [{ createdAt: "asc" as const }, { id: "asc" as const }];
+    const keeperCover = await book("Keeper Cover", [other, other, other]);
+    const keeper = await prisma.physicalCopy.findFirstOrThrow({ where: { bookId: keeperCover.id }, orderBy: order });
+    await prisma.physicalCopy.update({ where: { id: keeper.id }, data: { coverImagePath: "test-keeper.jpg" } });
+
+    const extraCover = await book("Extra Cover", [other, other]);
+    const [, extra] = await prisma.physicalCopy.findMany({ where: { bookId: extraCover.id }, orderBy: order });
+    await prisma.physicalCopy.update({ where: { id: extra.id }, data: { coverImagePath: "test-extra.jpg" } });
+
+    const plan = await getCopyCleanupPlan();
+    expect(plan.collapsible.find((x) => x.bookId === keeperCover.id)?.keepId).toBe(keeper.id);
+    expect(plan.ambiguous.map((x) => x.bookId)).toContain(extraCover.id);
+  });
+
   it("removes the extra copies, keeps the oldest, and leaves other books alone", async () => {
     const b = await book("Addie", [other, other, other]);
     const oldest = await prisma.physicalCopy.findFirstOrThrow({

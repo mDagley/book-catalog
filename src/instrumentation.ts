@@ -7,6 +7,7 @@ export async function register() {
   const cron = await import("node-cron");
   const { syncAbsCache } = await import("@/lib/absSync");
   const { fetchMissingTbrCovers } = await import("@/lib/tbrCovers");
+  const { fetchMissingCatalogCovers } = await import("@/lib/catalogCovers");
   const { findRetailerMatches, scrapePrices, getPriceDrops } = await import("@/lib/priceTracking");
   const { sendPriceDropDigest } = await import("@/lib/emailDigest");
   const { tryAcquirePriceTrackingLock, releasePriceTrackingLock } = await import(
@@ -47,6 +48,13 @@ export async function register() {
         await fetchMissingTbrCovers();
       } catch (error) {
         console.error("Scheduled TBR cover fetch failed:", error);
+      }
+
+      // Catalog books with print copies, an ISBN and no cover (issue #80).
+      try {
+        await fetchMissingCatalogCovers();
+      } catch (error) {
+        console.error("Scheduled catalog cover fetch failed:", error);
       }
     },
     { noOverlap: true },

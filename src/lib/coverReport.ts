@@ -87,7 +87,13 @@ function toCauses(tallies: Map<string, Tally>): CoverCause[] {
 
 export const CATALOG_CAUSES = {
   fileMissing: "Cover file is gone from the uploads folder",
-  printWithIsbn: "Print copies only, has an ISBN, no cover picked",
+  // Split by what the catalog cover lookup (catalogCovers.ts) saved on the
+  // book's oldest print copy.
+  printWithIsbn: "Print copies only, has an ISBN, waiting for the cover lookup",
+  printNotFound: "Print copies only, has an ISBN, Open Library has no cover for it",
+  printFailed: "Print copies only, has an ISBN, the lookup or download failed (worth trying again)",
+  printUnsupported: "Print copies only, has an ISBN, Open Library's cover is in a format the app can't save",
+  printRemoved: "Print copies only, has an ISBN, a cover was found but later removed",
   printNoIsbn: "Print copies only, no ISBN, no cover picked",
   digitalWaiting: "Ebook or audiobook, waiting for the next Audiobookshelf sync",
   digitalUnsupported: "Audiobookshelf has a cover in a format the app can't save",
@@ -127,7 +133,10 @@ export async function getCoverReport(): Promise<CoverReport> {
       title: true,
       author: true,
       isbn: true,
-      copies: { select: { coverImagePath: true, isbn: true }, orderBy: { createdAt: "asc" } },
+      copies: {
+        select: { coverImagePath: true, isbn: true, coverCheckedAt: true, coverFetchFailureReason: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      },
       ebookCopies: {
         select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true },
         orderBy: { createdAt: "asc" },
@@ -176,7 +185,14 @@ export async function getCoverReport(): Promise<CoverReport> {
       else add(catalogTallies, "digitalNotFound", example);
     } else if (book.copies.length > 0) {
       const hasIsbn = Boolean(book.isbn) || book.copies.some((c) => Boolean(c.isbn));
-      add(catalogTallies, hasIsbn ? "printWithIsbn" : "printNoIsbn", example);
+      const checked = book.copies.find((c) => c.coverCheckedAt !== null);
+      if (!hasIsbn) add(catalogTallies, "printNoIsbn", example);
+      else if (!checked) add(catalogTallies, "printWithIsbn", example);
+      else if (checked.coverFetchFailureReason === "not_found") add(catalogTallies, "printNotFound", example);
+      else if (checked.coverFetchFailureReason === "unsupported_format")
+        add(catalogTallies, "printUnsupported", example);
+      else if (checked.coverFetchFailureReason === null) add(catalogTallies, "printRemoved", example);
+      else add(catalogTallies, "printFailed", example);
     } else {
       add(catalogTallies, "noCopies", example);
     }

@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 // leftover of the original import (issue #84), and collapses each to one.
 //
 // Only a book whose physical copies are ALL format OTHER and identical in
-// every other saved field (publisher, year, notes, cover, ISBN) is changed.
+// every other saved field (publisher, year, notes, ISBN) is changed, and
+// only when the copies to remove have no cover or the kept copy's cover.
 // A book with two or more "Other" copies that differ in any way, or that
 // also has a copy in another format, is only listed for a person to check.
 // Nothing here runs on its own: the cleanup page lists what would change
@@ -45,13 +46,13 @@ function blank(value: string | null): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
+// Every saved field but the cover, which is compared separately below.
 function signature(copy: CopyRow): string {
   return JSON.stringify([
     copy.format,
     blank(copy.publisher),
     copy.publishYear,
     blank(copy.specialNotes),
-    copy.coverImagePath,
     blank(copy.isbn),
   ]);
 }
@@ -92,8 +93,14 @@ async function buildPlan(db: Prisma.TransactionClient | typeof prisma): Promise<
     const base = { bookId: book.id, title: book.title, author: book.author, copyCount: book.copies.length };
     const signatures = new Set(book.copies.map(signature));
     const allOther = book.copies.every((c) => c.format === "OTHER");
-    if (allOther && signatures.size === 1) {
-      const [keep, ...rest] = book.copies;
+    const [keep, ...rest] = book.copies;
+    // The copies to remove may have no cover, or the kept copy's own cover,
+    // but never a cover of their own: the catalog cover lookup puts a found
+    // cover on the oldest copy, which is the one kept here.
+    const coversAgree = rest.every(
+      (c) => c.coverImagePath === null || c.coverImagePath === keep.coverImagePath,
+    );
+    if (allOther && signatures.size === 1 && coversAgree) {
       collapsible.push({ ...base, keepId: keep.id, removeIds: rest.map((c) => c.id) });
     } else {
       ambiguous.push(base);
@@ -113,7 +120,7 @@ export function getCopyCleanupPlan(): Promise<CopyCleanupPlan> {
 // Works the plan out again inside one transaction, so a copy edited since
 // the page loaded is judged as it is now, then removes the extra copies.
 // Each book keeps its oldest copy, so no book loses its last copy, and the
-// removed copies are identical to the kept one (cover file included), so no
+// removed copies have no cover of their own, so no
 // cover file is deleted and no ISBN leaves the book.
 //
 // Before the plan is worked out, every copy of every book that has two or

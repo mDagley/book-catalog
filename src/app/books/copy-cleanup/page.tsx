@@ -30,8 +30,9 @@ export default async function CopyCleanupPage({
       </div>
       <p className="mb-4 text-sm text-foreground-muted">
         Some books from the original import have several copies with format &quot;Other&quot; that
-        are identical in every detail. This page lists them. Nothing changes until you press the
-        button, and then each of those books keeps its oldest copy.
+        are identical in every detail, apart from a cover that only the oldest copy has. This page
+        lists them. Nothing changes until you press the button, and then each of those books keeps
+        its oldest copy.
       </p>
 
       <section className="mb-6">
