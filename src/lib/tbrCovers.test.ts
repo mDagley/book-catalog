@@ -135,6 +135,33 @@ describe("fetchMissingTbrCovers", () => {
     expect(item.coverFetchFailureReason).toBeNull();
   });
 
+  it("records whether Open Library had no cover, couldn't be reached, or the download failed (issue #87)", async () => {
+    await prisma.goodreadsTbrItem.createMany({
+      data: [
+        { title: `${PREFIX} Reason A Not Found`, isbn: "9780000000301" },
+        { title: `${PREFIX} Reason B Lookup Failed`, isbn: "9780000000302" },
+        { title: `${PREFIX} Reason C Download Failed`, isbn: "9780000000303" },
+      ],
+    });
+    const empty = { title: null, author: null, publisher: null, publishYear: null, coverUrl: null };
+    vi.mocked(lookupIsbn).mockImplementation(async (isbn) => {
+      if (isbn === "9780000000302") return { ...empty, failed: true };
+      if (isbn === "9780000000303") return { ...empty, coverUrl: "https://covers.openlibrary.org/b/id/1-M.jpg" };
+      return empty;
+    });
+    global.fetch = vi.fn(async () => ({ ok: false, status: 500, type: "basic", headers: new Headers() }) as Response);
+
+    await fetchMissingTbrCovers();
+
+    const rows = await prisma.goodreadsTbrItem.findMany({
+      where: { title: { startsWith: `${PREFIX} Reason` } },
+      orderBy: { title: "asc" },
+      select: { coverCheckedAt: true, coverFetchFailureReason: true },
+    });
+    expect(rows.map((r) => r.coverFetchFailureReason)).toEqual(["not_found", "lookup_failed", "download_failed"]);
+    expect(rows.every((r) => r.coverCheckedAt !== null)).toBe(true);
+  });
+
   it("deletes its own saved file when a concurrent run claims the row first", async () => {
     const row = await prisma.goodreadsTbrItem.create({
       data: { title: `${PREFIX} Race`, isbn: "9780000000199" },

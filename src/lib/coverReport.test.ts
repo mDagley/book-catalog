@@ -101,7 +101,19 @@ describe("getCoverReport to-buy list", () => {
         { title: "Test Covers TBR Gone", coverImagePath: GONE },
         { title: "Test Covers TBR No Isbn" },
         { title: "Test Covers TBR Waiting", isbn: "9780000000002" },
-        { title: "Test Covers TBR Not Found", isbn: "9780000000003", coverCheckedAt: checked },
+        { title: "Test Covers TBR Checked Before", isbn: "9780000000003", coverCheckedAt: checked },
+        {
+          title: "Test Covers TBR Not Found",
+          isbn: "9780000000005",
+          coverCheckedAt: checked,
+          coverFetchFailureReason: "not_found",
+        },
+        {
+          title: "Test Covers TBR Failed",
+          isbn: "9780000000006",
+          coverCheckedAt: checked,
+          coverFetchFailureReason: "lookup_failed",
+        },
         {
           title: "Test Covers TBR Unsupported",
           isbn: "9780000000004",
@@ -114,13 +126,15 @@ describe("getCoverReport to-buy list", () => {
 
     const { toBuy } = await getCoverReport();
 
-    expect(toBuy.total).toBe(6);
+    expect(toBuy.total).toBe(8);
     expect(toBuy.withCover).toBe(1);
     expect(toBuy.fileMissing).toBe(1);
-    expect(toBuy.missing).toBe(4);
+    expect(toBuy.missing).toBe(6);
     expect(cause(toBuy, "noIsbn").examples[0].title).toBe("Test Covers TBR No Isbn");
     expect(cause(toBuy, "waiting").count).toBe(1);
-    expect(cause(toBuy, "notFound").count).toBe(1);
+    expect(cause(toBuy, "notFound").examples[0].title).toBe("Test Covers TBR Not Found");
+    expect(cause(toBuy, "failed").examples[0].title).toBe("Test Covers TBR Failed");
+    expect(cause(toBuy, "checkedBefore").examples[0].title).toBe("Test Covers TBR Checked Before");
     expect(cause(toBuy, "unsupported").count).toBe(1);
     expect(cause(toBuy, "noIsbn").examples[0]).toMatchObject({ href: "/tbr?q=Test%20Covers%20TBR%20No%20Isbn" });
   });

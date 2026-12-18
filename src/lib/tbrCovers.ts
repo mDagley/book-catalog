@@ -7,6 +7,8 @@ import { saveCoverFromUrl } from "@/lib/books";
 // instead of one long burst against Open Library.
 export const TBR_COVER_FETCH_CAP = 25;
 
+export type TbrCoverFailureReason = "lookup_failed" | "not_found" | "download_failed" | "unsupported_format";
+
 // Fetches an Open Library cover for any TBR item that has an ISBN and has
 // never had a cover-fetch attempt (coverCheckedAt null). coverCheckedAt is
 // always set after an attempt, whether or not a cover was found, so a
@@ -28,11 +30,19 @@ export async function fetchMissingTbrCovers(): Promise<void> {
   for (const item of pending) {
     const lookup = await lookupIsbn(item.isbn!);
     let coverImagePath: string | undefined;
-    let failureReason: "unsupported_format" | null = null;
-    if (lookup.coverUrl) {
+    // Why no cover was saved (issue #87): Open Library couldn't be reached,
+    // answered with no cover, or gave one that couldn't be downloaded or is
+    // in a format the app can't save. Rows checked before these were kept
+    // have null here even though they have no cover.
+    let failureReason: TbrCoverFailureReason | null = null;
+    if (lookup.failed) {
+      failureReason = "lookup_failed";
+    } else if (!lookup.coverUrl) {
+      failureReason = "not_found";
+    } else {
       const result = await saveCoverFromUrl(lookup.coverUrl);
       if ("error" in result) {
-        failureReason = result.reason ?? null;
+        failureReason = result.reason ?? "download_failed";
       } else {
         coverImagePath = result.coverImagePath;
       }

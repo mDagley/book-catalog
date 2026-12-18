@@ -4,6 +4,11 @@ export interface IsbnLookupResult {
   publisher: string | null;
   publishYear: number | null;
   coverUrl: string | null;
+  // Set only when Open Library couldn't be asked (a network error or an
+  // error status), as opposed to answering that it has nothing for the ISBN.
+  // Lets the to-buy cover lookup tell a retryable failure from a real miss
+  // (issue #87).
+  failed?: true;
 }
 
 const EMPTY_RESULT: IsbnLookupResult = {
@@ -21,7 +26,7 @@ export async function lookupIsbn(isbn: string): Promise<IsbnLookupResult> {
     )}&format=json&jscmd=data`;
     const response = await fetch(url);
     if (!response.ok) {
-      return EMPTY_RESULT;
+      return { ...EMPTY_RESULT, failed: true };
     }
 
     const data = await response.json();
@@ -40,6 +45,6 @@ export async function lookupIsbn(isbn: string): Promise<IsbnLookupResult> {
       coverUrl: entry.cover?.medium ?? entry.cover?.large ?? entry.cover?.small ?? null,
     };
   } catch {
-    return EMPTY_RESULT;
+    return { ...EMPTY_RESULT, failed: true };
   }
 }

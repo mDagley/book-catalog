@@ -102,9 +102,12 @@ export const TBR_CAUSES = {
   noIsbn: "No ISBN, so no lookup is tried",
   waiting: "Has an ISBN, waiting for the next lookup",
   unsupported: "Open Library has a cover in a format the app can't save",
-  // Also where network errors and failed saves land: fetchMissingTbrCovers
-  // marks those checked with no failure reason.
-  notFound: "Has an ISBN, the Open Library lookup found nothing or failed",
+  // The split below comes from the reason fetchMissingTbrCovers saves
+  // (issue #87). Rows looked up before it saved one have no reason, and
+  // can't be split without looking them up again.
+  notFound: "Has an ISBN, Open Library has no cover for it",
+  failed: "Has an ISBN, the lookup or download failed (worth trying again)",
+  checkedBefore: "Has an ISBN, looked up before the app saved why: found nothing or failed",
 } as const;
 
 interface DigitalCopy {
@@ -211,8 +214,15 @@ export async function getCoverReport(): Promise<CoverReport> {
       add(tbrTallies, "waiting", example);
     } else if (item.coverFetchFailureReason === "unsupported_format") {
       add(tbrTallies, "unsupported", example);
-    } else {
+    } else if (item.coverFetchFailureReason === "not_found") {
       add(tbrTallies, "notFound", example);
+    } else if (
+      item.coverFetchFailureReason === "lookup_failed" ||
+      item.coverFetchFailureReason === "download_failed"
+    ) {
+      add(tbrTallies, "failed", example);
+    } else {
+      add(tbrTallies, "checkedBefore", example);
     }
   }
 

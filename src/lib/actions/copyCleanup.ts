@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { collapseIdenticalOtherCopies } from "@/lib/copyCleanup";
 
-export async function collapseOtherCopies(_formData: FormData): Promise<void> {
+export async function collapseOtherCopies(): Promise<void> {
   const { copiesRemoved } = await collapseIdenticalOtherCopies();
   revalidatePath("/books");
   revalidatePath("/stats");
