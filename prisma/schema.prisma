@@ -232,6 +232,10 @@ model GoodreadsTbrItem {
   // See TbrSource. Existing rows all came from Goodreads, hence the default.
   source                  TbrSource @default(GOODREADS)
   priority                TbrPriority?
+  // The day the book comes out, when known. A calendar date with no time of
+  // day, like Preorder.releaseDate. "Flag as preorder candidate" is offered
+  // only while this is after today (see isUnreleased in preorderFields.ts).
+  releaseDate             DateTime?    @db.Date
   retailerMatches         RetailerMatch[]
   preorders               Preorder[]
 

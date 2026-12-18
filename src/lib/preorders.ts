@@ -10,6 +10,7 @@ import {
   OPEN_STATUSES,
   OUTSTANDING_STATUSES,
   PREORDER_FORMAT_OPTIONS,
+  isUnreleased,
   parseDateOnly,
   parsePriceCents,
   type EditableStatus,
@@ -133,7 +134,7 @@ export async function deletePreorder(id: string): Promise<boolean> {
 export async function flagTbrItemAsCandidate(tbrItemId: string): Promise<{ id: string } | null> {
   const item = await prisma.goodreadsTbrItem.findUnique({
     where: { id: tbrItemId },
-    select: { id: true, title: true, author: true, isbn: true },
+    select: { id: true, title: true, author: true, isbn: true, releaseDate: true },
   });
   if (!item) return null;
 
@@ -145,12 +146,17 @@ export async function flagTbrItemAsCandidate(tbrItemId: string): Promise<{ id: s
     return { id: existing.id };
   }
 
+  // Only a book that isn't out yet can become a new candidate (issue #79).
+  // The TBR page only offers the flag then; this guards a stale page.
+  if (!isUnreleased(item.releaseDate)) return null;
+
   const created = await prisma.preorder.create({
     data: {
       title: item.title,
       author: item.author,
       isbn: item.isbn,
       status: "CANDIDATE",
+      releaseDate: item.releaseDate,
       tbrItemId: item.id,
     },
     select: { id: true },

@@ -104,3 +104,16 @@ export function formatCents(cents: number): string {
 export function priceInputValue(cents: number | null): string {
   return cents === null ? "" : (cents / 100).toFixed(2);
 }
+
+// Today's calendar day as a UTC-midnight Date, the same shape parseDateOnly
+// returns and a DATE column reads back as.
+export function todayDateOnly(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+// True when a book's release date is known and after today. A book with no
+// release date is NOT treated as unreleased: the TBR list asks for the date
+// instead of offering the preorder flag (issue #79).
+export function isUnreleased(releaseDate: Date | null, now: Date = new Date()): boolean {
+  return releaseDate !== null && releaseDate.getTime() > todayDateOnly(now).getTime();
+}

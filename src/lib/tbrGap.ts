@@ -25,6 +25,12 @@ export interface TbrGapItem {
   addedManually: boolean;
   // High, medium or low, set on the TBR page; null when not set.
   priority: TbrPriority | null;
+  // The day it comes out, when known (a UTC-midnight Date for a DATE column).
+  releaseDate: Date | null;
+  // True when another not-yet-owned TBR row has the same title (compared
+  // after normalizeTitle). The catalog's duplicates check only looks at
+  // books, never TBR rows, so the TBR page labels these itself (issue #78).
+  onListTwice: boolean;
   retailerMatches: TbrGapRetailerMatch[];
 }
 
@@ -124,6 +130,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       isbn: true,
       source: true,
       priority: true,
+      releaseDate: true,
       retailerMatches: {
         // A rejected match is a settled decision -- it should never render
         // as a confirm/reject prompt (already decided) or a price badge,
@@ -142,6 +149,14 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
     },
   });
 
+  // Counted over the whole unowned list before any search filter, so a row
+  // is labelled even when only one of the pair matches the search.
+  const titleCounts = new Map<string, number>();
+  for (const tbr of tbrItems) {
+    const key = normalizeTitle(tbr.title);
+    titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
+  }
+
   // sortKey does real work now (token splitting/reordering for last-name
   // sort) -- computed once per item here rather than inside the comparator,
   // where it would otherwise run O(n log n) times instead of O(n).
@@ -154,6 +169,8 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       isbn: tbr.isbn,
       addedManually: tbr.source === "MANUAL",
       priority: tbr.priority,
+      releaseDate: tbr.releaseDate,
+      onListTwice: (titleCounts.get(normalizeTitle(tbr.title)) ?? 0) > 1,
       retailerMatches: tbr.retailerMatches.map((m) => ({
         id: m.id,
         retailer: m.retailer,

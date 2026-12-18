@@ -221,7 +221,10 @@ export default function HelpPage() {
           <li>
             <strong>Flag a candidate</strong> (a book the owner wants to preorder but hasn&apos;t
             ordered): on the <Link href="/tbr" className="text-link underline">TBR page</Link>, press{" "}
-            <strong>Flag as preorder candidate</strong> on the book&apos;s row. The same button is on a
+            <strong>Flag as preorder candidate</strong> on the book&apos;s row. That button shows only
+            for a book whose <strong>Release date</strong> (set on the row, or when adding the book)
+            is after today; a book with no release date shows just the date box until one is saved.
+            The flag copies the release date onto the candidate. The same button is on a
             catalog book&apos;s page, for example for a new edition. For a book that is in neither
             place, use <Link href="/preorders/new" className="text-link underline">/preorders/new</Link>{" "}
             and leave Status at Candidate. <strong>Unflag</strong> takes the flag back off.

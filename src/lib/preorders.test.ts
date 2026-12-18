@@ -17,7 +17,7 @@ import {
   updatePreorder,
   type PreorderInput,
 } from "@/lib/preorders";
-import { parseDateOnly, parsePriceCents } from "@/lib/preorderFields";
+import { isUnreleased, parseDateOnly, parsePriceCents } from "@/lib/preorderFields";
 
 // Titles unique to this file, so nothing here collides with other test files'
 // fixtures or the seeded preorders.
@@ -55,12 +55,28 @@ function input(overrides: Partial<PreorderInput> = {}): PreorderInput {
   };
 }
 
-async function manualTbr(title: string) {
-  const result = await addManualTbrItem({ title, author: "Someone", isbn: "" });
+// A future release date by default, since only an unreleased book can be
+// flagged as a candidate (issue #79).
+async function manualTbr(title: string, releaseDate = "2099-01-01") {
+  const result = await addManualTbrItem({ title, author: "Someone", isbn: "", releaseDate });
   if ("error" in result) throw new Error(result.error);
   createdTbrIds.push(result.id);
   return result.id;
 }
+
+describe("isUnreleased", () => {
+  const now = new Date("2026-12-18T15:00:00Z");
+
+  it("is true only for a release date after today", () => {
+    expect(isUnreleased(new Date("2026-12-19T00:00:00Z"), now)).toBe(true);
+    expect(isUnreleased(new Date("2026-12-18T00:00:00Z"), now)).toBe(false);
+    expect(isUnreleased(new Date("2026-01-01T00:00:00Z"), now)).toBe(false);
+  });
+
+  it("treats an unknown release date as not unreleased", () => {
+    expect(isUnreleased(null, now)).toBe(false);
+  });
+});
 
 describe("parsePriceCents", () => {
   it("reads dollars and cents", () => {
@@ -134,6 +150,24 @@ describe("preorder candidates", () => {
     // A second tap doesn't make a second candidate.
     expect(await flagTbrItemAsCandidate(tbrId)).toEqual({ id: flagged!.id });
     expect((await getCandidates()).filter((c) => c.tbrItemId === tbrId)).toHaveLength(1);
+  });
+
+  it("copies the TBR row's release date onto the candidate", async () => {
+    const tbrId = await manualTbr(`${PREFIX} Dated`, "2099-03-17");
+    const flagged = await flagTbrItemAsCandidate(tbrId);
+    const preorder = await prisma.preorder.findUniqueOrThrow({ where: { id: flagged!.id } });
+    expect(preorder.releaseDate).toEqual(new Date("2099-03-17T00:00:00Z"));
+  });
+
+  it("won't flag a book with no release date or one that's already out (issue #79)", async () => {
+    const undated = await manualTbr(`${PREFIX} Undated`, "");
+    const released = await manualTbr(`${PREFIX} Released`, "2020-01-01");
+
+    expect(await flagTbrItemAsCandidate(undated)).toBeNull();
+    expect(await flagTbrItemAsCandidate(released)).toBeNull();
+    expect(
+      await prisma.preorder.count({ where: { tbrItemId: { in: [undated, released] } } }),
+    ).toBe(0);
   });
 
   it("adopts an open preorder with the same title instead of making another", async () => {
