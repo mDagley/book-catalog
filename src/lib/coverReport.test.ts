@@ -168,4 +168,28 @@ describe("getCoverReport Audiobookshelf links (issue #85)", () => {
     ]);
     expect(report.linksNotCheckedYet).toBe(1);
   });
+
+  it("lists a copy of another volume or another book in the same series", async () => {
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Saga (Saga, #1)",
+        ebookCopies: { create: { absItemId: "test-covers-link-4", absTitle: "Test Covers Saga (Saga, #2)" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Mistborn: The Final Empire",
+        audiobookCopies: {
+          create: { absItemId: "test-covers-link-5", absTitle: "Test Covers Mistborn: The Well of Ascension" },
+        },
+      },
+    });
+
+    const report = await getCoverReport();
+
+    expect(report.linkMismatches.map((m) => m.absTitle).sort()).toEqual([
+      "Test Covers Mistborn: The Well of Ascension",
+      "Test Covers Saga (Saga, #2)",
+    ]);
+  });
 });

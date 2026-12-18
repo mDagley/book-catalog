@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  isSameLinkedTitle,
   isSameListTitle,
   listTitleKey,
   normalizeTitle,
@@ -377,6 +378,21 @@ describe("isAdaptation", () => {
     expect(isAdaptation("Dungeon Crawler Carl: The Graphic Novel Vol. 1")).toBe(true);
     expect(isAdaptation("Fullmetal Alchemist (The Manga)")).toBe(true);
     expect(isAdaptation("Dungeon Crawler Carl")).toBe(false);
+  });
+});
+
+describe("isSameLinkedTitle", () => {
+  it("matches a title with or without its subtitle or series note", () => {
+    expect(isSameLinkedTitle("Exhalation: Stories", "Exhalation")).toBe(true);
+    expect(isSameLinkedTitle("The Final Empire", "Mistborn: The Final Empire")).toBe(true);
+    expect(isSameLinkedTitle("Saga (Saga, #1)", "Saga")).toBe(true);
+  });
+
+  it("rejects different volumes and different books of one series", () => {
+    expect(isSameLinkedTitle("Saga (Saga, #2)", "Saga (Saga, #1)")).toBe(false);
+    expect(isSameLinkedTitle("Saga, Vol. 2", "Saga (Saga, #1)")).toBe(false);
+    expect(isSameLinkedTitle("Mistborn: The Well of Ascension", "Mistborn: The Final Empire")).toBe(false);
+    expect(isSameLinkedTitle("Daisy Jones & The Six", "Where the Crawdads Sing")).toBe(false);
   });
 });
 

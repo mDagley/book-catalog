@@ -152,10 +152,23 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
 
   // Counted over the whole unowned list before any search filter, so a row
   // is labelled even when only one of the pair matches the search.
-  const titleCounts = new Map<string, number>();
+  // Rows are grouped by title without a "(Series, #N)" ending, and a row is
+  // on the list twice when another row in its group has the same volume
+  // number or none, so "Saga (Saga, #1)" and "Saga (Saga, #2)" don't count.
+  const rowsByBase = new Map<string, { id: string; volume: string | null }[]>();
   for (const tbr of tbrItems) {
-    const key = listTitleKey(tbr.title).base;
-    titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
+    const { base, volume } = listTitleKey(tbr.title);
+    rowsByBase.set(base, [...(rowsByBase.get(base) ?? []), { id: tbr.id, volume }]);
+  }
+  const onListTwiceIds = new Set<string>();
+  for (const rows of rowsByBase.values()) {
+    for (const row of rows) {
+      const twin = rows.some(
+        (other) =>
+          other.id !== row.id && (row.volume === null || other.volume === null || row.volume === other.volume),
+      );
+      if (twin) onListTwiceIds.add(row.id);
+    }
   }
 
   // sortKey does real work now (token splitting/reordering for last-name
@@ -171,7 +184,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       addedManually: tbr.source === "MANUAL",
       priority: tbr.priority,
       releaseDate: tbr.releaseDate,
-      onListTwice: (titleCounts.get(listTitleKey(tbr.title).base) ?? 0) > 1,
+      onListTwice: onListTwiceIds.has(tbr.id),
       retailerMatches: tbr.retailerMatches.map((m) => ({
         id: m.id,
         retailer: m.retailer,

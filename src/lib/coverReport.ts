@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { listStoredCoverFiles } from "@/lib/coverStorage";
 import { resolveListingCover } from "@/lib/listingCover";
-import { isTitleMatch } from "@/lib/matching";
+import { isSameLinkedTitle } from "@/lib/matching";
 
 // A read-only count of which books show no cover, and why (issue #80).
 //
@@ -153,7 +153,7 @@ export async function getCoverReport(): Promise<CoverReport> {
       for (const copy of copies) {
         if (copy.absTitle === null) {
           linksNotCheckedYet++;
-        } else if (!isTitleMatch(copy.absTitle, book.title)) {
+        } else if (!isSameLinkedTitle(copy.absTitle, book.title)) {
           linkMismatchCount++;
           if (linkMismatches.length < LINK_MISMATCH_LIMIT) {
             linkMismatches.push({ bookId: book.id, bookTitle: book.title, absTitle: copy.absTitle, format });

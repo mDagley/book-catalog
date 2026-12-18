@@ -58,6 +58,18 @@ describe("findTbrDuplicateGroups", () => {
     expect(await groupsFor(`${PREFIX} Saga`)).toEqual([]);
   });
 
+  it("doesn't let an unnumbered row pull two numbered volumes into one group", async () => {
+    const one = await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Saga (Saga, #1)`, author: "A" } });
+    const plain = await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Saga`, author: "A" } });
+    const two = await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Saga (Saga, #2)`, author: "A" } });
+
+    const groups = await groupsFor(`${PREFIX} Saga`);
+    expect(groups).toHaveLength(1);
+    const ids = groups[0].entries.map((e) => e.id);
+    expect(ids).toContain(plain.id);
+    expect(ids.includes(one.id) && ids.includes(two.id)).toBe(false);
+  });
+
   it("keeps apart same-titled books by different authors, and owned rows", async () => {
     await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Echo`, author: "One Author" } });
     await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Echo`, author: "Another Author" } });

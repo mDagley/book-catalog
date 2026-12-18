@@ -115,16 +115,33 @@ export function getCopyCleanupPlan(): Promise<CopyCleanupPlan> {
 // Each book keeps its oldest copy, so no book loses its last copy, and the
 // removed copies are identical to the kept one (cover file included), so no
 // cover file is deleted and no ISBN leaves the book.
+//
+// Before the plan is worked out, every copy of every book that has two or
+// more "Other" copies is locked (FOR UPDATE) until the transaction ends, so
+// an edit or delete of one of those copies, the kept one included, waits
+// until the cleanup is done and can't change a copy between the check and
+// the delete. Only books whose copies were all locked are changed.
 export async function collapseIdenticalOtherCopies(): Promise<{ books: number; copiesRemoved: number }> {
   return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ bookId: string }[]>`
+      SELECT "bookId" FROM "PhysicalCopy"
+      WHERE "bookId" IN (
+        SELECT "bookId" FROM "PhysicalCopy"
+        WHERE "format" = 'OTHER'
+        GROUP BY "bookId"
+        HAVING count(*) > 1
+      )
+      FOR UPDATE`;
+    const lockedBookIds = new Set(locked.map((row) => row.bookId));
     const plan = await buildPlan(tx);
+    const collapsible = plan.collapsible.filter((book) => lockedBookIds.has(book.bookId));
     let copiesRemoved = 0;
-    for (const book of plan.collapsible) {
+    for (const book of collapsible) {
       const { count } = await tx.physicalCopy.deleteMany({
         where: { id: { in: book.removeIds }, bookId: book.bookId },
       });
       copiesRemoved += count;
     }
-    return { books: plan.collapsible.length, copiesRemoved };
+    return { books: collapsible.length, copiesRemoved };
   });
 }
