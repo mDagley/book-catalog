@@ -14,7 +14,7 @@ import { ReadingNav } from "@/components/ReadingEntryList";
 import { SavedNotice } from "@/components/SavedNotice";
 import { ratingStars } from "@/components/ReadingProgressFields";
 import { dateInputValue } from "@/lib/preorderFields";
-import { READING_STATUS_LABELS, type ReadingStatusValue } from "@/lib/readingTrackerFields";
+import { READING_STATUS_LABELS } from "@/lib/readingTrackerFields";
 import { Button } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
@@ -54,11 +54,7 @@ export default async function ReadingEntryPage({
           <span aria-label={`Rated ${entry.rating} of 5`}>{ratingStars(entry.rating)}</span>
         )}
       </p>
-      <ReadingNav
-        current={
-          entry.status in READING_STATUS_LABELS ? (entry.status as ReadingStatusValue) : null
-        }
-      />
+      <ReadingNav current={null} />
 
       <section className="mb-6 space-y-2 text-sm" aria-labelledby="catalog-link">
         <h2 id="catalog-link" className={h2Class}>

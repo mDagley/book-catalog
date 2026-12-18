@@ -698,6 +698,11 @@ export async function mergeBooksData(
       where: { bookId: { in: mergeIds } },
       data: { bookId: keepId },
     }),
+    // Reading tracker entries linked to a merged-away book follow it too.
+    prisma.readingEntry.updateMany({
+      where: { bookId: { in: mergeIds } },
+      data: { bookId: keepId },
+    }),
     prisma.book.update({
       where: { id: keepId },
       data: { hasEbook, hasAudiobook, ...(keepIsbn ? { isbn: keepIsbn } : {}) },

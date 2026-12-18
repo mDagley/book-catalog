@@ -14,6 +14,7 @@ import {
   type ReadingEntryInput,
 } from "@/lib/readingTracker";
 import { parseReadingViewParam } from "@/lib/readingTrackerFields";
+import { mergeBooksData } from "@/lib/duplicates";
 
 // Titles unique to this file, so nothing here collides with other test files'
 // fixtures.
@@ -118,6 +119,14 @@ describe("authorsAgree", () => {
     expect(authorsAgree("Abby Jimenez", null)).toBe(true);
     expect(authorsAgree("Abby Jimenez", "Emily Henry")).toBe(false);
   });
+
+  it("needs a whole name in common, not just a first name", () => {
+    expect(authorsAgree("John Cheever", "John Updike")).toBe(false);
+    expect(authorsAgree("Abby Jimenez", "Abby L. Jimenez")).toBe(true);
+    expect(authorsAgree("Abby Jimenez", "Christina Lauren, Abby Jimenez")).toBe(true);
+    expect(authorsAgree("Abby Jimenez", "Christina Lauren & Emily Henry")).toBe(false);
+    expect(authorsAgree("Jimenez", "Abby Jimenez")).toBe(false);
+  });
 });
 
 describe("reading entries", () => {
@@ -187,5 +196,17 @@ describe("reading entries", () => {
     const afterDelete = await prisma.readingEntry.findUnique({ where: { id: created.id } });
     expect(afterDelete).not.toBeNull();
     expect(afterDelete?.bookId).toBeNull();
+  });
+
+  it("keeps an entry linked when its book is merged into a duplicate", async () => {
+    const keepId = await catalogBook(`${PREFIX} Merge Keep`, "Abby Jimenez");
+    const mergeId = await catalogBook(`${PREFIX} Merge Keep (dup)`, "Abby Jimenez");
+    const created = await createReadingEntry(input({ title: `${PREFIX} Merge Keep` }));
+    if ("error" in created) throw new Error(created.error);
+    await linkReadingEntry(created.id, mergeId);
+
+    expect(await mergeBooksData(keepId, [mergeId])).toEqual({ ok: true });
+    const entry = await prisma.readingEntry.findUnique({ where: { id: created.id } });
+    expect(entry?.bookId).toBe(keepId);
   });
 });
