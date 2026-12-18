@@ -1,0 +1,203 @@
+import { prisma } from "@/lib/prisma";
+import type { ReadingEntry } from "@prisma/client";
+import { isTitleMatch, titleMatchScore } from "@/lib/matching";
+import { parseDateOnly } from "@/lib/preorderFields";
+import {
+  READING_SOURCE_VALUES,
+  READING_STATUS_VALUES,
+  type ReadingSourceValue,
+  type ReadingStatusValue,
+} from "@/lib/readingTrackerFields";
+
+// The reading tracker: books the owner read, is reading, wants to read or
+// gave up on, owned or not. See the ReadingEntry model in
+// prisma/schema.prisma for why an entry keeps its own title rather than
+// living on a Book.
+//
+// Nothing here ever creates, changes or deletes a catalog Book or copy. The
+// only catalog write is setting or clearing an entry's own bookId link.
+
+export interface ReadingEntryInput {
+  title: string;
+  author: string;
+  status: string;
+  rating: string;
+  source: string;
+  finishedOn: string;
+  notes: string;
+}
+
+interface ParsedReadingEntry {
+  title: string;
+  author: string | null;
+  status: ReadingStatusValue;
+  rating: number | null;
+  source: ReadingSourceValue | null;
+  finishedOn: Date | null;
+  notes: string | null;
+}
+
+export function parseReadingEntryInput(
+  input: ReadingEntryInput,
+): ParsedReadingEntry | { error: string } {
+  const title = input.title.trim();
+  if (!title) return { error: "Title is required" };
+
+  if (!(READING_STATUS_VALUES as readonly string[]).includes(input.status)) {
+    return { error: "Choose a status" };
+  }
+
+  const rawRating = input.rating.trim();
+  let rating: number | null = null;
+  if (rawRating) {
+    const n = Number(rawRating);
+    if (!Number.isInteger(n) || n < 1 || n > 5) {
+      return { error: "Rating must be a whole number from 1 to 5" };
+    }
+    rating = n;
+  }
+
+  const source = input.source.trim();
+  if (source && !(READING_SOURCE_VALUES as readonly string[]).includes(source)) {
+    return { error: "Choose a source from the list" };
+  }
+
+  const finishedOn = parseDateOnly(input.finishedOn, "Finished date");
+  if (finishedOn !== null && !(finishedOn instanceof Date)) return finishedOn;
+
+  return {
+    title,
+    author: input.author.trim() || null,
+    status: input.status as ReadingStatusValue,
+    rating,
+    source: (source || null) as ReadingSourceValue | null,
+    finishedOn,
+    notes: input.notes.trim() || null,
+  };
+}
+
+export async function createReadingEntry(
+  input: ReadingEntryInput,
+): Promise<{ id: string } | { error: string }> {
+  const parsed = parseReadingEntryInput(input);
+  if ("error" in parsed) return parsed;
+  const created = await prisma.readingEntry.create({ data: parsed, select: { id: true } });
+  return { id: created.id };
+}
+
+export async function updateReadingEntry(
+  id: string,
+  input: ReadingEntryInput,
+): Promise<{ id: string } | { error: string }> {
+  const parsed = parseReadingEntryInput(input);
+  if ("error" in parsed) return parsed;
+  const { count } = await prisma.readingEntry.updateMany({ where: { id }, data: parsed });
+  if (count === 0) return { error: "That book is no longer in your reading tracker" };
+  return { id };
+}
+
+export async function deleteReadingEntry(id: string): Promise<boolean> {
+  const { count } = await prisma.readingEntry.deleteMany({ where: { id } });
+  return count > 0;
+}
+
+export type ReadingEntryWithBook = ReadingEntry & {
+  book: { id: string; title: string } | null;
+};
+
+// One status view (or all of them), most recently changed first. Read books
+// with a finished date come newest finished first instead.
+export async function listReadingEntries(
+  status: ReadingStatusValue | null,
+): Promise<ReadingEntryWithBook[]> {
+  return prisma.readingEntry.findMany({
+    where: status ? { status } : { status: { in: [...READING_STATUS_VALUES] } },
+    orderBy:
+      status === "READ"
+        ? [{ finishedOn: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }]
+        : [{ updatedAt: "desc" }],
+    include: { book: { select: { id: true, title: true } } },
+  });
+}
+
+// How many entries each status view holds, for the view links' counts.
+export async function countReadingEntries(): Promise<Record<ReadingStatusValue, number>> {
+  const groups = await prisma.readingEntry.groupBy({ by: ["status"], _count: { _all: true } });
+  const counts = Object.fromEntries(READING_STATUS_VALUES.map((s) => [s, 0])) as Record<
+    ReadingStatusValue,
+    number
+  >;
+  for (const group of groups) {
+    if ((READING_STATUS_VALUES as readonly string[]).includes(group.status)) {
+      counts[group.status as ReadingStatusValue] = group._count._all;
+    }
+  }
+  return counts;
+}
+
+export interface CatalogCandidate {
+  id: string;
+  title: string;
+  author: string | null;
+}
+
+function authorWords(author: string | null): Set<string> {
+  return new Set(
+    (author ?? "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .split(/[^a-z0-9]+/)
+      .filter((word) => word.length >= 2),
+  );
+}
+
+// Two author fields agree when they share a name, so "Abby Jimenez",
+// "Jimenez, Abby" and "Abby Jimenez, Another Author" all match. An empty
+// author on either side never rules a book out.
+export function authorsAgree(a: string | null, b: string | null): boolean {
+  const wordsA = authorWords(a);
+  const wordsB = authorWords(b);
+  if (wordsA.size === 0 || wordsB.size === 0) return true;
+  for (const word of wordsA) if (wordsB.has(word)) return true;
+  return false;
+}
+
+// Catalog books whose title matches the entry's (the same fuzzy title match
+// the syncs and the duplicates page use), offered as books to link it to.
+// When both sides have an author, the authors must also agree, so a common
+// title by someone else isn't offered. At most five, best first.
+export async function findCatalogMatches(entry: {
+  title: string;
+  author: string | null;
+  bookId: string | null;
+}): Promise<CatalogCandidate[]> {
+  const books = await prisma.book.findMany({
+    select: { id: true, title: true, author: true },
+  });
+  return books
+    .filter((book) => book.id !== entry.bookId)
+    .filter((book) => isTitleMatch(entry.title, book.title))
+    .filter((book) => authorsAgree(entry.author, book.author))
+    .map((book) => ({ book, score: titleMatchScore(entry.title, book.title) }))
+    .sort((a, b) => b.score - a.score || a.book.title.localeCompare(b.book.title))
+    .slice(0, 5)
+    .map(({ book }) => book);
+}
+
+// Links an entry to a catalog book. Returns false when either is gone.
+export async function linkReadingEntry(id: string, bookId: string): Promise<boolean> {
+  const book = await prisma.book.findUnique({ where: { id: bookId }, select: { id: true } });
+  if (!book) return false;
+  const { count } = await prisma.readingEntry.updateMany({ where: { id }, data: { bookId } });
+  return count > 0;
+}
+
+// Clears the link. The catalog book itself is left as it is.
+export async function unlinkReadingEntry(id: string): Promise<boolean> {
+  const { count } = await prisma.readingEntry.updateMany({
+    where: { id, bookId: { not: null } },
+    data: { bookId: null },
+  });
+  return count > 0;
+}

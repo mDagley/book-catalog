@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { PREORDER_STATUS_TONE } from "@/components/Kawaii";
+import { PREORDER_STATUS_TONE, READING_STATUS_TONE } from "@/components/Kawaii";
+import { READING_STATUS_LABELS as READING_TRACKER_STATUS_LABELS } from "@/lib/readingTrackerFields";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { sortSeriesMembers } from "@/lib/series";
@@ -43,6 +44,10 @@ export default async function BookDetailPage({
       ebookCopies: { orderBy: { createdAt: "asc" } },
       audiobookCopies: { orderBy: { createdAt: "asc" } },
       preorders: { orderBy: { createdAt: "desc" } },
+      readingEntries: {
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, status: true, rating: true },
+      },
     },
   });
 
@@ -193,6 +198,26 @@ export default async function BookDetailPage({
       )}
 
       <BookPreorders bookId={book.id} title={book.title} preorders={book.preorders} />
+
+      {book.readingEntries.length > 0 && (
+        // Reading tracker entries linked to this book. Their status and
+        // rating are the tracker's own and don't change this book's.
+        <section className="mb-4 text-sm" aria-label="Reading tracker">
+          <ul className="flex flex-wrap gap-2">
+            {book.readingEntries.map((entry) => (
+              <li key={entry.id}>
+                <Link
+                  href={`/reading/${entry.id}`}
+                  className={`sticker sticker-button sticker-${READING_STATUS_TONE[entry.status] ?? "paper"}`}
+                >
+                  Reading tracker: {READING_TRACKER_STATUS_LABELS[entry.status] ?? entry.status}
+                  {entry.rating !== null && `, ${entry.rating} of 5`}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="section-title font-display text-lg font-medium text-foreground-strong">
