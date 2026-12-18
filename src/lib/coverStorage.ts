@@ -79,13 +79,21 @@ export async function deleteCoverImage(filename: string): Promise<void> {
 }
 
 // Reads the uploads folder once and returns the cover file names in it, for
-// the read-only cover report (src/lib/coverReport.ts). folderFound is false
-// when the folder doesn't exist at all, which is itself worth showing.
-export async function listStoredCoverFiles(): Promise<{ folderFound: boolean; files: Set<string> }> {
+// the read-only cover report (src/lib/coverReport.ts). Only a folder that
+// doesn't exist (ENOENT) is reported as "missing". Any other read error is
+// "unreadable": the app may still be able to serve files it can't list, so
+// the report must not treat that as every cover file being gone.
+export type StoredCoverFiles =
+  | { status: "found"; files: Set<string> }
+  | { status: "missing" }
+  | { status: "unreadable"; error: string };
+
+export async function listStoredCoverFiles(): Promise<StoredCoverFiles> {
   try {
     const names = await readdir(UPLOADS_DIR);
-    return { folderFound: true, files: new Set(names.filter((n) => SAFE_COVER_FILENAME.test(n))) };
-  } catch {
-    return { folderFound: false, files: new Set() };
+    return { status: "found", files: new Set(names.filter((n) => SAFE_COVER_FILENAME.test(n))) };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing" };
+    return { status: "unreadable", error: (err as NodeJS.ErrnoException).code ?? String(err) };
   }
 }

@@ -29,14 +29,17 @@ export interface CoverListReport {
   total: number;
   withCover: number;
   // The row points at a cover file that isn't in the uploads folder, so the
-  // page shows a broken image instead of the panda placeholder.
+  // page shows a broken image instead of the panda placeholder. Always 0
+  // when the folder couldn't be read.
   fileMissing: number;
   missing: number;
   causes: CoverCause[];
 }
 
 export interface CoverReport {
-  uploadsFolderFound: boolean;
+  // "unreadable" means the folder exists but couldn't be listed. Then no row
+  // is counted as "cover file gone", since that can't be told.
+  uploadsFolder: "found" | "missing" | "unreadable";
   storedFiles: number;
   catalog: CoverListReport;
   toBuy: CoverListReport;
@@ -70,7 +73,9 @@ export const CATALOG_CAUSES = {
   printNoIsbn: "Print copies only, no ISBN, no cover picked",
   digitalWaiting: "Ebook or audiobook, waiting for the next Audiobookshelf sync",
   digitalUnsupported: "Audiobookshelf has a cover in a format the app can't save",
-  digitalNotFound: "Ebook or audiobook, Audiobookshelf had no cover",
+  // Also where failed downloads and saves land: backfillAbsCovers marks
+  // those checked with no failure reason, so this isn't proof there is none.
+  digitalNotFound: "Ebook or audiobook, the Audiobookshelf cover lookup found nothing or failed",
   noCopies: "No copies at all",
 } as const;
 
@@ -79,7 +84,9 @@ export const TBR_CAUSES = {
   noIsbn: "No ISBN, so no lookup is tried",
   waiting: "Has an ISBN, waiting for the next lookup",
   unsupported: "Open Library has a cover in a format the app can't save",
-  notFound: "Open Library had no cover for the ISBN",
+  // Also where network errors and failed saves land: fetchMissingTbrCovers
+  // marks those checked with no failure reason.
+  notFound: "Has an ISBN, the Open Library lookup found nothing or failed",
 } as const;
 
 interface DigitalCopy {
@@ -88,7 +95,10 @@ interface DigitalCopy {
 }
 
 export async function getCoverReport(): Promise<CoverReport> {
-  const { folderFound, files } = await listStoredCoverFiles();
+  const stored = await listStoredCoverFiles();
+  // A file counts as gone only when the folder was listed (or doesn't exist).
+  const fileGone = (name: string): boolean =>
+    stored.status === "found" ? !stored.files.has(name) : stored.status === "missing";
 
   const books = await prisma.book.findMany({
     select: {
@@ -115,7 +125,7 @@ export async function getCoverReport(): Promise<CoverReport> {
     const example = { id: book.id, title: book.title, author: book.author, href: `/books/${book.id}` };
     const cover = resolveListingCover(book);
     if (cover !== null) {
-      if (files.has(cover)) catalogWithCover++;
+      if (!fileGone(cover)) catalogWithCover++;
       else add(catalogTallies, "fileMissing", example);
       continue;
     }
@@ -157,7 +167,7 @@ export async function getCoverReport(): Promise<CoverReport> {
       href: `/tbr?q=${encodeURIComponent(item.title)}`,
     };
     if (item.coverImagePath !== null) {
-      if (files.has(item.coverImagePath)) tbrWithCover++;
+      if (!fileGone(item.coverImagePath)) tbrWithCover++;
       else add(tbrTallies, "fileMissing", example);
     } else if (!item.isbn) {
       add(tbrTallies, "noIsbn", example);
@@ -182,8 +192,8 @@ export async function getCoverReport(): Promise<CoverReport> {
   };
 
   return {
-    uploadsFolderFound: folderFound,
-    storedFiles: files.size,
+    uploadsFolder: stored.status,
+    storedFiles: stored.status === "found" ? stored.files.size : 0,
     catalog: summarize(books.length, catalogWithCover, catalogTallies),
     toBuy: summarize(tbrItems.length, tbrWithCover, tbrTallies),
   };
