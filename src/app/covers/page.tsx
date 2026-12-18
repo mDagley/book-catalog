@@ -63,9 +63,11 @@ export default async function CoversPage() {
       </div>
       <p className="mb-4 text-sm text-foreground-muted">
         Counts only. Nothing on this page looks up or changes a cover.{" "}
-        {report.uploadsFolderFound
+        {report.uploadsFolder === "found"
           ? `The uploads folder holds ${report.storedFiles.toLocaleString()} cover files.`
-          : "The uploads folder wasn't found, so every saved cover file is missing."}
+          : report.uploadsFolder === "missing"
+            ? "The uploads folder wasn't found, so every saved cover file is missing."
+            : "The uploads folder couldn't be read, so this page can't tell whether saved cover files are still there."}
       </p>
       <CoverList title="Catalog" report={report.catalog} unit="Books" />
       <CoverList title="To-buy list" report={report.toBuy} unit="Not yet owned" />

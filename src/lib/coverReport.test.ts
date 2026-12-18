@@ -64,9 +64,9 @@ describe("getCoverReport catalog", () => {
     });
     await prisma.book.create({ data: { title: "Test Covers No Copies" } });
 
-    const { catalog, uploadsFolderFound } = await getCoverReport();
+    const { catalog, uploadsFolder } = await getCoverReport();
 
-    expect(uploadsFolderFound).toBe(true);
+    expect(uploadsFolder).toBe("found");
     expect(catalog.total).toBe(8);
     expect(catalog.withCover).toBe(1);
     expect(catalog.fileMissing).toBe(1);
