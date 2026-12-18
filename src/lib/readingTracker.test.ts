@@ -1,0 +1,191 @@
+import { describe, it, expect, afterEach } from "vitest";
+import { prisma } from "@/lib/prisma";
+import {
+  authorsAgree,
+  countReadingEntries,
+  createReadingEntry,
+  deleteReadingEntry,
+  findCatalogMatches,
+  linkReadingEntry,
+  listReadingEntries,
+  parseReadingEntryInput,
+  unlinkReadingEntry,
+  updateReadingEntry,
+  type ReadingEntryInput,
+} from "@/lib/readingTracker";
+import { parseReadingViewParam } from "@/lib/readingTrackerFields";
+
+// Titles unique to this file, so nothing here collides with other test files'
+// fixtures.
+const PREFIX = "Reading Tracker Fixture";
+
+afterEach(async () => {
+  await prisma.readingEntry.deleteMany({ where: { title: { startsWith: PREFIX } } });
+  const books = await prisma.book.findMany({
+    where: { title: { startsWith: PREFIX } },
+    select: { id: true },
+  });
+  const bookIds = books.map((b) => b.id);
+  await prisma.physicalCopy.deleteMany({ where: { bookId: { in: bookIds } } });
+  await prisma.book.deleteMany({ where: { id: { in: bookIds } } });
+  await prisma.duplicateGroup.deleteMany({ where: { books: { none: {} } } });
+});
+
+function input(overrides: Partial<ReadingEntryInput> = {}): ReadingEntryInput {
+  return {
+    title: `${PREFIX} Book`,
+    author: "",
+    status: "READ",
+    rating: "",
+    source: "",
+    finishedOn: "",
+    notes: "",
+    ...overrides,
+  };
+}
+
+// A catalog book with one owned copy, made directly so no add-book matching
+// can fold two same-titled fixtures into one book.
+async function catalogBook(title: string, author: string | null) {
+  const book = await prisma.book.create({
+    data: { title, author, copies: { create: { format: "PAPERBACK" } } },
+    select: { id: true },
+  });
+  return book.id;
+}
+
+describe("parseReadingEntryInput", () => {
+  it("accepts a library book with every field", () => {
+    const parsed = parseReadingEntryInput(
+      input({
+        title: "  Part of Your World ",
+        author: " Abby Jimenez ",
+        status: "READ",
+        rating: "4",
+        source: "LIBRARY",
+        finishedOn: "2026-03-14",
+        notes: " Libby ",
+      }),
+    );
+    expect(parsed).toEqual({
+      title: "Part of Your World",
+      author: "Abby Jimenez",
+      status: "READ",
+      rating: 4,
+      source: "LIBRARY",
+      finishedOn: new Date(Date.UTC(2026, 2, 14)),
+      notes: "Libby",
+    });
+  });
+
+  it("leaves optional fields empty", () => {
+    expect(parseReadingEntryInput(input({ status: "TO_READ" }))).toMatchObject({
+      author: null,
+      rating: null,
+      source: null,
+      finishedOn: null,
+      notes: null,
+    });
+  });
+
+  it("rejects a missing title, unknown status, bad rating, source or date", () => {
+    expect(parseReadingEntryInput(input({ title: " " }))).toEqual({ error: "Title is required" });
+    expect(parseReadingEntryInput(input({ status: "ON_HOLD" }))).toEqual({ error: "Choose a status" });
+    expect(parseReadingEntryInput(input({ rating: "6" }))).toHaveProperty("error");
+    expect(parseReadingEntryInput(input({ rating: "2.5" }))).toHaveProperty("error");
+    expect(parseReadingEntryInput(input({ source: "STOLEN" }))).toEqual({
+      error: "Choose a source from the list",
+    });
+    expect(parseReadingEntryInput(input({ finishedOn: "2026-02-30" }))).toHaveProperty("error");
+  });
+});
+
+describe("parseReadingViewParam", () => {
+  it("maps each view param to its status and ignores anything else", () => {
+    expect(parseReadingViewParam("reading")).toBe("READING");
+    expect(parseReadingViewParam("did_not_finish")).toBe("DID_NOT_FINISH");
+    expect(parseReadingViewParam(["read", "to_read"])).toBe("READ");
+    expect(parseReadingViewParam("on_hold")).toBeNull();
+    expect(parseReadingViewParam("toString")).toBeNull();
+    expect(parseReadingViewParam(undefined)).toBeNull();
+  });
+});
+
+describe("authorsAgree", () => {
+  it("matches the same author written either way, and allows a missing author", () => {
+    expect(authorsAgree("Abby Jimenez", "Jimenez, Abby")).toBe(true);
+    expect(authorsAgree("Abby Jimenez", "Abby Jiménez")).toBe(true);
+    expect(authorsAgree("Abby Jimenez", null)).toBe(true);
+    expect(authorsAgree("Abby Jimenez", "Emily Henry")).toBe(false);
+  });
+});
+
+describe("reading entries", () => {
+  it("creates, updates, lists, counts and deletes entries without touching the catalog", async () => {
+    const booksBefore = await prisma.book.count();
+    const created = await createReadingEntry(
+      input({ title: `${PREFIX} Library Read`, source: "LIBRARY", rating: "5" }),
+    );
+    if ("error" in created) throw new Error(created.error);
+    expect(await prisma.book.count()).toBe(booksBefore);
+
+    const updated = await updateReadingEntry(
+      created.id,
+      input({ title: `${PREFIX} Library Read`, status: "DID_NOT_FINISH" }),
+    );
+    expect(updated).toEqual({ id: created.id });
+
+    const dnf = await listReadingEntries("DID_NOT_FINISH");
+    expect(dnf.map((e) => e.id)).toContain(created.id);
+    expect((await listReadingEntries("READ")).map((e) => e.id)).not.toContain(created.id);
+    expect((await countReadingEntries()).DID_NOT_FINISH).toBeGreaterThanOrEqual(1);
+
+    expect(await deleteReadingEntry(created.id)).toBe(true);
+    expect(await deleteReadingEntry(created.id)).toBe(false);
+    expect(await updateReadingEntry(created.id, input())).toHaveProperty("error");
+  });
+
+  it("lists read books newest finished first", async () => {
+    const older = await createReadingEntry(input({ title: `${PREFIX} Older`, finishedOn: "2025-01-01" }));
+    const newer = await createReadingEntry(input({ title: `${PREFIX} Newer`, finishedOn: "2026-01-01" }));
+    if ("error" in older || "error" in newer) throw new Error("create failed");
+    const ids = (await listReadingEntries("READ")).map((e) => e.id);
+    expect(ids.indexOf(newer.id)).toBeLessThan(ids.indexOf(older.id));
+  });
+
+  it("finds matching catalog books, links and unlinks, and survives the book's deletion", async () => {
+    const bookId = await catalogBook(`${PREFIX} Part of Your World`, "Abby Jimenez");
+    await catalogBook(`${PREFIX} Part of Your World`, "Someone Else");
+    const created = await createReadingEntry(
+      input({ title: `${PREFIX} Part of Your World`, author: "Jimenez, Abby" }),
+    );
+    if ("error" in created) throw new Error(created.error);
+
+    const matches = await findCatalogMatches({
+      title: `${PREFIX} Part of Your World`,
+      author: "Jimenez, Abby",
+      bookId: null,
+    });
+    expect(matches.map((m) => m.id)).toEqual([bookId]);
+
+    expect(await linkReadingEntry(created.id, bookId)).toBe(true);
+    expect(await linkReadingEntry(created.id, "no-such-book")).toBe(false);
+    const linked = await prisma.readingEntry.findUnique({ where: { id: created.id } });
+    expect(linked?.bookId).toBe(bookId);
+
+    // Linking never changes the catalog book's own read status or rating.
+    const book = await prisma.book.findUnique({ where: { id: bookId } });
+    expect(book?.readStatus).toBeNull();
+    expect(book?.rating).toBeNull();
+
+    expect(await unlinkReadingEntry(created.id)).toBe(true);
+    expect(await unlinkReadingEntry(created.id)).toBe(false);
+
+    await linkReadingEntry(created.id, bookId);
+    await prisma.physicalCopy.deleteMany({ where: { bookId } });
+    await prisma.book.delete({ where: { id: bookId } });
+    const afterDelete = await prisma.readingEntry.findUnique({ where: { id: created.id } });
+    expect(afterDelete).not.toBeNull();
+    expect(afterDelete?.bookId).toBeNull();
+  });
+});

@@ -8,11 +8,16 @@ import {
   PREORDER_FORMAT_OPTIONS,
   PREORDER_STATUS_LABELS,
 } from "@/lib/preorderFields";
+import {
+  READING_FIELD_HINTS,
+  READING_SOURCE_OPTIONS,
+  READING_STATUS_OPTIONS,
+} from "@/lib/readingTrackerFields";
 
 export const metadata: Metadata = {
   title: "How to use this site · Book Catalog",
   description:
-    "How to find, add and update books and preorders in this catalog, written for people and for AI agents that use the site on the owner's behalf.",
+    "How to find, add and update books, preorders and the reading tracker in this catalog, written for people and for AI agents that use the site on the owner's behalf.",
 };
 
 // A plain-text guide to the site's forms, written so an AI agent driving a
@@ -266,6 +271,48 @@ export default function HelpPage() {
         </p>
       </section>
 
+      <section className={sectionClass} aria-labelledby="reading-tracker">
+        <h2 id="reading-tracker" className={h2Class}>
+          Track a book read but not owned (reading tracker)
+        </h2>
+        <p>
+          The catalog only holds books the owner owns: every catalog book has at least one copy. For a
+          book the owner read, is reading, wants to read or stopped reading without owning it (a
+          library or borrowed book, for example), use the{" "}
+          <Link href="/reading" className="text-link underline">reading tracker</Link>, not
+          /books/new. To add one, go to{" "}
+          <Link href="/reading/new" className="text-link underline">/reading/new</Link>, fill in the
+          fields below and press <strong>Save</strong>. Nothing in the reading tracker adds, changes or
+          removes a catalog book or copy, and it never shows on the public shelf.
+        </p>
+        <p>
+          Each entry has its own page (open it from <code>/reading</code>) with the same form to update
+          it. If the owner owns the book, that page lists matching catalog books with a{" "}
+          <strong>Link</strong> button; <strong>Unlink from the catalog book</strong> removes the link.
+          An entry&apos;s status and rating are its own and don&apos;t change the catalog book&apos;s.
+          The <code>/reading</code> page can show one status at a time:{" "}
+          {READING_STATUS_OPTIONS.map((opt) => `${opt.label} (?status=${opt.value.toLowerCase()})`).join(", ")}.
+        </p>
+        <FieldList
+          fields={[
+            { name: "title", label: "Title", hint: READING_FIELD_HINTS.title },
+            { name: "author", label: "Author", hint: READING_FIELD_HINTS.author },
+            { name: "status", label: "Status", hint: READING_FIELD_HINTS.status },
+            { name: "rating", label: "Rating", hint: READING_FIELD_HINTS.rating },
+            { name: "source", label: "Source", hint: READING_FIELD_HINTS.source },
+            { name: "finishedOn", label: "Finished on", hint: READING_FIELD_HINTS.finishedOn },
+            { name: "notes", label: "Notes", hint: READING_FIELD_HINTS.notes },
+          ]}
+        />
+        <p>
+          Status is a dropdown with these choices:{" "}
+          {READING_STATUS_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}. Rating is a
+          dropdown from 1 to 5 stars, or Unrated. Source is a dropdown with these choices:{" "}
+          {READING_SOURCE_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}. Finished on
+          is a date field (YYYY-MM-DD).
+        </p>
+      </section>
+
       <section className={sectionClass} aria-labelledby="after-saving">
         <h2 id="after-saving" className={h2Class}>
           How to tell a save worked
@@ -292,8 +339,8 @@ export default function HelpPage() {
         </h2>
         <ul className={listClass}>
           <li>
-            Delete buttons, including &quot;Delete this preorder&quot; and the TBR page&apos;s
-            &quot;Remove&quot; buttons. Deleting a book&apos;s last
+            Delete buttons, including &quot;Delete this preorder&quot;, &quot;Delete from the
+            reading tracker&quot; and the TBR page&apos;s &quot;Remove&quot; buttons. Deleting a book&apos;s last
             copy removes the book.
           </li>
           <li>Ordering or paying for a book. The site only records a preorder after the owner orders it.</li>

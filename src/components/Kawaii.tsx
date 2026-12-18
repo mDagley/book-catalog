@@ -170,6 +170,15 @@ export function Sticker({
   );
 }
 
+// One sticker color per reading tracker status (keys match
+// READING_STATUS_LABELS in src/lib/readingTrackerFields.ts).
+export const READING_STATUS_TONE: Record<string, PastelTone> = {
+  READING: "aqua",
+  TO_READ: "butter",
+  READ: "mint",
+  DID_NOT_FINISH: "paper",
+};
+
 // One sticker color per preorder status (keys match PREORDER_STATUS_LABELS).
 export const PREORDER_STATUS_TONE: Record<string, PastelTone> = {
   CANDIDATE: "pink",

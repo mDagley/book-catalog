@@ -81,6 +81,8 @@ model Book {
   duplicateGroup   DuplicateGroup? @relation(fields: [duplicateGroupId], references: [id])
 
   preorders Preorder[]
+  // Reading tracker entries the owner linked to this book (see ReadingEntry).
+  readingEntries ReadingEntry[]
 
   @@index([isbn])
   @@index([duplicateGroupId])
@@ -335,4 +337,42 @@ model Preorder {
   @@index([status, releaseDate])
   @@index([bookId])
   @@index([tbrItemId])
+}
+
+// Where the owner got a book they read: the reading tracker's source note.
+enum ReadingSource {
+  LIBRARY
+  BORROWED
+  OWNED
+  OTHER
+}
+
+// One book in the reading tracker: a record that the owner read, is reading,
+// wants to read or gave up on a book, whether or not they own it. It keeps
+// its own title and author rather than living on a Book, because a catalog
+// Book always has at least one owned copy (and deleting its last copy deletes
+// it), so a library or borrowed read can't truthfully be a Book. The optional
+// link to a catalog Book falls back to null when that book goes away, so the
+// entry survives. Its status, rating and dates are its own and never change
+// the linked Book's read status or rating. Never shown on the public shelf.
+model ReadingEntry {
+  id         String         @id @default(cuid())
+  title      String
+  author     String?
+  // Only TO_READ, READING, READ and DID_NOT_FINISH are offered (see
+  // src/lib/readingTrackerFields.ts).
+  status     ReadStatus     @default(TO_READ)
+  // 1 to 5, like Book.rating.
+  rating     Int?
+  source     ReadingSource?
+  // The day the owner finished it, a calendar date with no time of day.
+  finishedOn DateTime?      @db.Date
+  notes      String?
+  bookId     String?
+  book       Book?          @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([bookId])
 }
