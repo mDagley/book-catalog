@@ -153,6 +153,14 @@ describe("runReadingImport", () => {
     expect(again.inTracker.map((m) => m.row.line).sort()).toEqual([3, 4, 5, 6]);
   });
 
+  it("saves no rating for a Want to Read row", async () => {
+    const text = ["title,author,status,rating", `${PREFIX} Someday Book,Ana Writer,Want to Read,4`].join("\n");
+    const result = await runReadingImport(parsed(text), { commit: true });
+    expect(result.added).toHaveLength(1);
+    const added = await prisma.readingEntry.findFirst({ where: { title: `${PREFIX} Someday Book` } });
+    expect(added).toMatchObject({ status: "TO_READ", rating: null });
+  });
+
   it("skips and lists anything that only might be there", async () => {
     await catalogBook(`${PREFIX} Dungeon Saga`, "Matt Dinniman");
     await catalogBook(`${PREFIX} No Author Book`, null);

@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { countReadingEntries, listReadingEntries } from "@/lib/readingTracker";
-import { READING_STATUS_LABELS, parseReadingViewParam } from "@/lib/readingTrackerFields";
+import {
+  NEEDS_RATING_VIEW,
+  parseReadingListParam,
+  readingListViewLabel,
+} from "@/lib/readingTrackerFields";
 import { ReadingEntryCard, ReadingNav } from "@/components/ReadingEntryList";
 import { SavedNotice } from "@/components/SavedNotice";
 import { EmptyState } from "@/components/Kawaii";
@@ -16,8 +20,8 @@ export default async function ReadingTrackerPage({
   searchParams: Promise<{ saved?: string; status?: string | string[] }>;
 }) {
   const { saved, status: statusParam } = await searchParams;
-  const status = parseReadingViewParam(statusParam);
-  const [entries, counts] = await Promise.all([listReadingEntries(status), countReadingEntries()]);
+  const view = parseReadingListParam(statusParam);
+  const [entries, counts] = await Promise.all([listReadingEntries(view), countReadingEntries()]);
 
   return (
     <main className="mx-auto max-w-2xl p-4">
@@ -30,16 +34,24 @@ export default async function ReadingTrackerPage({
           Back to search
         </Link>
       </p>
-      <ReadingNav current={status ?? "all"} counts={counts} />
+      <ReadingNav current={view ?? "all"} counts={counts} />
+      {view === NEEDS_RATING_VIEW && (
+        <p className="mb-2 text-sm text-foreground-muted">
+          Books marked Read that have no rating yet. Open one and pick a rating to take it off this
+          list.
+        </p>
+      )}
 
       {entries.length === 0 ? (
         <EmptyState>
-          {status
-            ? `No books marked ${READING_STATUS_LABELS[status]} yet.`
-            : "No books in your reading tracker yet."}
+          {view === NEEDS_RATING_VIEW
+            ? "Every book you've read has a rating."
+            : view
+              ? `No books marked ${readingListViewLabel(view)} yet.`
+              : "No books in your reading tracker yet."}
         </EmptyState>
       ) : (
-        <ul className="space-y-2" aria-label={status ? READING_STATUS_LABELS[status] : "All books"}>
+        <ul className="space-y-2" aria-label={view ? readingListViewLabel(view) : "All books"}>
           {entries.map((entry) => (
             <ReadingEntryCard key={entry.id} entry={entry} />
           ))}

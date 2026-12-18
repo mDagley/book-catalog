@@ -14,7 +14,9 @@ import {
   type ReadingEntryInput,
 } from "@/lib/readingTracker";
 import {
+  parseReadingListParam,
   parseReadingViewParam,
+  readingStatusTakesRating,
   READING_RATING_VALUES,
   readingRatingLabel,
   readingRatingStars,
@@ -112,6 +114,41 @@ describe("parseReadingEntryInput", () => {
     });
     expect(parseReadingEntryInput(input({ finishedOn: "2026-02-30" }))).toHaveProperty("error");
   });
+
+  it("drops the rating of a To Read book, even one that wouldn't be valid", () => {
+    expect(parseReadingEntryInput(input({ status: "TO_READ", rating: "4.5" }))).toMatchObject({
+      status: "TO_READ",
+      rating: null,
+    });
+    expect(parseReadingEntryInput(input({ status: "TO_READ", rating: "six" }))).toMatchObject({
+      rating: null,
+    });
+    // Every other status keeps its rating.
+    for (const status of ["READ", "READING", "DID_NOT_FINISH"]) {
+      expect(parseReadingEntryInput(input({ status, rating: "3" }))).toMatchObject({ rating: 3 });
+    }
+  });
+});
+
+describe("readingStatusTakesRating", () => {
+  it("is false only for To Read", () => {
+    expect(readingStatusTakesRating("TO_READ")).toBe(false);
+    expect(readingStatusTakesRating("READ")).toBe(true);
+    expect(readingStatusTakesRating("READING")).toBe(true);
+    expect(readingStatusTakesRating("DID_NOT_FINISH")).toBe(true);
+  });
+});
+
+describe("parseReadingListParam", () => {
+  it("adds the Needs rating view to the status views", () => {
+    expect(parseReadingListParam("needs_rating")).toBe("NEEDS_RATING");
+    expect(parseReadingListParam(["needs_rating", "read"])).toBe("NEEDS_RATING");
+    expect(parseReadingListParam("read")).toBe("READ");
+    expect(parseReadingListParam("on_hold")).toBeNull();
+    expect(parseReadingListParam(undefined)).toBeNull();
+    // The add form's start status never takes it: it isn't a status.
+    expect(parseReadingViewParam("needs_rating")).toBeNull();
+  });
 });
 
 describe("parseReadingViewParam", () => {
@@ -173,6 +210,44 @@ describe("reading entries", () => {
     if ("error" in older || "error" in newer) throw new Error("create failed");
     const ids = (await listReadingEntries("READ")).map((e) => e.id);
     expect(ids.indexOf(newer.id)).toBeLessThan(ids.indexOf(older.id));
+  });
+
+  it("lists and counts only unrated Read books as needing a rating", async () => {
+    const make = async (title: string, status: string, rating: string, finishedOn = "") => {
+      const made = await createReadingEntry(input({ title: `${PREFIX} ${title}`, status, rating, finishedOn }));
+      if ("error" in made) throw new Error(made.error);
+      return made.id;
+    };
+    const countBefore = (await countReadingEntries()).NEEDS_RATING;
+    const unratedOld = await make("Unrated Old", "READ", "", "2024-01-01");
+    const unratedNew = await make("Unrated New", "READ", "", "2026-01-01");
+    const rated = await make("Rated", "READ", "4");
+    const toRead = await make("To Read", "TO_READ", "");
+    const reading = await make("Reading", "READING", "");
+    const dnf = await make("Gave Up", "DID_NOT_FINISH", "");
+
+    const ids = (await listReadingEntries("NEEDS_RATING")).map((e) => e.id);
+    expect(ids).toContain(unratedOld);
+    expect(ids).toContain(unratedNew);
+    expect(ids.indexOf(unratedNew)).toBeLessThan(ids.indexOf(unratedOld));
+    for (const id of [rated, toRead, reading, dnf]) expect(ids).not.toContain(id);
+    expect((await countReadingEntries()).NEEDS_RATING).toBe(countBefore + 2);
+
+    // Rating a book takes it off the list.
+    await updateReadingEntry(unratedOld, input({ title: `${PREFIX} Unrated Old`, rating: "3.5" }));
+    expect((await listReadingEntries("NEEDS_RATING")).map((e) => e.id)).not.toContain(unratedOld);
+    expect((await countReadingEntries()).NEEDS_RATING).toBe(countBefore + 1);
+  });
+
+  it("clears the rating when a book is moved back to To Read", async () => {
+    const made = await createReadingEntry(input({ title: `${PREFIX} Reread Later`, rating: "4" }));
+    if ("error" in made) throw new Error(made.error);
+    await updateReadingEntry(
+      made.id,
+      input({ title: `${PREFIX} Reread Later`, status: "TO_READ", rating: "4" }),
+    );
+    const entry = await prisma.readingEntry.findUniqueOrThrow({ where: { id: made.id } });
+    expect(entry).toMatchObject({ status: "TO_READ", rating: null });
   });
 
   it("finds matching catalog books, links and unlinks, and survives the book's deletion", async () => {

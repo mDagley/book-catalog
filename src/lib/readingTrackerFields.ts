@@ -57,12 +57,42 @@ export function readingViewParam(status: ReadingStatusValue): string {
   return status.toLowerCase();
 }
 
+// A view of the list page that isn't a status: Read books with no rating
+// yet, as a queue to work through.
+export const NEEDS_RATING_VIEW = "NEEDS_RATING";
+export const NEEDS_RATING_LABEL = "Needs rating";
+export const NEEDS_RATING_PARAM = "needs_rating";
+
+// What the list page can show: one status, or the Needs rating queue.
+export type ReadingListView = ReadingStatusValue | typeof NEEDS_RATING_VIEW;
+
+// The list page's ?status= value: a status view, or needs_rating. The add
+// form reads only real statuses, with parseReadingViewParam.
+export function parseReadingListParam(
+  raw: string | string[] | undefined,
+): ReadingListView | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (value === NEEDS_RATING_PARAM) return NEEDS_RATING_VIEW;
+  return parseReadingViewParam(value);
+}
+
+export function readingListViewLabel(view: ReadingListView): string {
+  return view === NEEDS_RATING_VIEW ? NEEDS_RATING_LABEL : READING_STATUS_LABELS[view];
+}
+
+// Ratings are for books started or finished. A To Read book has no rating:
+// its form hides the field, saving drops any rating sent, and a stored one
+// is never shown.
+export function readingStatusTakesRating(status: string): boolean {
+  return status !== "TO_READ";
+}
+
 // Shown next to each field on the reading tracker form and on /help.
 export const READING_FIELD_HINTS = {
   title: "Required. The book's title.",
   author: "Optional.",
   status: "Currently Reading, To Read, Read or Did Not Finish.",
-  rating: "Optional. Half a star to 5 stars, in half-star steps.",
+  rating: "Optional. Half a star to 5 stars, in half-star steps. To Read books have no rating.",
   source:
     "Optional. Where the book came from: Library, Borrowed, Owned or Other. Nothing here adds the book to the catalog.",
   finishedOn: "Optional. The day it was finished.",

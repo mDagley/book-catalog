@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import type { ReadingEntryFormState } from "@/lib/actions/readingTracker";
 import type { ReadingEntryInput } from "@/lib/readingTracker";
 import {
@@ -9,6 +9,7 @@ import {
   READING_RATING_VALUES,
   READING_STATUS_OPTIONS,
   readingRatingLabel,
+  readingStatusTakesRating,
 } from "@/lib/readingTrackerFields";
 import { Button } from "@/components/ui/Button";
 
@@ -49,6 +50,43 @@ function inputProps(name: FieldName) {
   };
 }
 
+// Status, then Rating. A To Read book has no rating, so the rating field is
+// hidden while To Read is chosen (and saving drops any rating sent with it).
+// Lives inside the keyed form, so a failed save starts it from the values
+// sent back.
+function StatusAndRating({ status, rating }: { status: string; rating: string }) {
+  const [current, setCurrent] = useState(status);
+  return (
+    <>
+      <Field name="status" label="Status">
+        <select
+          {...inputProps("status")}
+          defaultValue={status}
+          onChange={(e) => setCurrent(e.target.value)}
+        >
+          {READING_STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {readingStatusTakesRating(current) && (
+        <Field name="rating" label="Rating">
+          <select {...inputProps("rating")} defaultValue={rating}>
+            <option value="">Unrated</option>
+            {READING_RATING_VALUES.map((n) => (
+              <option key={n} value={String(n)}>
+                {readingRatingLabel(n)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+    </>
+  );
+}
+
 // The add and edit form for a reading tracker entry.
 export function ReadingEntryForm({
   action,
@@ -70,25 +108,7 @@ export function ReadingEntryForm({
       <Field name="author" label="Author">
         <input {...inputProps("author")} defaultValue={values.author} />
       </Field>
-      <Field name="status" label="Status">
-        <select {...inputProps("status")} defaultValue={values.status}>
-          {READING_STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field name="rating" label="Rating">
-        <select {...inputProps("rating")} defaultValue={values.rating}>
-          <option value="">Unrated</option>
-          {READING_RATING_VALUES.map((n) => (
-            <option key={n} value={String(n)}>
-              {readingRatingLabel(n)}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <StatusAndRating status={values.status} rating={values.rating} />
       <Field name="source" label="Source">
         <select {...inputProps("source")} defaultValue={values.source}>
           <option value="">Not set</option>

@@ -298,6 +298,9 @@ export default function HelpPage() {
           An entry&apos;s status and rating are its own and don&apos;t change the catalog book&apos;s.
           The <code>/reading</code> page can show one status at a time:{" "}
           {READING_STATUS_OPTIONS.map((opt) => `${opt.label} (?status=${opt.value.toLowerCase()})`).join(", ")}.
+          It also has a <strong>Needs rating</strong> view (<code>?status=needs_rating</code>): only
+          books marked Read that have no rating yet, newest finished first. Rating one takes it off
+          that list.
         </p>
         <FieldList
           fields={[
@@ -313,7 +316,9 @@ export default function HelpPage() {
         <p>
           Status is a dropdown with these choices:{" "}
           {READING_STATUS_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}. Rating is a
-          dropdown from half a star to 5 stars in half-star steps (0.5, 1, 1.5 ... 5), or Unrated. Source is a dropdown with these choices:{" "}
+          dropdown from half a star to 5 stars in half-star steps (0.5, 1, 1.5 ... 5), or Unrated. A
+          To Read book has no rating: the form hides the Rating field while To Read is chosen, and a
+          rating sent with To Read is not saved. Source is a dropdown with these choices:{" "}
           {READING_SOURCE_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}. Finished on
           is a date field (YYYY-MM-DD).
         </p>
