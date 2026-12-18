@@ -58,18 +58,26 @@ export function listTitleKey(title: string): { base: string; volume: string | nu
 
 // True when two titles are the same book once a "(Series, #N)" ending is
 // ignored on either side, unless both carry a volume number and they differ.
+// normalizeTitle drops non-ASCII letters, so a title like "三体" has no base;
+// two such titles count as the same only when they're identical apart from
+// case and spacing.
 export function isSameListTitle(a: string, b: string): boolean {
   const ka = listTitleKey(a);
   const kb = listTitleKey(b);
+  if (!ka.base && !kb.base) {
+    const plain = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+    return plain(a) !== "" && plain(a) === plain(b);
+  }
   if (!ka.base || ka.base !== kb.base) return false;
   return ka.volume === null || kb.volume === null || ka.volume === kb.volume;
 }
 
 // For the "may be on the wrong book" list (issue #85): stricter than
 // isTitleMatch. Two titles that each name a different volume never match,
-// and when both have a "Series: Title" form, the part after the colon has
-// to match too, so two books of one series don't pass on the series name
-// alone ("Mistborn: The Final Empire" and "Mistborn: The Well of Ascension").
+// and when both have a "Title: Subtitle" form, both parts have to match, so
+// two books of one series don't pass on the series name alone ("Mistborn:
+// The Final Empire" and "Mistborn: The Well of Ascension"), and two books
+// don't pass on a shared subtitle alone ("...: A Novel").
 export function isSameLinkedTitle(a: string, b: string): boolean {
   const va = listTitleKey(a).volume ?? volumeNumber(a);
   const vb = listTitleKey(b).volume ?? volumeNumber(b);
@@ -77,9 +85,11 @@ export function isSameLinkedTitle(a: string, b: string): boolean {
   const sa = stripSeriesSuffix(a);
   const sb = stripSeriesSuffix(b);
   if (sa.includes(":") && sb.includes(":")) {
+    const beforeA = sa.slice(0, sa.indexOf(":"));
+    const beforeB = sb.slice(0, sb.indexOf(":"));
     const afterA = sa.slice(sa.indexOf(":") + 1);
     const afterB = sb.slice(sb.indexOf(":") + 1);
-    return isTitleMatch(afterA, afterB);
+    return isTitleMatch(beforeA, beforeB) && isTitleMatch(afterA, afterB);
   }
   return isTitleMatch(a, b);
 }

@@ -1,6 +1,6 @@
 import type { TbrPriority } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { isTitleMatch, listTitleKey, normalizeTitle } from "@/lib/matching";
+import { isSameListTitle, isTitleMatch, listTitleKey, normalizeTitle } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
 import { letterBucket, sortLetters } from "@/lib/alphabetize";
 
@@ -155,19 +155,17 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
   // Rows are grouped by title without a "(Series, #N)" ending, and a row is
   // on the list twice when another row in its group has the same volume
   // number or none, so "Saga (Saga, #1)" and "Saga (Saga, #2)" don't count.
-  const rowsByBase = new Map<string, { id: string; volume: string | null }[]>();
+  const rowsByBase = new Map<string, { id: string; title: string }[]>();
   for (const tbr of tbrItems) {
-    const { base, volume } = listTitleKey(tbr.title);
-    rowsByBase.set(base, [...(rowsByBase.get(base) ?? []), { id: tbr.id, volume }]);
+    const { base } = listTitleKey(tbr.title);
+    rowsByBase.set(base, [...(rowsByBase.get(base) ?? []), { id: tbr.id, title: tbr.title }]);
   }
   const onListTwiceIds = new Set<string>();
   for (const rows of rowsByBase.values()) {
     for (const row of rows) {
-      const twin = rows.some(
-        (other) =>
-          other.id !== row.id && (row.volume === null || other.volume === null || row.volume === other.volume),
-      );
-      if (twin) onListTwiceIds.add(row.id);
+      if (rows.some((other) => other.id !== row.id && isSameListTitle(row.title, other.title))) {
+        onListTwiceIds.add(row.id);
+      }
     }
   }
 

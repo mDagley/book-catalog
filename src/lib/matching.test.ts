@@ -393,10 +393,19 @@ describe("isSameLinkedTitle", () => {
     expect(isSameLinkedTitle("Saga, Vol. 2", "Saga (Saga, #1)")).toBe(false);
     expect(isSameLinkedTitle("Mistborn: The Well of Ascension", "Mistborn: The Final Empire")).toBe(false);
     expect(isSameLinkedTitle("Daisy Jones & The Six", "Where the Crawdads Sing")).toBe(false);
+    expect(isSameLinkedTitle("Daisy Jones & The Six: A Novel", "Where the Crawdads Sing: A Novel")).toBe(false);
+    expect(isSameLinkedTitle("Where the Crawdads Sing: A Novel", "Where the Crawdads Sing: Novel")).toBe(true);
   });
 });
 
 describe("listTitleKey and isSameListTitle", () => {
+  it("compares titles with no Latin letters exactly", () => {
+    expect(isSameListTitle("三体", "三体")).toBe(true);
+    expect(isSameListTitle("三体", " 三体 ")).toBe(true);
+    expect(isSameListTitle("三体", "黑暗森林")).toBe(false);
+    expect(isSameListTitle("", "")).toBe(false);
+  });
+
   it("drops a Goodreads series note and keeps its number", () => {
     expect(listTitleKey("Moss'd in Space (Moss'd in Space, #1)")).toEqual({ base: "mossd in space", volume: "1" });
     expect(listTitleKey("Moss'd in Space")).toEqual({ base: "mossd in space", volume: null });
