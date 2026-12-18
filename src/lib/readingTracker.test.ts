@@ -13,7 +13,12 @@ import {
   updateReadingEntry,
   type ReadingEntryInput,
 } from "@/lib/readingTracker";
-import { parseReadingViewParam } from "@/lib/readingTrackerFields";
+import {
+  parseReadingViewParam,
+  READING_RATING_VALUES,
+  readingRatingLabel,
+  readingRatingStars,
+} from "@/lib/readingTrackerFields";
 import { mergeBooksData } from "@/lib/duplicates";
 
 // Titles unique to this file, so nothing here collides with other test files'
@@ -89,11 +94,19 @@ describe("parseReadingEntryInput", () => {
     });
   });
 
+  it("accepts half-star ratings from 0.5 to 5", () => {
+    expect(parseReadingEntryInput(input({ rating: "4.5" }))).toMatchObject({ rating: 4.5 });
+    expect(parseReadingEntryInput(input({ rating: "0.5" }))).toMatchObject({ rating: 0.5 });
+    expect(parseReadingEntryInput(input({ rating: "5" }))).toMatchObject({ rating: 5 });
+  });
+
   it("rejects a missing title, unknown status, bad rating, source or date", () => {
     expect(parseReadingEntryInput(input({ title: " " }))).toEqual({ error: "Title is required" });
     expect(parseReadingEntryInput(input({ status: "ON_HOLD" }))).toEqual({ error: "Choose a status" });
     expect(parseReadingEntryInput(input({ rating: "6" }))).toHaveProperty("error");
-    expect(parseReadingEntryInput(input({ rating: "2.5" }))).toHaveProperty("error");
+    expect(parseReadingEntryInput(input({ rating: "2.25" }))).toHaveProperty("error");
+    expect(parseReadingEntryInput(input({ rating: "0" }))).toHaveProperty("error");
+    expect(parseReadingEntryInput(input({ rating: "five" }))).toHaveProperty("error");
     expect(parseReadingEntryInput(input({ source: "STOLEN" }))).toEqual({
       error: "Choose a source from the list",
     });
@@ -208,5 +221,30 @@ describe("reading entries", () => {
     expect(await mergeBooksData(keepId, [mergeId])).toEqual({ ok: true });
     const entry = await prisma.readingEntry.findUnique({ where: { id: created.id } });
     expect(entry?.bookId).toBe(keepId);
+  });
+});
+
+describe("half-star ratings", () => {
+  it("offers every half step from 0.5 to 5", () => {
+    expect(READING_RATING_VALUES).toEqual([0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]);
+  });
+
+  it("draws a half star where the rating has one", () => {
+    expect(readingRatingStars(4.5)).toBe("★★★★½");
+    expect(readingRatingStars(4)).toBe("★★★★☆");
+    expect(readingRatingStars(0.5)).toBe("½☆☆☆☆");
+    expect(readingRatingStars(5)).toBe("★★★★★");
+  });
+
+  it("labels ratings in words", () => {
+    expect(readingRatingLabel(1)).toBe("1 star");
+    expect(readingRatingLabel(4.5)).toBe("4.5 stars");
+  });
+
+  it("stores and reads back a half-star rating", async () => {
+    const created = await createReadingEntry(input({ title: `${PREFIX} Half Star`, rating: "4.5" }));
+    if ("error" in created) throw new Error(created.error);
+    const entry = await prisma.readingEntry.findUnique({ where: { id: created.id } });
+    expect(entry?.rating).toBe(4.5);
   });
 });

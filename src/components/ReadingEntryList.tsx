@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Sticker, READING_STATUS_TONE } from "@/components/Kawaii";
 import { TicketCard } from "@/components/ui/TicketCard";
-import { ratingStars } from "@/components/ReadingProgressFields";
 import { formatDateOnly } from "@/lib/preorderFields";
 import type { ReadingEntryWithBook } from "@/lib/readingTracker";
 import {
+  formatReadingRating,
   READING_SOURCE_LABELS,
   READING_STATUS_LABELS,
   READING_STATUS_OPTIONS,
+  readingRatingStars,
   readingViewParam,
   type ReadingStatusValue,
 } from "@/lib/readingTrackerFields";
@@ -21,10 +22,11 @@ export function ReadingNav({
   current,
   counts,
 }: {
-  current: ReadingStatusValue | "all" | "new" | null;
+  current: ReadingStatusValue | "all" | "new" | "import" | null;
   counts?: Record<ReadingStatusValue, number>;
 }) {
-  const startStatus = current && current !== "all" && current !== "new" ? current : null;
+  const startStatus =
+    current && current !== "all" && current !== "new" && current !== "import" ? current : null;
   const links: { key: string; href: string; label: string }[] = [
     { key: "all", href: "/reading", label: "All" },
     ...READING_STATUS_OPTIONS.map((opt) => ({
@@ -38,6 +40,7 @@ export function ReadingNav({
       href: startStatus ? `/reading/new?status=${readingViewParam(startStatus)}` : "/reading/new",
       label: "Add a book",
     },
+    { key: "import", href: "/reading/import", label: "Import many" },
   ];
   return (
     <nav aria-label="Reading tracker views" className="mb-4 flex flex-wrap items-center gap-4 text-sm">
@@ -76,7 +79,9 @@ export function ReadingEntryCard({ entry }: { entry: ReadingEntryWithBook }) {
           {READING_STATUS_LABELS[entry.status] ?? entry.status}
         </Sticker>
         {entry.rating !== null && (
-          <span aria-label={`Rated ${entry.rating} of 5`}>{ratingStars(entry.rating)}</span>
+          <span aria-label={`Rated ${formatReadingRating(entry.rating)} of 5`}>
+            {readingRatingStars(entry.rating)}
+          </span>
         )}
       </p>
       {details.length > 0 && <p className="text-sm text-foreground-muted">{details.join(" · ")}</p>}

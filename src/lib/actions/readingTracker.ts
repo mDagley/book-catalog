@@ -11,6 +11,7 @@ import {
   type ReadingEntryInput,
 } from "@/lib/readingTracker";
 import { stringField } from "@/lib/formData";
+import { parseImportText, runReadingImport, type ImportReport } from "@/lib/readingImport";
 
 export interface ReadingEntryFormState {
   error?: string;
@@ -80,4 +81,26 @@ export async function unlinkReadingEntryFromBook(id: string, _formData: FormData
   const unlinked = await unlinkReadingEntry(id);
   revalidateReadingPages(id);
   redirect(`/reading/${id}?saved=${unlinked ? "reading-unlinked" : "reading-not-linked"}`);
+}
+
+export interface ReadingImportState {
+  error?: string;
+  // What the last press did: a preview writes nothing, an import adds rows.
+  mode?: "preview" | "import";
+  report?: ImportReport;
+}
+
+// The bulk import form's action. The Preview button runs the whole check and
+// writes nothing; the Import button runs the same check and adds the rows
+// that passed. Either way the report says what happened to every row.
+export async function importReadingEntries(
+  _prev: ReadingImportState,
+  formData: FormData,
+): Promise<ReadingImportState> {
+  const mode = stringField(formData, "mode") === "import" ? "import" : "preview";
+  const parsed = parseImportText(stringField(formData, "text"));
+  if ("error" in parsed) return { error: parsed.error };
+  const report = await runReadingImport(parsed, { commit: mode === "import" });
+  if (mode === "import" && report.added.length > 0) revalidateReadingPages();
+  return { mode, report };
 }

@@ -6,9 +6,10 @@ import type { ReadingEntryInput } from "@/lib/readingTracker";
 import {
   READING_FIELD_HINTS,
   READING_SOURCE_OPTIONS,
+  READING_RATING_VALUES,
   READING_STATUS_OPTIONS,
+  readingRatingLabel,
 } from "@/lib/readingTrackerFields";
-import { RATING_OPTIONS } from "@/components/ReadingProgressFields";
 import { Button } from "@/components/ui/Button";
 
 const fieldClass =
@@ -81,9 +82,9 @@ export function ReadingEntryForm({
       <Field name="rating" label="Rating">
         <select {...inputProps("rating")} defaultValue={values.rating}>
           <option value="">Unrated</option>
-          {RATING_OPTIONS.map((n) => (
+          {READING_RATING_VALUES.map((n) => (
             <option key={n} value={String(n)}>
-              {n} {n === 1 ? "star" : "stars"}
+              {readingRatingLabel(n)}
             </option>
           ))}
         </select>

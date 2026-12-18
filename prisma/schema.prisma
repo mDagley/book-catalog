@@ -362,8 +362,9 @@ model ReadingEntry {
   // Only TO_READ, READING, READ and DID_NOT_FINISH are offered (see
   // src/lib/readingTrackerFields.ts).
   status     ReadStatus     @default(TO_READ)
-  // 1 to 5, like Book.rating.
-  rating     Int?
+  // 0.5 to 5 in half-star steps. Unlike Book.rating (whole stars), so a
+  // half-star rating from another app keeps its half.
+  rating     Float?
   source     ReadingSource?
   // The day the owner finished it, a calendar date with no time of day.
   finishedOn DateTime?      @db.Date

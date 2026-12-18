@@ -12,9 +12,12 @@ import {
 import { ReadingEntryForm } from "@/components/ReadingEntryForm";
 import { ReadingNav } from "@/components/ReadingEntryList";
 import { SavedNotice } from "@/components/SavedNotice";
-import { ratingStars } from "@/components/ReadingProgressFields";
 import { dateInputValue } from "@/lib/preorderFields";
-import { READING_STATUS_LABELS } from "@/lib/readingTrackerFields";
+import {
+  formatReadingRating,
+  READING_STATUS_LABELS,
+  readingRatingStars,
+} from "@/lib/readingTrackerFields";
 import { Button } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +54,9 @@ export default async function ReadingEntryPage({
           {READING_STATUS_LABELS[entry.status] ?? entry.status}
         </Sticker>
         {entry.rating !== null && (
-          <span aria-label={`Rated ${entry.rating} of 5`}>{ratingStars(entry.rating)}</span>
+          <span aria-label={`Rated ${formatReadingRating(entry.rating)} of 5`}>
+            {readingRatingStars(entry.rating)}
+          </span>
         )}
       </p>
       <ReadingNav current={null} />

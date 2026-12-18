@@ -9,6 +9,7 @@ import {
   PREORDER_STATUS_LABELS,
 } from "@/lib/preorderFields";
 import {
+  IMPORT_MAX_ROWS,
   READING_FIELD_HINTS,
   READING_SOURCE_OPTIONS,
   READING_STATUS_OPTIONS,
@@ -307,10 +308,52 @@ export default function HelpPage() {
         <p>
           Status is a dropdown with these choices:{" "}
           {READING_STATUS_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}. Rating is a
-          dropdown from 1 to 5 stars, or Unrated. Source is a dropdown with these choices:{" "}
+          dropdown from half a star to 5 stars in half-star steps (0.5, 1, 1.5 ... 5), or Unrated. Source is a dropdown with these choices:{" "}
           {READING_SOURCE_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}. Finished on
           is a date field (YYYY-MM-DD).
         </p>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="reading-import">
+        <h2 id="reading-import" className={h2Class}>
+          Add many books to the reading tracker at once (import)
+        </h2>
+        <p>
+          Go to{" "}
+          <Link href="/reading/import" className="text-link underline">/reading/import</Link>. Choose a
+          CSV or JSON file, or paste the rows into the box, then press <strong>Preview</strong>. The
+          preview runs every check and saves nothing. When it looks right, press{" "}
+          <strong>Import</strong>. Both show a report of what was (or would be) added, what was
+          skipped and why, and any rows with a problem. Up to {IMPORT_MAX_ROWS} books and about 1 MB
+          of text at a time.
+        </p>
+        <p>
+          CSV needs a first row naming the columns; JSON is a list of objects with the same names.
+          Only <code>title</code> is required. The columns are <code>title</code>,{" "}
+          <code>author</code>, <code>status</code>, <code>rating</code>, <code>source</code>,{" "}
+          <code>finishedOn</code> and <code>notes</code>; other columns are ignored and listed in the
+          report. Status takes the choices above or words like Finished, Want to Read, Currently
+          Reading or DNF, and an empty status means To Read. Rating takes 0.5 to 5 in half-star steps
+          (0 or empty means Unrated). Source takes the choices above; empty means Not set. Finished
+          on takes YYYY-MM-DD or M/D/YYYY.
+        </p>
+        <ul className={listClass}>
+          <li>
+            A book already in the catalog (any status) or already in the reading tracker is skipped.
+            The same title by the same author counts, including a title with or without its series
+            in brackets.
+          </li>
+          <li>
+            A book that only might be one of those is skipped and listed as unclear, never guessed:
+            a similar title by the same author, the same title with an author missing, or a graphic
+            novel or manga of a book that&apos;s there.
+          </li>
+          <li>The same title by a different author is a different book and is added.</li>
+          <li>
+            Imported books are never linked to a catalog book and never add copies or purchases. Link
+            one from its own page if needed.
+          </li>
+        </ul>
       </section>
 
       <section className={sectionClass} aria-labelledby="after-saving">
