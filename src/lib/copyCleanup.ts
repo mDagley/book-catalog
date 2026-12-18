@@ -120,11 +120,13 @@ export function getCopyCleanupPlan(): Promise<CopyCleanupPlan> {
 // more "Other" copies is locked (FOR UPDATE) until the transaction ends, so
 // an edit or delete of one of those copies, the kept one included, waits
 // until the cleanup is done and can't change a copy between the check and
-// the delete. Only books whose copies were all locked are changed.
+// the delete. A book is changed only when every copy the plan saw was one
+// of the locked copies, so a copy added or changed to "Other" after the lock
+// leaves that book alone until the next press.
 export async function collapseIdenticalOtherCopies(): Promise<{ books: number; copiesRemoved: number }> {
   return prisma.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<{ bookId: string }[]>`
-      SELECT "bookId" FROM "PhysicalCopy"
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "PhysicalCopy"
       WHERE "bookId" IN (
         SELECT "bookId" FROM "PhysicalCopy"
         WHERE "format" = 'OTHER'
@@ -132,9 +134,11 @@ export async function collapseIdenticalOtherCopies(): Promise<{ books: number; c
         HAVING count(*) > 1
       )
       FOR UPDATE`;
-    const lockedBookIds = new Set(locked.map((row) => row.bookId));
+    const lockedIds = new Set(locked.map((row) => row.id));
     const plan = await buildPlan(tx);
-    const collapsible = plan.collapsible.filter((book) => lockedBookIds.has(book.bookId));
+    const collapsible = plan.collapsible.filter((book) =>
+      [book.keepId, ...book.removeIds].every((id) => lockedIds.has(id)),
+    );
     let copiesRemoved = 0;
     for (const book of collapsible) {
       const { count } = await tx.physicalCopy.deleteMany({
