@@ -171,7 +171,9 @@ export default function HelpPage() {
             Read date (a date field, name=&quot;finishedOn&quot;) is when the book was read. Left
             blank, the date the book was finished in Audiobookshelf is used, when there is one. The{" "}
             <Link href="/stats" className="text-link underline">Stats page</Link> counts finished
-            books by year and month from it. Genre and language (name=&quot;genre&quot; and
+            books by year and month from it. Its{" "}
+            <Link href="/covers" className="text-link underline">Missing covers</Link> page counts
+            books and to-buy rows with no cover, grouped by why, and changes nothing. Genre and language (name=&quot;genre&quot; and
             name=&quot;language&quot;) are free text, saved together with one Save button.
           </li>
           <li>
