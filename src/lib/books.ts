@@ -227,6 +227,10 @@ function isAllowedCoverHost(hostname: string): boolean {
 // rejecting a redirect chain past the first hop.
 const MAX_COVER_FETCH_REDIRECTS = 3;
 
+// A deadline for the whole download, every redirect hop and the body read
+// included, so a slow image host can't hold up a cover lookup run.
+export const COVER_FETCH_TIMEOUT_MS = 20_000;
+
 function isAllowedCoverUrl(url: string): boolean {
   try {
     const { hostname, protocol } = new URL(url);
@@ -240,6 +244,7 @@ export async function saveCoverFromUrl(
   url: string,
 ): Promise<{ coverImagePath: string } | { error: string; reason?: "unsupported_format" }> {
   try {
+    const signal = AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS);
     let currentUrl = url;
 
     for (let redirects = 0; ; redirects++) {
@@ -247,7 +252,7 @@ export async function saveCoverFromUrl(
         return { error: "Unsupported cover image host" };
       }
 
-      const response = await fetch(currentUrl, { redirect: "manual" });
+      const response = await fetch(currentUrl, { redirect: "manual", signal });
       // Only the status codes that actually carry Location-header redirect
       // semantics — a blanket 3xx check would also match 304 Not Modified
       // (no Location header, different meaning entirely) and incorrectly

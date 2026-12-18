@@ -11,6 +11,10 @@ export interface IsbnLookupResult {
   failed?: true;
 }
 
+// A deadline for the whole request, body included, so a slow Open Library
+// response can't hold up the 30-minute job that runs the cover lookups.
+export const ISBN_LOOKUP_TIMEOUT_MS = 15_000;
+
 const EMPTY_RESULT: IsbnLookupResult = {
   title: null,
   author: null,
@@ -24,7 +28,7 @@ export async function lookupIsbn(isbn: string): Promise<IsbnLookupResult> {
     const url = `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(
       isbn,
     )}&format=json&jscmd=data`;
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(ISBN_LOOKUP_TIMEOUT_MS) });
     if (!response.ok) {
       return { ...EMPTY_RESULT, failed: true };
     }

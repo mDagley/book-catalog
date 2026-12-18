@@ -126,6 +126,16 @@ model PhysicalCopy {
   publishYear    Int?
   specialNotes   String?
   coverImagePath String?
+  // Set on a book's oldest print copy when the catalog cover lookup
+  // (src/lib/catalogCovers.ts) has tried Open Library for it, whether or not
+  // a cover was found. coverCheckedIsbn is the normalized ISBN that was
+  // looked up, so a book is looked up once per ISBN: correcting the ISBN
+  // makes it eligible again. The reason says why no cover was saved:
+  // lookup_failed, not_found, download_failed or unsupported_format; null
+  // when one was saved.
+  coverCheckedAt          DateTime?
+  coverCheckedIsbn        String?
+  coverFetchFailureReason String?
   // This edition's own ISBN (see Book.isbn).
   isbn           String?
   createdAt      DateTime @default(now())

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
@@ -115,6 +115,38 @@ describe("updateCopyData", () => {
       selectedCoverSource: undefined,
     });
     expect(result).toEqual({ error: "A valid format is required" });
+  });
+
+  it("doesn't undo a cover saved between its read and its write when no cover was picked", async () => {
+    const bookId = await createTestBook();
+    const [existingCopy] = await prisma.physicalCopy.findMany({ where: { bookId } });
+    // The background cover lookup (catalogCovers.ts) saves a cover after
+    // updateCopyData has read the copy but before it writes.
+    const update = prisma.physicalCopy.update.bind(prisma.physicalCopy);
+    const spy = vi.spyOn(prisma.physicalCopy, "update").mockImplementationOnce((async (
+      args: Parameters<typeof update>[0],
+    ) => {
+      await prisma.$executeRaw`UPDATE "PhysicalCopy" SET "coverImagePath" = 'test-looked-up.jpg' WHERE id = ${existingCopy.id}`;
+      return update(args);
+    }) as unknown as typeof prisma.physicalCopy.update);
+
+    try {
+      const result = await updateCopyData(existingCopy.id, {
+        format: "HARDCOVER",
+        publisher: "",
+        publishYear: "",
+        specialNotes: "",
+        selectedCoverDataUrl: "",
+        selectedCoverSource: undefined,
+      });
+      expect(result).toEqual({ ok: true });
+    } finally {
+      spy.mockRestore();
+    }
+
+    const updated = await prisma.physicalCopy.findUnique({ where: { id: existingCopy.id } });
+    expect(updated?.format).toBe("HARDCOVER");
+    expect(updated?.coverImagePath).toBe("test-looked-up.jpg");
   });
 
   it("sets a cover on a copy that has none yet", async () => {

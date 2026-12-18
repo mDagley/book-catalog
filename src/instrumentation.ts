@@ -7,6 +7,7 @@ export async function register() {
   const cron = await import("node-cron");
   const { syncAbsCache } = await import("@/lib/absSync");
   const { fetchMissingTbrCovers } = await import("@/lib/tbrCovers");
+  const { fetchMissingCatalogCovers, CATALOG_JOB_DEADLINE_MS } = await import("@/lib/catalogCovers");
   const { findRetailerMatches, scrapePrices, getPriceDrops } = await import("@/lib/priceTracking");
   const { sendPriceDropDigest } = await import("@/lib/emailDigest");
   const { tryAcquirePriceTrackingLock, releasePriceTrackingLock } = await import(
@@ -28,6 +29,7 @@ export async function register() {
   cron.schedule(
     "*/30 * * * *",
     async () => {
+      const jobStartedAt = Date.now();
       const absUrl = process.env.ABS_URL;
       const absToken = process.env.ABS_TOKEN;
       if (!absUrl || !absToken) {
@@ -47,6 +49,15 @@ export async function register() {
         await fetchMissingTbrCovers();
       } catch (error) {
         console.error("Scheduled TBR cover fetch failed:", error);
+      }
+
+      // Catalog books with print copies, an ISBN and no cover (issue #80).
+      try {
+        // Measured from the start of this whole job, so the catalog lookups
+        // never push it into the next 30-minute tick.
+        await fetchMissingCatalogCovers(jobStartedAt + CATALOG_JOB_DEADLINE_MS);
+      } catch (error) {
+        console.error("Scheduled catalog cover fetch failed:", error);
       }
     },
     { noOverlap: true },

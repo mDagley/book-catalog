@@ -80,11 +80,14 @@ export async function updateCopyData(
     return coverResult;
   }
 
+  // The cover is written only when a new one was picked. Writing back the
+  // value read above would undo a cover the background cover lookup
+  // (catalogCovers.ts) saved between that read and this update.
   await prisma.physicalCopy.update({
     where: { id: copyId },
     data: {
       ...parsed,
-      coverImagePath: coverResult.coverImagePath,
+      ...(input.selectedCoverDataUrl ? { coverImagePath: coverResult.coverImagePath } : {}),
       ...(isbn !== undefined ? { isbn } : {}),
     },
   });

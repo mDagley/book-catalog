@@ -62,7 +62,9 @@ export default async function CoversPage() {
         </Link>
       </div>
       <p className="mb-4 text-sm text-foreground-muted">
-        Counts only. Nothing on this page looks up or changes a cover.{" "}
+        Counts only. Nothing on this page looks up or changes a cover. Every 30 minutes the app
+        looks up covers on Open Library for up to 25 to-buy books and up to 25 catalog books that
+        have an ISBN and no cover.{" "}
         {report.uploadsFolder === "found"
           ? `The uploads folder holds ${report.storedFiles.toLocaleString()} cover files.`
           : report.uploadsFolder === "missing"
