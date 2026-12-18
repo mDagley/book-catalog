@@ -24,6 +24,8 @@ export const SAVED_MESSAGES = {
   "tbr-added": "Saved. The book was added to your TBR as a book to buy.",
   "tbr-removed": "Removed. The book was taken off your TBR.",
   "tbr-not-removed": "Nothing was removed. That book was already gone from your TBR.",
+  "copies-collapsed": "Removed. Each of those books now has one copy instead of several identical ones.",
+  "copies-not-collapsed": "Nothing was removed. No book had identical extra copies left.",
   "read-status": "Saved. The read status was updated.",
   rating: "Saved. The rating was updated.",
   "read-status-synced": "Saved. Audiobookshelf will manage the read status again.",
