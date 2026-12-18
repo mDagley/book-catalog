@@ -1,0 +1,127 @@
+import { describe, it, expect, afterEach, beforeAll } from "vitest";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { prisma } from "@/lib/prisma";
+import { getCoverReport } from "@/lib/coverReport";
+
+const UPLOADS = process.env.UPLOADS_DIR ?? "./uploads";
+const PRESENT = "aaaaaaaa-0000-4000-8000-000000000001.jpg";
+const GONE = "aaaaaaaa-0000-4000-8000-000000000002.jpg";
+
+beforeAll(async () => {
+  await mkdir(UPLOADS, { recursive: true });
+});
+
+afterEach(async () => {
+  const where = { book: { title: { startsWith: "Test Covers" } } };
+  await prisma.physicalCopy.deleteMany({ where });
+  await prisma.ebookCopy.deleteMany({ where });
+  await prisma.audiobookCopy.deleteMany({ where });
+  await prisma.book.deleteMany({ where: { title: { startsWith: "Test Covers" } } });
+  await prisma.goodreadsTbrItem.deleteMany({ where: { title: { startsWith: "Test Covers" } } });
+  await rm(path.join(UPLOADS, PRESENT), { force: true });
+});
+
+function cause(list: { causes: { key: string; count: number; examples: { title: string }[] }[] }, key: string) {
+  return list.causes.find((c) => c.key === key)!;
+}
+
+describe("getCoverReport catalog", () => {
+  it("sorts books with no cover by why", async () => {
+    await writeFile(path.join(UPLOADS, PRESENT), "x");
+    await prisma.book.create({
+      data: { title: "Test Covers Has Cover", copies: { create: { format: "PAPERBACK", coverImagePath: PRESENT } } },
+    });
+    await prisma.book.create({
+      data: { title: "Test Covers File Gone", copies: { create: { format: "PAPERBACK", coverImagePath: GONE } } },
+    });
+    await prisma.book.create({
+      data: { title: "Test Covers Print Isbn", copies: { create: { format: "PAPERBACK", isbn: "9780000000001" } } },
+    });
+    await prisma.book.create({
+      data: { title: "Test Covers Print Bare", copies: { create: { format: "HARDCOVER" } } },
+    });
+    await prisma.book.create({
+      data: { title: "Test Covers Ebook Waiting", ebookCopies: { create: { absItemId: "test-covers-1" } } },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Audio Not Found",
+        audiobookCopies: { create: { absItemId: "test-covers-2", coverCheckedAt: new Date() } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Ebook Unsupported",
+        ebookCopies: {
+          create: {
+            absItemId: "test-covers-3",
+            coverCheckedAt: new Date(),
+            coverFetchFailureReason: "unsupported_format",
+          },
+        },
+      },
+    });
+    await prisma.book.create({ data: { title: "Test Covers No Copies" } });
+
+    const { catalog, uploadsFolderFound } = await getCoverReport();
+
+    expect(uploadsFolderFound).toBe(true);
+    expect(catalog.total).toBe(8);
+    expect(catalog.withCover).toBe(1);
+    expect(catalog.fileMissing).toBe(1);
+    expect(catalog.missing).toBe(6);
+    expect(cause(catalog, "fileMissing").examples[0].title).toBe("Test Covers File Gone");
+    expect(cause(catalog, "printWithIsbn").examples[0].title).toBe("Test Covers Print Isbn");
+    expect(cause(catalog, "printNoIsbn").examples[0].title).toBe("Test Covers Print Bare");
+    expect(cause(catalog, "digitalWaiting").examples[0].title).toBe("Test Covers Ebook Waiting");
+    expect(cause(catalog, "digitalNotFound").examples[0].title).toBe("Test Covers Audio Not Found");
+    expect(cause(catalog, "digitalUnsupported").examples[0].title).toBe("Test Covers Ebook Unsupported");
+    expect(cause(catalog, "noCopies").count).toBe(1);
+  });
+
+  it("keeps at most five examples per cause but counts them all", async () => {
+    for (let i = 0; i < 7; i++) {
+      await prisma.book.create({ data: { title: `Test Covers Many ${i}`, copies: { create: { format: "PAPERBACK" } } } });
+    }
+    const { catalog } = await getCoverReport();
+    const printNoIsbn = cause(catalog, "printNoIsbn");
+    expect(printNoIsbn.count).toBe(7);
+    expect(printNoIsbn.examples).toHaveLength(5);
+  });
+});
+
+describe("getCoverReport to-buy list", () => {
+  it("counts unowned rows by why and skips owned ones", async () => {
+    await writeFile(path.join(UPLOADS, PRESENT), "x");
+    const checked = new Date();
+    await prisma.goodreadsTbrItem.createMany({
+      data: [
+        { title: "Test Covers TBR Has", coverImagePath: PRESENT },
+        { title: "Test Covers TBR Gone", coverImagePath: GONE },
+        { title: "Test Covers TBR No Isbn" },
+        { title: "Test Covers TBR Waiting", isbn: "9780000000002" },
+        { title: "Test Covers TBR Not Found", isbn: "9780000000003", coverCheckedAt: checked },
+        {
+          title: "Test Covers TBR Unsupported",
+          isbn: "9780000000004",
+          coverCheckedAt: checked,
+          coverFetchFailureReason: "unsupported_format",
+        },
+        { title: "Test Covers TBR Owned", owned: true },
+      ],
+    });
+
+    const { toBuy } = await getCoverReport();
+
+    expect(toBuy.total).toBe(6);
+    expect(toBuy.withCover).toBe(1);
+    expect(toBuy.fileMissing).toBe(1);
+    expect(toBuy.missing).toBe(4);
+    expect(cause(toBuy, "noIsbn").examples[0].title).toBe("Test Covers TBR No Isbn");
+    expect(cause(toBuy, "waiting").count).toBe(1);
+    expect(cause(toBuy, "notFound").count).toBe(1);
+    expect(cause(toBuy, "unsupported").count).toBe(1);
+    expect(cause(toBuy, "noIsbn").examples[0]).toMatchObject({ href: "/tbr?q=Test%20Covers%20TBR%20No%20Isbn" });
+  });
+});

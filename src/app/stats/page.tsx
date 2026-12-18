@@ -40,9 +40,14 @@ export default async function StatsPage() {
     <main className="mx-auto max-w-2xl p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="page-title font-hand text-4xl text-foreground-strong">Library Stats</h1>
-        <Link href="/" className="text-sm text-link underline">
-          Back to search
-        </Link>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <Link href="/covers" className="text-link underline">
+            Missing covers
+          </Link>
+          <Link href="/" className="text-link underline">
+            Back to search
+          </Link>
+        </div>
       </div>
 
       <section className="mb-6">

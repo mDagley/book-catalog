@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -75,5 +75,17 @@ export async function deleteCoverImage(filename: string): Promise<void> {
     await rm(path.join(UPLOADS_DIR, filename), { force: true });
   } catch {
     // Ignore — cleanup is best-effort only.
+  }
+}
+
+// Reads the uploads folder once and returns the cover file names in it, for
+// the read-only cover report (src/lib/coverReport.ts). folderFound is false
+// when the folder doesn't exist at all, which is itself worth showing.
+export async function listStoredCoverFiles(): Promise<{ folderFound: boolean; files: Set<string> }> {
+  try {
+    const names = await readdir(UPLOADS_DIR);
+    return { folderFound: true, files: new Set(names.filter((n) => SAFE_COVER_FILENAME.test(n))) };
+  } catch {
+    return { folderFound: false, files: new Set() };
   }
 }

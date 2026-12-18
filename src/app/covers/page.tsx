@@ -1,0 +1,74 @@
+import Link from "next/link";
+import { getCoverReport, type CoverListReport } from "@/lib/coverReport";
+import { StatTile } from "@/components/StatTile";
+import { TicketCard } from "@/components/ui/TicketCard";
+
+export const dynamic = "force-dynamic";
+
+function CoverList({ title, report, unit }: { title: string; report: CoverListReport; unit: string }) {
+  const causes = report.causes.filter((c) => c.count > 0);
+  return (
+    <section className="mb-6">
+      <h2 className="section-title mb-2 font-display text-lg font-semibold text-foreground-strong">{title}</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile label={unit} value={report.total} />
+        <StatTile label="With a cover" value={report.withCover} />
+        <StatTile label="No cover" value={report.missing} />
+        <StatTile label="Cover file gone" value={report.fileMissing} />
+      </div>
+      {causes.length === 0 ? (
+        <p className="mt-3 text-sm text-foreground-muted">Every one has a cover.</p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {causes.map((cause) => (
+            <li key={cause.key}>
+              <TicketCard as="div" className="p-3">
+                <p className="font-semibold text-foreground-strong">
+                  {cause.count.toLocaleString()} · {cause.label}
+                </p>
+                <ul className="mt-1 space-y-0.5 text-sm">
+                  {cause.examples.map((ex) => (
+                    <li key={ex.id}>
+                      <Link href={ex.href} className="text-link underline">
+                        {ex.title}
+                      </Link>
+                      {ex.author && <span className="text-foreground-muted"> by {ex.author}</span>}
+                    </li>
+                  ))}
+                  {cause.count > cause.examples.length && (
+                    <li className="text-foreground-muted">
+                      and {(cause.count - cause.examples.length).toLocaleString()} more
+                    </li>
+                  )}
+                </ul>
+              </TicketCard>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export default async function CoversPage() {
+  const report = await getCoverReport();
+
+  return (
+    <main className="mx-auto max-w-2xl p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="page-title font-hand text-4xl text-foreground-strong">Missing Covers</h1>
+        <Link href="/stats" className="text-sm text-link underline">
+          Back to stats
+        </Link>
+      </div>
+      <p className="mb-4 text-sm text-foreground-muted">
+        Counts only. Nothing on this page looks up or changes a cover.{" "}
+        {report.uploadsFolderFound
+          ? `The uploads folder holds ${report.storedFiles.toLocaleString()} cover files.`
+          : "The uploads folder wasn't found, so every saved cover file is missing."}
+      </p>
+      <CoverList title="Catalog" report={report.catalog} unit="Books" />
+      <CoverList title="To-buy list" report={report.toBuy} unit="Not yet owned" />
+    </main>
+  );
+}
