@@ -47,6 +47,20 @@ describe("addManualTbrItem", () => {
     expect(row.isbn).toBeNull();
   });
 
+  it("refuses a book already saved with a series ending on its title (issue #86)", async () => {
+    await prisma.goodreadsTbrItem.create({
+      data: { title: "Test Manual TBR Moss (Moss Series, #1)", author: "Rebecca Thorne" },
+    });
+    const result = await addManualTbrItem({ title: "Test Manual TBR Moss", author: "Rebecca Thorne", isbn: "" });
+    expect(result).toEqual({ error: '"Test Manual TBR Moss (Moss Series, #1)" is already on your TBR.' });
+  });
+
+  it("still adds the next volume when only the series number differs", async () => {
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test Manual TBR Saga (Saga, #1)" } });
+    const result = await addManualTbrItem({ title: "Test Manual TBR Saga (Saga, #2)", author: "", isbn: "" });
+    expect(result).toHaveProperty("id");
+  });
+
   it("saves only one row when the same book is added twice at once (issue #78)", async () => {
     const input = { title: "Test Manual TBR Double Tap", author: "Someone", isbn: "" };
     const results = await Promise.all([addManualTbrItem(input), addManualTbrItem(input)]);

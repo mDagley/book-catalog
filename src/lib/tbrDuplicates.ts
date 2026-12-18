@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { normalizeTitle } from "@/lib/matching";
+import { isSameListTitle, listTitleKey, normalizeTitle } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
 import { isbnCompatible, loadCopyIsbnsByBook } from "@/lib/duplicates";
 import { resolveListingCover } from "@/lib/listingCover";
@@ -17,9 +17,11 @@ import { resolveListingCover } from "@/lib/listingCover";
 //   match missed, most often an ISBN match with a differently worded title.
 //
 // The rules are deliberately the exact ones, never the fuzzy tier: the same
-// full title after normalizeTitle (not the stripped titleForms variants,
-// which let two volumes of one series share "mistborn"), with authors that
-// agree when both are entered and no conflicting ISBNs; or a shared ISBN.
+// full title after normalizeTitle, ignoring only a trailing "(Series, #1)"
+// note and never joining two different volume numbers (issue #86); not the
+// stripped titleForms variants, which let two volumes of one series share
+// "mistborn". Authors must agree when both are entered and ISBNs must not
+// conflict; or a shared ISBN.
 // A full-title match can't join two volumes or a novel and its graphic novel
 // adaptation, since their full titles differ. Nothing is merged: a TBR row
 // can only be removed, and a catalog book is only linked to.
@@ -108,7 +110,7 @@ export async function findTbrDuplicateGroups(): Promise<ListDuplicateGroup[]> {
   const booksByTitle = new Map<string, ListDuplicateEntry[]>();
   const booksByIsbn = new Map<string, ListDuplicateEntry[]>();
   for (const book of bookEntries) {
-    const title = normalizeTitle(book.title);
+    const title = listTitleKey(book.title).base;
     if (title) booksByTitle.set(title, [...(booksByTitle.get(title) ?? []), book]);
     for (const isbn of book.isbns) booksByIsbn.set(isbn, [...(booksByIsbn.get(isbn) ?? []), book]);
   }
@@ -132,13 +134,13 @@ export async function findTbrDuplicateGroups(): Promise<ListDuplicateGroup[]> {
   }
   function sameBook(a: ListDuplicateEntry, b: ListDuplicateEntry, viaIsbn: boolean): boolean {
     if (viaIsbn) return true;
-    return authorsAgree(a.author, b.author) && isbnCompatible(a.isbns, b.isbns);
+    return isSameListTitle(a.title, b.title) && authorsAgree(a.author, b.author) && isbnCompatible(a.isbns, b.isbns);
   }
 
   const tbrByTitle = new Map<string, ListDuplicateEntry[]>();
   const tbrByIsbn = new Map<string, ListDuplicateEntry[]>();
   for (const item of tbrEntries) {
-    const title = normalizeTitle(item.title);
+    const title = listTitleKey(item.title).base;
     // normalizeTitle strips non-ASCII, so two different non-Latin titles can
     // both come out "" -- never a match on that.
     if (title) {

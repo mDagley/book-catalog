@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  isSameListTitle,
+  listTitleKey,
   normalizeTitle,
   stripSeriesSuffix,
   titleForms,
@@ -375,5 +377,23 @@ describe("isAdaptation", () => {
     expect(isAdaptation("Dungeon Crawler Carl: The Graphic Novel Vol. 1")).toBe(true);
     expect(isAdaptation("Fullmetal Alchemist (The Manga)")).toBe(true);
     expect(isAdaptation("Dungeon Crawler Carl")).toBe(false);
+  });
+});
+
+describe("listTitleKey and isSameListTitle", () => {
+  it("drops a Goodreads series note and keeps its number", () => {
+    expect(listTitleKey("Moss'd in Space (Moss'd in Space, #1)")).toEqual({ base: "mossd in space", volume: "1" });
+    expect(listTitleKey("Moss'd in Space")).toEqual({ base: "mossd in space", volume: null });
+  });
+
+  it("leaves other parentheses alone", () => {
+    expect(listTitleKey("Dune (Deluxe Edition)").base).toBe("dune deluxe edition");
+  });
+
+  it("matches with or without the note, but not two different volumes", () => {
+    expect(isSameListTitle("Moss'd in Space (Moss'd in Space, #1)", "Moss'd in Space")).toBe(true);
+    expect(isSameListTitle("Saga (Saga, #1)", "Saga (Saga, #2)")).toBe(false);
+    expect(isSameListTitle("Saga (Saga, #1.5)", "Saga (Saga, #1.5)")).toBe(true);
+    expect(isSameListTitle("Mistborn: The Final Empire", "Mistborn: The Well of Ascension")).toBe(false);
   });
 });

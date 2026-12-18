@@ -44,6 +44,27 @@ export function stripSeriesSuffix(title: string): string {
   return result.trim();
 }
 
+// A trailing Goodreads-style series note, "Title (Series, #1)". Kept apart
+// from stripSeriesSuffix, which also strips ": X, Book N" endings and so can
+// make two volumes of one series look alike. Used by the exact to-buy list
+// duplicate checks (issue #86), which must still tell volumes apart.
+const SERIES_PARENTHETICAL = /\s*\([^()]*#\s*(\d+(?:\.\d+)?)\s*\)\s*$/;
+
+export function listTitleKey(title: string): { base: string; volume: string | null } {
+  const match = SERIES_PARENTHETICAL.exec(title);
+  const stripped = match ? title.slice(0, match.index) : title;
+  return { base: normalizeTitle(stripped), volume: match ? match[1] : null };
+}
+
+// True when two titles are the same book once a "(Series, #N)" ending is
+// ignored on either side, unless both carry a volume number and they differ.
+export function isSameListTitle(a: string, b: string): boolean {
+  const ka = listTitleKey(a);
+  const kb = listTitleKey(b);
+  if (!ka.base || ka.base !== kb.base) return false;
+  return ka.volume === null || kb.volume === null || ka.volume === kb.volume;
+}
+
 export function titleForms(title: string): string[] {
   const forms = new Set<string>();
   const stripped = stripSeriesSuffix(title);

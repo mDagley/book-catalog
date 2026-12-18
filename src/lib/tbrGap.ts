@@ -1,6 +1,6 @@
 import type { TbrPriority } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { isTitleMatch, normalizeTitle } from "@/lib/matching";
+import { isTitleMatch, listTitleKey, normalizeTitle } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
 import { letterBucket, sortLetters } from "@/lib/alphabetize";
 
@@ -28,8 +28,9 @@ export interface TbrGapItem {
   // The day it comes out, when known (a UTC-midnight Date for a DATE column).
   releaseDate: Date | null;
   // True when another not-yet-owned TBR row has the same title (compared
-  // after normalizeTitle). The catalog's duplicates check only looks at
-  // books, never TBR rows, so the TBR page labels these itself (issue #78).
+  // after normalizeTitle, ignoring a "(Series, #1)" ending; issue #86). The
+  // catalog's duplicates check only looks at books, never TBR rows, so the
+  // TBR page labels these itself (issue #78).
   onListTwice: boolean;
   retailerMatches: TbrGapRetailerMatch[];
 }
@@ -153,7 +154,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
   // is labelled even when only one of the pair matches the search.
   const titleCounts = new Map<string, number>();
   for (const tbr of tbrItems) {
-    const key = normalizeTitle(tbr.title);
+    const key = listTitleKey(tbr.title).base;
     titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
   }
 
@@ -170,7 +171,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       addedManually: tbr.source === "MANUAL",
       priority: tbr.priority,
       releaseDate: tbr.releaseDate,
-      onListTwice: (titleCounts.get(normalizeTitle(tbr.title)) ?? 0) > 1,
+      onListTwice: (titleCounts.get(listTitleKey(tbr.title).base) ?? 0) > 1,
       retailerMatches: tbr.retailerMatches.map((m) => ({
         id: m.id,
         retailer: m.retailer,

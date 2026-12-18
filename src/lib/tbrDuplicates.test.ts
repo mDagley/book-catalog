@@ -40,6 +40,24 @@ describe("findTbrDuplicateGroups", () => {
     );
   });
 
+  it("groups a to-buy book saved with and without a series ending (issue #86)", async () => {
+    const a = await prisma.goodreadsTbrItem.create({
+      data: { title: `${PREFIX} Mossd in Space (Mossd in Space, #1)`, author: "Rebecca Thorne" },
+    });
+    const b = await prisma.goodreadsTbrItem.create({
+      data: { title: `${PREFIX} Mossd in Space`, author: "Rebecca Thorne", source: "MANUAL" },
+    });
+    const groups = await groupsFor(`${PREFIX} Mossd`);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].entries.map((e) => e.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it("keeps apart two volumes that differ only in their series number", async () => {
+    await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Saga (Saga, #1)` } });
+    await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Saga (Saga, #2)` } });
+    expect(await groupsFor(`${PREFIX} Saga`)).toEqual([]);
+  });
+
   it("keeps apart same-titled books by different authors, and owned rows", async () => {
     await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Echo`, author: "One Author" } });
     await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Echo`, author: "Another Author" } });
