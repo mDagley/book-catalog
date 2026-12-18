@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { isTitleMatch, normalizeTitle } from "@/lib/matching";
 import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import { deleteCoverImage } from "@/lib/coverStorage";
+import { parseDateOnly } from "@/lib/preorderFields";
 
 // Adding and removing TBR books in the app. New rows live in the same
 // GoodreadsTbrItem table as the rows the Goodreads sync brought in before it
@@ -16,6 +17,8 @@ export interface ManualTbrInput {
   isbn: string;
   // "HIGH", "MEDIUM", "LOW", or "" (or left out) for not set.
   priority?: string;
+  // "YYYY-MM-DD", or "" (or left out) when not known.
+  releaseDate?: string;
 }
 
 export const TBR_PRIORITY_VALUES = ["HIGH", "MEDIUM", "LOW"] as const satisfies readonly TbrPriority[];
@@ -45,6 +48,15 @@ export async function setTbrPriorityById(id: string, raw: string): Promise<boole
   return count > 0;
 }
 
+// Sets or clears one TBR row's release date ("YYYY-MM-DD", or "" to clear).
+// Returns false when there was no row with that id or the date isn't real.
+export async function setTbrReleaseDateById(id: string, raw: string): Promise<boolean> {
+  const releaseDate = parseDateOnly(raw, "Release date");
+  if (releaseDate !== null && !(releaseDate instanceof Date)) return false;
+  const { count } = await prisma.goodreadsTbrItem.updateMany({ where: { id }, data: { releaseDate } });
+  return count > 0;
+}
+
 export type AddManualTbrResult =
   | { error: string }
   // `alreadyOwnedAs` is set when the new row matched a book already in the
@@ -54,7 +66,25 @@ export type AddManualTbrResult =
   // swallowing it.
   | { id: string; alreadyOwnedAs: string | null };
 
-export async function addManualTbrItem(input: ManualTbrInput): Promise<AddManualTbrResult> {
+// Adds run one at a time. The duplicate check below and the insert after it
+// are two separate queries with no unique constraint behind them (titles are
+// matched after normalizeTitle, which the database can't index), so two
+// submits close together -- a double tap, or a submit before the page has
+// finished loading -- could both pass the check and save the same book twice.
+// That is how "Yesteryear" ended up on the list twice (issue #78). An
+// in-process queue is enough because the app runs as a single Node process,
+// the same assumption src/lib/priceTrackingLock.ts makes, and it avoids
+// holding a database transaction open across the checks.
+let addQueue: Promise<unknown> = Promise.resolve();
+
+export function addManualTbrItem(input: ManualTbrInput): Promise<AddManualTbrResult> {
+  const run = addQueue.then(() => addManualTbrItemNow(input));
+  // A failed add must not stop the adds queued behind it.
+  addQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function addManualTbrItemNow(input: ManualTbrInput): Promise<AddManualTbrResult> {
   const title = input.title.trim();
   const author = input.author.trim() || null;
   const rawIsbn = input.isbn.trim();
@@ -69,6 +99,10 @@ export async function addManualTbrItem(input: ManualTbrInput): Promise<AddManual
   const priority = parseTbrPriority(input.priority ?? "");
   if (priority === undefined) {
     return { error: "Pick high, medium, low, or no priority." };
+  }
+  const releaseDate = parseDateOnly(input.releaseDate ?? "", "Release date");
+  if (releaseDate !== null && !(releaseDate instanceof Date)) {
+    return releaseDate;
   }
 
   // One TBR list, so no second row for a book that's already on it, whether
@@ -94,7 +128,7 @@ export async function addManualTbrItem(input: ManualTbrInput): Promise<AddManual
   const ownedMatch = books.find((book) => isTitleMatch(title, book.title)) ?? null;
 
   const created = await prisma.goodreadsTbrItem.create({
-    data: { title, author, isbn, priority, source: "MANUAL", owned: ownedMatch !== null },
+    data: { title, author, isbn, priority, releaseDate, source: "MANUAL", owned: ownedMatch !== null },
     select: { id: true },
   });
   return { id: created.id, alreadyOwnedAs: ownedMatch?.title ?? null };

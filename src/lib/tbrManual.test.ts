@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { saveCoverImage } from "@/lib/coverStorage";
-import { addManualTbrItem, removeTbrItemById } from "@/lib/tbrManual";
+import { addManualTbrItem, removeTbrItemById, setTbrReleaseDateById } from "@/lib/tbrManual";
 import { getTbrGap } from "@/lib/tbrGap";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -45,6 +45,55 @@ describe("addManualTbrItem", () => {
     });
     expect(row.author).toBeNull();
     expect(row.isbn).toBeNull();
+  });
+
+  it("saves only one row when the same book is added twice at once (issue #78)", async () => {
+    const input = { title: "Test Manual TBR Double Tap", author: "Someone", isbn: "" };
+    const results = await Promise.all([addManualTbrItem(input), addManualTbrItem(input)]);
+
+    expect(results.filter((r) => "id" in r)).toHaveLength(1);
+    expect(results.filter((r) => "error" in r)).toEqual([
+      { error: '"Test Manual TBR Double Tap" is already on your TBR.' },
+    ]);
+    expect(
+      await prisma.goodreadsTbrItem.count({ where: { title: "Test Manual TBR Double Tap" } }),
+    ).toBe(1);
+  });
+
+  it("keeps adding after an add that failed", async () => {
+    const spy = vi.spyOn(prisma.goodreadsTbrItem, "create").mockRejectedValueOnce(new Error("boom"));
+    await expect(
+      addManualTbrItem({ title: "Test Manual TBR Fails Once", author: "", isbn: "" }),
+    ).rejects.toThrow("boom");
+    spy.mockRestore();
+
+    expect(
+      await addManualTbrItem({ title: "Test Manual TBR After Failure", author: "", isbn: "" }),
+    ).toEqual({ id: expect.any(String), alreadyOwnedAs: null });
+  });
+
+  it("stores a release date, and rejects one that isn't a real date", async () => {
+    await addManualTbrItem({
+      title: "Test Manual TBR Release Date",
+      author: "",
+      isbn: "",
+      releaseDate: "2099-05-04",
+    });
+    const row = await prisma.goodreadsTbrItem.findFirstOrThrow({
+      where: { title: "Test Manual TBR Release Date" },
+    });
+    expect(row.releaseDate).toEqual(new Date("2099-05-04T00:00:00Z"));
+    const [listed] = await getTbrGap("Test Manual TBR Release Date");
+    expect(listed.releaseDate).toEqual(new Date("2099-05-04T00:00:00Z"));
+
+    expect(
+      await addManualTbrItem({
+        title: "Test Manual TBR Bad Release Date",
+        author: "",
+        isbn: "",
+        releaseDate: "2099-02-30",
+      }),
+    ).toEqual({ error: "Release date must be a real date" });
   });
 
   it("requires a title", async () => {
@@ -154,5 +203,26 @@ describe("removeTbrItemById", () => {
 
   it("returns false for an id that doesn't exist", async () => {
     expect(await removeTbrItemById("does-not-exist")).toBe(false);
+  });
+});
+
+describe("setTbrReleaseDateById", () => {
+  it("sets, clears and refuses a release date", async () => {
+    const row = await prisma.goodreadsTbrItem.create({ data: { title: "Test Manual TBR Set Date" } });
+
+    expect(await setTbrReleaseDateById(row.id, "2099-07-01")).toBe(true);
+    expect((await prisma.goodreadsTbrItem.findUniqueOrThrow({ where: { id: row.id } })).releaseDate).toEqual(
+      new Date("2099-07-01T00:00:00Z"),
+    );
+
+    expect(await setTbrReleaseDateById(row.id, "not a date")).toBe(false);
+    expect((await prisma.goodreadsTbrItem.findUniqueOrThrow({ where: { id: row.id } })).releaseDate).toEqual(
+      new Date("2099-07-01T00:00:00Z"),
+    );
+
+    expect(await setTbrReleaseDateById(row.id, "")).toBe(true);
+    expect((await prisma.goodreadsTbrItem.findUniqueOrThrow({ where: { id: row.id } })).releaseDate).toBeNull();
+
+    expect(await setTbrReleaseDateById("no-such-row", "2099-07-01")).toBe(false);
   });
 });

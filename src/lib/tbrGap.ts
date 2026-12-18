@@ -25,6 +25,8 @@ export interface TbrGapItem {
   addedManually: boolean;
   // High, medium or low, set on the TBR page; null when not set.
   priority: TbrPriority | null;
+  // The day it comes out, when known (a UTC-midnight Date for a DATE column).
+  releaseDate: Date | null;
   retailerMatches: TbrGapRetailerMatch[];
 }
 
@@ -124,6 +126,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       isbn: true,
       source: true,
       priority: true,
+      releaseDate: true,
       retailerMatches: {
         // A rejected match is a settled decision -- it should never render
         // as a confirm/reject prompt (already decided) or a price badge,
@@ -154,6 +157,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       isbn: tbr.isbn,
       addedManually: tbr.source === "MANUAL",
       priority: tbr.priority,
+      releaseDate: tbr.releaseDate,
       retailerMatches: tbr.retailerMatches.map((m) => ({
         id: m.id,
         retailer: m.retailer,

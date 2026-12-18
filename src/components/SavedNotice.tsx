@@ -33,12 +33,16 @@ export const SAVED_MESSAGES = {
   "genre-invalid": "Nothing was saved. Genre and language must be 100 characters or fewer.",
   "tbr-priority": "Saved. The TBR priority was updated.",
   "tbr-priority-not-saved": "Nothing was saved. That book is no longer on your TBR.",
+  "tbr-release-date": "Saved. The release date was updated.",
+  "tbr-release-date-not-saved":
+    "Nothing was saved. Check the date, or the book may no longer be on your TBR.",
   "scan-added": "Saved. A copy of that book is now in your catalog. Scan the next one.",
   "candidate-added": "Saved. The book is flagged as a preorder candidate.",
   "candidate-removed": "Removed. The book is no longer a preorder candidate.",
   "candidate-not-removed":
     "Nothing was removed. That book is no longer a candidate, for example because it was already ordered.",
-  "candidate-not-added": "Nothing was flagged. That book was already gone.",
+  "candidate-not-added":
+    "Nothing was flagged. That book was already gone, or its release date isn't in the future.",
   "preorder-added": "Saved. The preorder was added.",
   preorder: "Saved. The preorder was updated.",
   "preorder-received":

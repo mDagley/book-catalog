@@ -7,7 +7,7 @@ import { CoverGridCard } from "@/components/CoverGridCard";
 import { RecomputeOwnershipButton } from "@/components/RecomputeOwnershipButton";
 import { RetailerPriceBadge } from "@/components/RetailerPriceBadge";
 import { RunPriceTrackingButton } from "@/components/RunPriceTrackingButton";
-import { removeTbrItem, setTbrPriority } from "@/lib/actions/tbr";
+import { removeTbrItem, setTbrPriority, setTbrReleaseDate } from "@/lib/actions/tbr";
 import { TBR_PRIORITY_OPTIONS } from "@/components/TbrPriorityOptions";
 import type { TbrPriority } from "@prisma/client";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
@@ -15,7 +15,12 @@ import { TicketCard } from "@/components/ui/TicketCard";
 import { SavedNotice } from "@/components/SavedNotice";
 import { openPreordersByTbrItem } from "@/lib/preorders";
 import { toggleTbrCandidate } from "@/lib/actions/preorders";
-import { PREORDER_STATUS_LABELS } from "@/lib/preorderFields";
+import {
+  PREORDER_STATUS_LABELS,
+  dateInputValue,
+  formatDateOnly,
+  isUnreleased,
+} from "@/lib/preorderFields";
 import type { PreorderStatus } from "@prisma/client";
 import { EmptyState } from "@/components/Kawaii";
 
@@ -33,12 +38,14 @@ function anchorId(letter: string): string {
 // of adding it to the catalog. Books that came from Goodreads can be removed
 // too, since no sync brings them back any more. Books added in the app also
 // get a small "Added here" label. Each book also has a priority picker
-// (high, medium, low or not set) that saves on its own Save button.
+// (high, medium, low or not set) and a release date box, each saving on its
+// own Save button. The release date decides whether the preorder flag shows.
 function TbrItemControls({
   id,
   title,
   addedManually,
   priority,
+  releaseDate,
   query,
   pendingOnly,
 }: {
@@ -46,6 +53,7 @@ function TbrItemControls({
   title: string;
   addedManually: boolean;
   priority: TbrPriority | null;
+  releaseDate: Date | null;
   query: string;
   pendingOnly: boolean;
 }) {
@@ -73,6 +81,25 @@ function TbrItemControls({
           Save
         </button>
       </form>
+      <form action={setTbrReleaseDate.bind(null, id)} className="flex items-center gap-1">
+        {query && <input type="hidden" name="q" value={query} />}
+        {pendingOnly && <input type="hidden" name="pending" value="1" />}
+        <label htmlFor={`release-${id}`}>Release date</label>
+        <input
+          id={`release-${id}`}
+          name="releaseDate"
+          type="date"
+          defaultValue={dateInputValue(releaseDate)}
+          className="rounded-xl border-2 border-perforation bg-surface px-1 py-0.5 text-xs text-foreground"
+        />
+        <button
+          type="submit"
+          className="text-link underline"
+          aria-label={`Save release date for ${title}`}
+        >
+          Save
+        </button>
+      </form>
       <form action={removeTbrItem.bind(null, id)}>
         {/* Carried through so removing an item returns to this same view. */}
         {query && <input type="hidden" name="q" value={query} />}
@@ -85,23 +112,32 @@ function TbrItemControls({
   );
 }
 
-// The one-tap preorder flag on every TBR row (manual and Goodreads alike):
-// flags the book as a preorder candidate, or unflags it. Once it has been
+// The one-tap preorder flag on a TBR row (manual and Goodreads alike): flags
+// the book as a preorder candidate, or unflags it. It is offered only for a
+// book whose release date is after today (issue #79); a book with no release
+// date, or one that's already out, shows no flag, and the release date box in
+// TbrItemControls is how a date gets added. A book that's already flagged
+// keeps its sticker and Unflag link whatever its date. Once it has been
 // ordered, the row links to the preorder instead, since unflagging would lose
 // the order details. Flagging never adds a copy to the catalog.
 function PreorderFlag({
   tbrItemId,
   title,
+  releaseDate,
   open,
   query,
   pendingOnly,
 }: {
   tbrItemId: string;
   title: string;
+  releaseDate: Date | null;
   open: { id: string; status: PreorderStatus } | undefined;
   query: string;
   pendingOnly: boolean;
 }) {
+  if (!open && !isUnreleased(releaseDate)) {
+    return null;
+  }
   if (open && open.status !== "CANDIDATE") {
     return (
       <p className="text-xs text-foreground-muted">
@@ -123,6 +159,7 @@ function PreorderFlag({
           Preorder candidate
         </Link>
       )}
+      {!open && releaseDate && <span>Out {formatDateOnly(releaseDate)}</span>}
       <button
         type="submit"
         className="text-link underline"
@@ -239,6 +276,7 @@ export default async function TbrGapPage({
                       <PreorderFlag
                         tbrItemId={item.id}
                         title={item.title}
+                        releaseDate={item.releaseDate}
                         open={openPreorders.get(item.id)}
                         query={query}
                         pendingOnly={pendingOnly}
@@ -250,6 +288,7 @@ export default async function TbrGapPage({
                         title={item.title}
                         addedManually={item.addedManually}
                         priority={item.priority}
+                        releaseDate={item.releaseDate}
                         query={query}
                         pendingOnly={pendingOnly}
                       />
@@ -275,6 +314,7 @@ export default async function TbrGapPage({
                       <PreorderFlag
                         tbrItemId={item.id}
                         title={item.title}
+                        releaseDate={item.releaseDate}
                         open={openPreorders.get(item.id)}
                         query={query}
                         pendingOnly={pendingOnly}
@@ -286,6 +326,7 @@ export default async function TbrGapPage({
                         title={item.title}
                         addedManually={item.addedManually}
                         priority={item.priority}
+                        releaseDate={item.releaseDate}
                         query={query}
                         pendingOnly={pendingOnly}
                       />

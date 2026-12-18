@@ -56,8 +56,22 @@ export default function NewTbrItemPage() {
             ))}
           </select>
         </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="releaseDate" className="text-sm font-medium text-foreground">
+            Release date
+          </label>
+          <input
+            id="releaseDate"
+            name="releaseDate"
+            type="date"
+            defaultValue={state.values?.releaseDate ?? ""}
+            className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link"
+          />
+        </div>
         <p className="text-xs text-foreground-muted">
-          Author, ISBN and priority are optional. With an ISBN, a cover is fetched at the next sync.
+          Author, ISBN, priority and release date are optional. A book can be flagged as a preorder
+          candidate only once it has a release date after today. With an ISBN, a cover is fetched
+          at the next sync.
         </p>
 
         {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}

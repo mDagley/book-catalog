@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { addManualTbrItem, removeTbrItemById, setTbrPriorityById } from "@/lib/tbrManual";
+import {
+  addManualTbrItem,
+  removeTbrItemById,
+  setTbrPriorityById,
+  setTbrReleaseDateById,
+} from "@/lib/tbrManual";
 import { stringField } from "@/lib/formData";
 import { tbrReturnUrl } from "@/lib/tbrReturnUrl";
 
@@ -12,7 +17,7 @@ export interface AddTbrFormState {
   // so it won't appear on the not-yet-owned list. Shown on the form instead
   // of redirecting, so the save isn't silently "lost" from the user's view.
   notice?: string;
-  values?: { title: string; author: string; isbn: string; priority: string };
+  values?: { title: string; author: string; isbn: string; priority: string; releaseDate: string };
 }
 
 export async function addTbrItem(
@@ -24,6 +29,7 @@ export async function addTbrItem(
     author: stringField(formData, "author"),
     isbn: stringField(formData, "isbn"),
     priority: stringField(formData, "priority"),
+    releaseDate: stringField(formData, "releaseDate"),
   };
 
   const result = await addManualTbrItem(values);
@@ -66,6 +72,18 @@ export async function setTbrPriority(id: string, formData: FormData): Promise<vo
       q: stringField(formData, "q"),
       pending: stringField(formData, "pending"),
       saved: saved ? "tbr-priority" : "tbr-priority-not-saved",
+    }),
+  );
+}
+
+export async function setTbrReleaseDate(id: string, formData: FormData): Promise<void> {
+  const saved = await setTbrReleaseDateById(id, stringField(formData, "releaseDate"));
+  revalidatePath("/tbr");
+  redirect(
+    tbrReturnUrl({
+      q: stringField(formData, "q"),
+      pending: stringField(formData, "pending"),
+      saved: saved ? "tbr-release-date" : "tbr-release-date-not-saved",
     }),
   );
 }

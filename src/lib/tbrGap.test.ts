@@ -244,7 +244,7 @@ describe("getTbrGap retailer matches", () => {
 
 describe("groupByInitial", () => {
   function item(title: string, author: string | null): TbrGapItem {
-    return { id: title, title, author, coverImagePath: null, isbn: null, addedManually: false, priority: null, retailerMatches: [] };
+    return { id: title, title, author, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, retailerMatches: [] };
   }
 
   it("groups items by the uppercased first character of their sort key", () => {
