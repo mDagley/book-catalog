@@ -53,9 +53,11 @@ function inputProps(name: FieldName) {
 // Status, then Rating. A To Read book has no rating, so the rating field is
 // hidden while To Read is chosen (and saving drops any rating sent with it).
 // Lives inside the keyed form, so a failed save starts it from the values
-// sent back.
+// sent back. The rating chosen is kept in state, so switching to To Read and
+// back doesn't lose it.
 function StatusAndRating({ status, rating }: { status: string; rating: string }) {
   const [current, setCurrent] = useState(status);
+  const [chosenRating, setChosenRating] = useState(rating);
   return (
     <>
       <Field name="status" label="Status">
@@ -73,7 +75,11 @@ function StatusAndRating({ status, rating }: { status: string; rating: string })
       </Field>
       {readingStatusTakesRating(current) && (
         <Field name="rating" label="Rating">
-          <select {...inputProps("rating")} defaultValue={rating}>
+          <select
+            {...inputProps("rating")}
+            value={chosenRating}
+            onChange={(e) => setChosenRating(e.target.value)}
+          >
             <option value="">Unrated</option>
             {READING_RATING_VALUES.map((n) => (
               <option key={n} value={String(n)}>
