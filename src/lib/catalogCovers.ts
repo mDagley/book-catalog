@@ -2,13 +2,41 @@ import { prisma } from "@/lib/prisma";
 import { deleteCoverImage } from "@/lib/coverStorage";
 import { lookupIsbn } from "@/lib/isbnLookup";
 import { saveCoverFromUrl } from "@/lib/books";
-import { normalizeIsbn } from "@/lib/isbn";
+import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import type { TbrCoverFailureReason } from "@/lib/tbrCovers";
 
 // Per-run cap, same as the to-buy lookup: a backlog of a few hundred books
 // fills in over several 30-minute cron runs instead of one long burst
 // against Open Library.
 export const CATALOG_COVER_FETCH_CAP = 25;
+
+// No new lookup starts once a run has spent this long, so the shared
+// 30-minute job (Audiobookshelf sync, to-buy covers, these) can't run into
+// its next tick. Each request also has its own deadline (isbnLookup.ts,
+// saveCoverFromUrl in books.ts), so one slow lookup can't stall the run.
+export const CATALOG_COVER_TIME_BUDGET_MS = 5 * 60 * 1000;
+
+interface LookupBook {
+  isbn: string | null;
+  copies: { id: string; isbn: string | null }[];
+}
+
+// The ISBN the catalog cover lookup uses for a book, normalized: the oldest
+// print copy's own edition first, then the book's main ISBN, then any other
+// copy's. Malformed ISBNs are skipped, so a bad main ISBN can't hide a good
+// one on a copy. null when the book has no print copy or no valid ISBN.
+// Copies must be ordered oldest first (createdAt, then id).
+export function catalogLookupIsbn(book: LookupBook): string | null {
+  const target = book.copies[0];
+  if (!target) return null;
+  const raw = [target.isbn, book.isbn, ...book.copies.map((c) => c.isbn)].find(
+    (isbn): isbn is string => Boolean(isbn && isValidIsbn(isbn)),
+  );
+  return raw ? normalizeIsbn(raw) : null;
+}
+
+const noCover = { coverImagePath: { not: null } };
+const copyOrder = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
 // Looks up an Open Library cover, by ISBN, for catalog books that show no
 // cover at all and have at least one print copy (issue #80). It only fills
@@ -21,14 +49,17 @@ export const CATALOG_COVER_FETCH_CAP = 25;
 // never stops that cleanup from collapsing identical "Other" copies. One
 // file is saved for one copy, so deleting another copy can't delete it.
 //
-// The attempt is recorded on that copy (coverCheckedAt, plus the reason when
-// no cover was saved), so each book is looked up once. Runs from the
-// 30-minute cron, after the to-buy cover lookup.
+// The attempt is recorded on that copy (coverCheckedAt, the ISBN looked up,
+// plus the reason when no cover was saved), so each book is looked up once
+// per ISBN. Runs from the 30-minute cron, after the to-buy cover lookup.
 export async function fetchMissingCatalogCovers(): Promise<void> {
-  const noCover = { coverImagePath: { not: null } };
-  const books = await prisma.book.findMany({
+  const startedAt = Date.now();
+  // Every candidate is read (ids and ISBNs only) and filtered here before
+  // the cap, so books with no usable ISBN, or already looked up for their
+  // current ISBN, never take a slot in the run.
+  const candidates = await prisma.book.findMany({
     where: {
-      copies: { some: {}, none: { OR: [noCover, { coverCheckedAt: { not: null } }] } },
+      copies: { some: {}, none: noCover },
       ebookCopies: { none: noCover },
       audiobookCopies: { none: noCover },
       OR: [{ isbn: { not: null } }, { copies: { some: { isbn: { not: null } } } }],
@@ -36,26 +67,24 @@ export async function fetchMissingCatalogCovers(): Promise<void> {
     select: {
       id: true,
       isbn: true,
-      copies: {
-        select: { id: true, isbn: true },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      },
+      copies: { select: { id: true, isbn: true, coverCheckedIsbn: true }, orderBy: copyOrder },
     },
     orderBy: { id: "asc" },
-    take: CATALOG_COVER_FETCH_CAP,
   });
 
-  for (const book of books) {
-    const target = book.copies[0];
-    if (!target) continue;
-    // The target copy's own edition first, then the book's main ISBN, then
-    // any other copy's.
-    const rawIsbn = [target.isbn, book.isbn, ...book.copies.map((c) => c.isbn)].find(
-      (isbn): isbn is string => Boolean(isbn && normalizeIsbn(isbn)),
-    );
-    if (!rawIsbn) continue;
+  const due = candidates
+    .map((book) => ({ book, isbn: catalogLookupIsbn(book) }))
+    .filter(
+      (c): c is { book: (typeof candidates)[number]; isbn: string } =>
+        c.isbn !== null && c.book.copies[0].coverCheckedIsbn !== c.isbn,
+    )
+    .slice(0, CATALOG_COVER_FETCH_CAP);
 
-    const lookup = await lookupIsbn(normalizeIsbn(rawIsbn));
+  for (const { book, isbn } of due) {
+    if (Date.now() - startedAt > CATALOG_COVER_TIME_BUDGET_MS) break;
+    const target = book.copies[0];
+
+    const lookup = await lookupIsbn(isbn);
     let coverImagePath: string | undefined;
     let failureReason: TbrCoverFailureReason | null = null;
     if (lookup.failed) {
@@ -71,18 +100,52 @@ export async function fetchMissingCatalogCovers(): Promise<void> {
       }
     }
 
-    // Written only if the copy is still unchecked and still has no cover, so
-    // a cover picked by hand in the meantime is never replaced. If the write
-    // lost, the downloaded file isn't used by anything and is deleted.
-    const { count } = await prisma.physicalCopy.updateMany({
-      where: { id: target.id, coverCheckedAt: null, coverImagePath: null },
-      data: {
-        coverCheckedAt: new Date(),
-        coverFetchFailureReason: failureReason,
-        ...(coverImagePath ? { coverImagePath } : {}),
-      },
+    // The lookup took a while, so the book is checked again before anything
+    // is written: the copy row is locked, and the result is kept only if
+    // that copy is still the book's oldest print copy, no copy of any
+    // format has a cover now (a cover picked by hand always wins), and the
+    // ISBN the book would be looked up by is still the one just used (an
+    // ISBN corrected meanwhile gets its own lookup next run). Otherwise the
+    // downloaded file isn't used by anything and is deleted.
+    const saved = await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "PhysicalCopy" WHERE id = ${target.id} FOR UPDATE`;
+      if (locked.length === 0) return false;
+      const fresh = await tx.book.findUnique({
+        where: { id: book.id },
+        select: {
+          isbn: true,
+          copies: {
+            select: { id: true, isbn: true, coverImagePath: true, coverCheckedIsbn: true },
+            orderBy: copyOrder,
+          },
+          ebookCopies: { where: noCover, select: { id: true }, take: 1 },
+          audiobookCopies: { where: noCover, select: { id: true }, take: 1 },
+        },
+      });
+      if (
+        !fresh ||
+        fresh.copies[0]?.id !== target.id ||
+        fresh.copies.some((c) => c.coverImagePath !== null) ||
+        fresh.ebookCopies.length > 0 ||
+        fresh.audiobookCopies.length > 0 ||
+        catalogLookupIsbn(fresh) !== isbn ||
+        fresh.copies[0].coverCheckedIsbn === isbn
+      ) {
+        return false;
+      }
+      await tx.physicalCopy.update({
+        where: { id: target.id },
+        data: {
+          coverCheckedAt: new Date(),
+          coverCheckedIsbn: isbn,
+          coverFetchFailureReason: failureReason,
+          ...(coverImagePath ? { coverImagePath } : {}),
+        },
+      });
+      return true;
     });
-    if (count === 0 && coverImagePath) {
+    if (!saved && coverImagePath) {
       await deleteCoverImage(coverImagePath);
     }
   }

@@ -1,10 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { deleteCoverImage } from "@/lib/coverStorage";
+import { deleteCoverImage, listStoredCoverFiles } from "@/lib/coverStorage";
 import { lookupIsbn } from "@/lib/isbnLookup";
+import { saveCoverFromUrl } from "@/lib/books";
 import { fetchMissingCatalogCovers } from "@/lib/catalogCovers";
 
 vi.mock("@/lib/isbnLookup", () => ({ lookupIsbn: vi.fn() }));
+// The real download, wrapped so a test can see which file it saved.
+vi.mock("@/lib/books", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/books")>();
+  return { ...actual, saveCoverFromUrl: vi.fn(actual.saveCoverFromUrl) };
+});
 
 const ONE_PX_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -136,5 +142,84 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     const [after] = await copiesOf(book.id);
     expect(after.coverImagePath).toBe("test-by-hand.jpg");
     expect(after.coverCheckedAt).toBeNull();
+  });
+
+  it("prefers a valid ISBN over a malformed one, and skips books with only malformed ones", async () => {
+    await prisma.book.create({
+      data: {
+        title: `${PREFIX} Bad Main Isbn`,
+        isbn: "123",
+        copies: { create: [{ format: "PAPERBACK" }, { format: "OTHER", isbn: "9780000000073" }] },
+      },
+    });
+    const onlyBad = await prisma.book.create({
+      data: { title: `${PREFIX} Only Bad Isbn`, isbn: "12-34", copies: { create: { format: "PAPERBACK" } } },
+    });
+    vi.mocked(lookupIsbn).mockResolvedValue(empty);
+
+    await fetchMissingCatalogCovers();
+
+    expect(lookupIsbn).toHaveBeenCalledTimes(1);
+    expect(lookupIsbn).toHaveBeenCalledWith("9780000000073");
+    expect((await copiesOf(onlyBad.id))[0].coverCheckedAt).toBeNull();
+  });
+
+  it("looks a book up again after its ISBN is corrected", async () => {
+    const book = await prisma.book.create({
+      data: { title: `${PREFIX} Corrected`, copies: { create: { format: "PAPERBACK", isbn: "9780000000080" } } },
+    });
+    vi.mocked(lookupIsbn).mockResolvedValue(empty);
+
+    await fetchMissingCatalogCovers();
+    const [copy] = await copiesOf(book.id);
+    await prisma.physicalCopy.update({ where: { id: copy.id }, data: { isbn: "9780000000097" } });
+    await fetchMissingCatalogCovers();
+
+    expect(vi.mocked(lookupIsbn).mock.calls.map(([isbn]) => isbn)).toEqual(["9780000000080", "9780000000097"]);
+    expect((await copiesOf(book.id))[0].coverCheckedIsbn).toBe("9780000000097");
+  });
+
+  it("drops the result when the ISBN changes during the lookup", async () => {
+    const book = await prisma.book.create({
+      data: { title: `${PREFIX} Changed Mid Lookup`, copies: { create: { format: "PAPERBACK", isbn: "9780000000103" } } },
+    });
+    const [copy] = await copiesOf(book.id);
+    vi.mocked(lookupIsbn).mockImplementation(async () => {
+      await prisma.physicalCopy.update({ where: { id: copy.id }, data: { isbn: "9780000000110" } });
+      return { ...empty, coverUrl: COVER_URL };
+    });
+    serveImage();
+
+    await fetchMissingCatalogCovers();
+
+    const [after] = await copiesOf(book.id);
+    expect(after.coverImagePath).toBeNull();
+    expect(after.coverCheckedAt).toBeNull();
+  });
+
+  it("keeps a cover added to another copy during the lookup, and deletes the unused download", async () => {
+    const book = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Ebook Cover Mid Lookup`,
+        copies: { create: { format: "PAPERBACK", isbn: "9780000000127" } },
+        ebookCopies: { create: { absItemId: "test-catalog-covers-2" } },
+      },
+    });
+    vi.mocked(lookupIsbn).mockImplementation(async () => {
+      await prisma.ebookCopy.updateMany({ where: { bookId: book.id }, data: { coverImagePath: "test-ebook.jpg" } });
+      return { ...empty, coverUrl: COVER_URL };
+    });
+    serveImage();
+    vi.mocked(saveCoverFromUrl).mockClear();
+
+    await fetchMissingCatalogCovers();
+
+    const [after] = await copiesOf(book.id);
+    expect(after.coverImagePath).toBeNull();
+    expect(after.coverCheckedAt).toBeNull();
+    const download = await vi.mocked(saveCoverFromUrl).mock.results[0].value;
+    expect(download.coverImagePath).toBeTruthy();
+    const stored = await listStoredCoverFiles();
+    expect(stored.status === "found" && stored.files.has(download.coverImagePath)).toBe(false);
   });
 });

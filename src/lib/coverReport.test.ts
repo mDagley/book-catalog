@@ -75,25 +75,71 @@ describe("getCoverReport catalog", () => {
               format: "PAPERBACK",
               isbn: "9780000000099",
               coverCheckedAt: new Date(),
+              coverCheckedIsbn: "9780000000099",
               coverFetchFailureReason: reason,
             },
           },
         },
       });
     }
+    // Looked up by an older ISBN that has since been corrected: waits for a
+    // new lookup.
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Print Corrected",
+        copies: {
+          create: {
+            format: "PAPERBACK",
+            isbn: "9780000000105",
+            coverCheckedAt: new Date(),
+            coverCheckedIsbn: "9780000000099",
+            coverFetchFailureReason: "not_found",
+          },
+        },
+      },
+    });
+    // A print copy and a checked ebook: shows the Open Library result.
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Mixed Failed",
+        isbn: "9780000000112",
+        copies: {
+          create: {
+            format: "PAPERBACK",
+            coverCheckedAt: new Date(),
+            coverCheckedIsbn: "9780000000112",
+            coverFetchFailureReason: "download_failed",
+          },
+        },
+        ebookCopies: { create: { absItemId: "test-covers-4", coverCheckedAt: new Date() } },
+      },
+    });
+    // Only a malformed ISBN: counts as having none.
+    await prisma.book.create({
+      data: { title: "Test Covers Print Bad Isbn", isbn: "123", copies: { create: { format: "PAPERBACK" } } },
+    });
 
     const { catalog, uploadsFolder } = await getCoverReport();
 
     expect(uploadsFolder).toBe("found");
-    expect(catalog.total).toBe(10);
+    expect(catalog.total).toBe(13);
     expect(catalog.withCover).toBe(1);
     expect(catalog.fileMissing).toBe(1);
-    expect(catalog.missing).toBe(8);
+    expect(catalog.missing).toBe(11);
     expect(cause(catalog, "printNotFound").examples[0].title).toBe("Test Covers Print Not Found");
-    expect(cause(catalog, "printFailed").examples[0].title).toBe("Test Covers Print Failed");
+    expect(cause(catalog, "printFailed").examples.map((e) => e.title)).toEqual([
+      "Test Covers Mixed Failed",
+      "Test Covers Print Failed",
+    ]);
     expect(cause(catalog, "fileMissing").examples[0].title).toBe("Test Covers File Gone");
-    expect(cause(catalog, "printWithIsbn").examples[0].title).toBe("Test Covers Print Isbn");
-    expect(cause(catalog, "printNoIsbn").examples[0].title).toBe("Test Covers Print Bare");
+    expect(cause(catalog, "printWithIsbn").examples.map((e) => e.title)).toEqual([
+      "Test Covers Print Corrected",
+      "Test Covers Print Isbn",
+    ]);
+    expect(cause(catalog, "printNoIsbn").examples.map((e) => e.title)).toEqual([
+      "Test Covers Print Bad Isbn",
+      "Test Covers Print Bare",
+    ]);
     expect(cause(catalog, "digitalWaiting").examples[0].title).toBe("Test Covers Ebook Waiting");
     expect(cause(catalog, "digitalNotFound").examples[0].title).toBe("Test Covers Audio Not Found");
     expect(cause(catalog, "digitalUnsupported").examples[0].title).toBe("Test Covers Ebook Unsupported");

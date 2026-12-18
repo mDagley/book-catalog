@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { listStoredCoverFiles } from "@/lib/coverStorage";
 import { resolveListingCover } from "@/lib/listingCover";
 import { isSameLinkedTitle } from "@/lib/matching";
+import { catalogLookupIsbn } from "@/lib/catalogCovers";
 
 // A read-only count of which books show no cover, and why (issue #80).
 //
@@ -88,13 +89,14 @@ function toCauses(tallies: Map<string, Tally>): CoverCause[] {
 export const CATALOG_CAUSES = {
   fileMissing: "Cover file is gone from the uploads folder",
   // Split by what the catalog cover lookup (catalogCovers.ts) saved on the
-  // book's oldest print copy.
-  printWithIsbn: "Print copies only, has an ISBN, waiting for the cover lookup",
-  printNotFound: "Print copies only, has an ISBN, Open Library has no cover for it",
-  printFailed: "Print copies only, has an ISBN, the lookup or download failed (worth trying again)",
-  printUnsupported: "Print copies only, has an ISBN, Open Library's cover is in a format the app can't save",
-  printRemoved: "Print copies only, has an ISBN, a cover was found but later removed",
-  printNoIsbn: "Print copies only, no ISBN, no cover picked",
+  // book's oldest print copy. Books with ebook or audiobook copies too are
+  // looked up the same way, so these cover them as well.
+  printWithIsbn: "Has a print copy and an ISBN, waiting for the cover lookup",
+  printNotFound: "Has a print copy and an ISBN, Open Library has no cover for it",
+  printFailed: "Has a print copy and an ISBN, the lookup or download failed (worth trying again)",
+  printUnsupported: "Has a print copy and an ISBN, Open Library's cover is in a format the app can't save",
+  printRemoved: "Has a print copy and an ISBN, a cover was found but later removed",
+  printNoIsbn: "Print copies only, no usable ISBN, no cover picked",
   digitalWaiting: "Ebook or audiobook, waiting for the next Audiobookshelf sync",
   digitalUnsupported: "Audiobookshelf has a cover in a format the app can't save",
   // Also where failed downloads and saves land: backfillAbsCovers marks
@@ -134,7 +136,13 @@ export async function getCoverReport(): Promise<CoverReport> {
       author: true,
       isbn: true,
       copies: {
-        select: { coverImagePath: true, isbn: true, coverCheckedAt: true, coverFetchFailureReason: true },
+        select: {
+          id: true,
+          coverImagePath: true,
+          isbn: true,
+          coverCheckedIsbn: true,
+          coverFetchFailureReason: true,
+        },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       },
       ebookCopies: {
@@ -178,21 +186,27 @@ export async function getCoverReport(): Promise<CoverReport> {
       continue;
     }
     const digital: DigitalCopy[] = [...book.ebookCopies, ...book.audiobookCopies];
-    if (digital.length > 0) {
-      if (digital.some((c) => c.coverCheckedAt === null)) add(catalogTallies, "digitalWaiting", example);
-      else if (digital.some((c) => c.coverFetchFailureReason === "unsupported_format"))
+    // The ISBN the catalog cover lookup would use; null when the book has no
+    // print copy or no valid ISBN.
+    const lookupIsbn = catalogLookupIsbn(book);
+    if (digital.some((c) => c.coverCheckedAt === null)) {
+      add(catalogTallies, "digitalWaiting", example);
+    } else if (lookupIsbn !== null) {
+      // Checked only if the oldest print copy was looked up by the ISBN the
+      // book has now; a corrected ISBN waits for its own lookup.
+      const target = book.copies[0];
+      if (target.coverCheckedIsbn !== lookupIsbn) add(catalogTallies, "printWithIsbn", example);
+      else if (target.coverFetchFailureReason === "not_found") add(catalogTallies, "printNotFound", example);
+      else if (target.coverFetchFailureReason === "unsupported_format")
+        add(catalogTallies, "printUnsupported", example);
+      else if (target.coverFetchFailureReason === null) add(catalogTallies, "printRemoved", example);
+      else add(catalogTallies, "printFailed", example);
+    } else if (digital.length > 0) {
+      if (digital.some((c) => c.coverFetchFailureReason === "unsupported_format"))
         add(catalogTallies, "digitalUnsupported", example);
       else add(catalogTallies, "digitalNotFound", example);
     } else if (book.copies.length > 0) {
-      const hasIsbn = Boolean(book.isbn) || book.copies.some((c) => Boolean(c.isbn));
-      const checked = book.copies.find((c) => c.coverCheckedAt !== null);
-      if (!hasIsbn) add(catalogTallies, "printNoIsbn", example);
-      else if (!checked) add(catalogTallies, "printWithIsbn", example);
-      else if (checked.coverFetchFailureReason === "not_found") add(catalogTallies, "printNotFound", example);
-      else if (checked.coverFetchFailureReason === "unsupported_format")
-        add(catalogTallies, "printUnsupported", example);
-      else if (checked.coverFetchFailureReason === null) add(catalogTallies, "printRemoved", example);
-      else add(catalogTallies, "printFailed", example);
+      add(catalogTallies, "printNoIsbn", example);
     } else {
       add(catalogTallies, "noCopies", example);
     }
