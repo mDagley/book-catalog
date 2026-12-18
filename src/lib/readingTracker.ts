@@ -141,26 +141,59 @@ export interface CatalogCandidate {
   author: string | null;
 }
 
-function authorWords(author: string | null): Set<string> {
+// One author's name as a set of lowercase words, accents and punctuation
+// dropped ("Jiménez, Abby" -> {abby, jimenez}).
+function nameWords(name: string): Set<string> {
   return new Set(
-    (author ?? "")
+    name
       .toLowerCase()
       .normalize("NFKD")
       .replace(/[\u0300-\u036f]/g, "")
       .split(/[^a-z0-9]+/)
-      .filter((word) => word.length >= 2),
+      .filter(Boolean),
   );
 }
 
-// Two author fields agree when they share a name, so "Abby Jimenez",
-// "Jimenez, Abby" and "Abby Jimenez, Another Author" all match. An empty
-// author on either side never rules a book out.
+// The separate people in an author field. Names are split on ";", "&",
+// "and" and commas, except that a lone "Last, First" (one comma, a short
+// name on each side) is one person written surname first.
+export function authorNames(author: string | null): Set<string>[] {
+  const names: Set<string>[] = [];
+  for (const part of (author ?? "").split(/;|&|\band\b/i)) {
+    const pieces = part.split(",").map((p) => p.trim()).filter(Boolean);
+    const reversed =
+      pieces.length === 2 && pieces.every((p) => p.split(/\s+/).length <= 3);
+    const people = reversed ? [pieces.join(" ")] : pieces;
+    for (const person of people) {
+      const words = nameWords(person);
+      if (words.size > 0) names.push(words);
+    }
+  }
+  return names;
+}
+
+function isSubset(a: Set<string>, b: Set<string>): boolean {
+  for (const word of a) if (!b.has(word)) return false;
+  return true;
+}
+
+// Two author fields agree when they share a person: the same name in any
+// word order ("Abby Jimenez" and "Jimenez, Abby"), or one written with
+// more of the name ("Abby Jimenez" and "Abby L. Jimenez"). A shared first
+// name alone isn't enough ("John Cheever" and "John Updike" don't agree).
+// An empty author on either side never rules a book out.
 export function authorsAgree(a: string | null, b: string | null): boolean {
-  const wordsA = authorWords(a);
-  const wordsB = authorWords(b);
-  if (wordsA.size === 0 || wordsB.size === 0) return true;
-  for (const word of wordsA) if (wordsB.has(word)) return true;
-  return false;
+  const namesA = authorNames(a);
+  const namesB = authorNames(b);
+  if (namesA.length === 0 || namesB.length === 0) return true;
+  return namesA.some((nameA) =>
+    namesB.some((nameB) => {
+      const [smaller, larger] = nameA.size <= nameB.size ? [nameA, nameB] : [nameB, nameA];
+      // A one-word name (a surname or a pen name) must match exactly.
+      if (smaller.size === 1) return smaller.size === larger.size && isSubset(smaller, larger);
+      return isSubset(smaller, larger);
+    }),
+  );
 }
 
 // Catalog books whose title matches the entry's (the same fuzzy title match

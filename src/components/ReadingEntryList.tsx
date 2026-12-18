@@ -13,7 +13,10 @@ import {
 } from "@/lib/readingTrackerFields";
 
 // The links between the reading tracker's views, shown at the top of each.
-// `counts` adds each status view's number of books, on the list page only.
+// `current` is the view being shown, which isn't a link; an entry's own page
+// passes null so every view stays a link back to its list. `counts` adds
+// each status view's number of books, on the list page only. From a status
+// view, "Add a book" starts the new book at that view's status.
 export function ReadingNav({
   current,
   counts,
@@ -21,6 +24,7 @@ export function ReadingNav({
   current: ReadingStatusValue | "all" | "new" | null;
   counts?: Record<ReadingStatusValue, number>;
 }) {
+  const startStatus = current && current !== "all" && current !== "new" ? current : null;
   const links: { key: string; href: string; label: string }[] = [
     { key: "all", href: "/reading", label: "All" },
     ...READING_STATUS_OPTIONS.map((opt) => ({
@@ -31,10 +35,7 @@ export function ReadingNav({
     {
       key: "new",
       // From a status view, the new book starts with that view's status.
-      href:
-        current && current !== "all" && current !== "new"
-          ? `/reading/new?status=${readingViewParam(current)}`
-          : "/reading/new",
+      href: startStatus ? `/reading/new?status=${readingViewParam(startStatus)}` : "/reading/new",
       label: "Add a book",
     },
   ];
