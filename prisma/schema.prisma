@@ -149,6 +149,10 @@ model EbookCopy {
   // isPublicCoverFile in src/lib/publicShelf.ts).
   @@index([coverImagePath])
   absItemId               String    @unique
+  // The item's title in Audiobookshelf, refreshed on every sync. Compared
+  // with the book's title on the Missing covers page to spot an item linked
+  // to the wrong book (issue #85). Null until the first sync after it was added.
+  absTitle                String?
   coverImagePath          String?
   coverCheckedAt          DateTime?
   coverFetchFailureReason String?
@@ -175,6 +179,10 @@ model AudiobookCopy {
   // isPublicCoverFile in src/lib/publicShelf.ts).
   @@index([coverImagePath])
   absItemId               String    @unique
+  // The item's title in Audiobookshelf, refreshed on every sync. Compared
+  // with the book's title on the Missing covers page to spot an item linked
+  // to the wrong book (issue #85). Null until the first sync after it was added.
+  absTitle                String?
   coverImagePath          String?
   coverCheckedAt          DateTime?
   coverFetchFailureReason String?

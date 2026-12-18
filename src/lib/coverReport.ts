@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { listStoredCoverFiles } from "@/lib/coverStorage";
 import { resolveListingCover } from "@/lib/listingCover";
+import { isTitleMatch } from "@/lib/matching";
 
 // A read-only count of which books show no cover, and why (issue #80).
 //
@@ -36,7 +37,24 @@ export interface CoverListReport {
   causes: CoverCause[];
 }
 
+// An ebook or audiobook copy whose Audiobookshelf title doesn't match the
+// book it's linked to, so its cover (and the ownership it records) may
+// belong to another book (issue #85). Usually linked by a shared ISBN.
+export interface LinkMismatch {
+  bookId: string;
+  bookTitle: string;
+  absTitle: string;
+  format: "Ebook" | "Audiobook";
+}
+
+export const LINK_MISMATCH_LIMIT = 50;
+
 export interface CoverReport {
+  linkMismatches: LinkMismatch[];
+  linkMismatchCount: number;
+  // Copies synced before Audiobookshelf titles were kept; filled in by the
+  // next sync.
+  linksNotCheckedYet: number;
   // "unreadable" means the folder exists but couldn't be listed. Then no row
   // is counted as "cover file gone", since that can't be told.
   uploadsFolder: "found" | "missing" | "unreadable";
@@ -108,11 +126,11 @@ export async function getCoverReport(): Promise<CoverReport> {
       isbn: true,
       copies: { select: { coverImagePath: true, isbn: true }, orderBy: { createdAt: "asc" } },
       ebookCopies: {
-        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true },
+        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true },
         orderBy: { createdAt: "asc" },
       },
       audiobookCopies: {
-        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true },
+        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true },
         orderBy: { createdAt: "asc" },
       },
     },
@@ -121,7 +139,25 @@ export async function getCoverReport(): Promise<CoverReport> {
 
   const catalogTallies = makeTallies(CATALOG_CAUSES);
   let catalogWithCover = 0;
+  const linkMismatches: LinkMismatch[] = [];
+  let linkMismatchCount = 0;
+  let linksNotCheckedYet = 0;
   for (const book of books) {
+    for (const [format, copies] of [
+      ["Ebook", book.ebookCopies],
+      ["Audiobook", book.audiobookCopies],
+    ] as const) {
+      for (const copy of copies) {
+        if (copy.absTitle === null) {
+          linksNotCheckedYet++;
+        } else if (!isTitleMatch(copy.absTitle, book.title)) {
+          linkMismatchCount++;
+          if (linkMismatches.length < LINK_MISMATCH_LIMIT) {
+            linkMismatches.push({ bookId: book.id, bookTitle: book.title, absTitle: copy.absTitle, format });
+          }
+        }
+      }
+    }
     const example = { id: book.id, title: book.title, author: book.author, href: `/books/${book.id}` };
     const cover = resolveListingCover(book);
     if (cover !== null) {
@@ -192,6 +228,9 @@ export async function getCoverReport(): Promise<CoverReport> {
   };
 
   return {
+    linkMismatches,
+    linkMismatchCount,
+    linksNotCheckedYet,
     uploadsFolder: stored.status,
     storedFiles: stored.status === "found" ? stored.files.size : 0,
     catalog: summarize(books.length, catalogWithCover, catalogTallies),

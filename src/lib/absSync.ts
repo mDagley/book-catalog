@@ -170,10 +170,11 @@ async function linkItemToExistingBook(
   isbn: string | null,
   narrator: string | null,
   durationSeconds: number | null = null,
+  absTitle: string | null = null,
 ): Promise<void> {
   if (mediaType === "EBOOK") {
     await prisma.$transaction([
-      prisma.ebookCopy.create({ data: { bookId: book.id, absItemId, isbn } }),
+      prisma.ebookCopy.create({ data: { bookId: book.id, absItemId, isbn, absTitle } }),
       prisma.book.update({
         where: { id: book.id },
         data: { hasEbook: true, lastAbsSyncedAt: new Date() },
@@ -182,7 +183,9 @@ async function linkItemToExistingBook(
     return;
   }
   await prisma.$transaction([
-    prisma.audiobookCopy.create({ data: { bookId: book.id, absItemId, isbn, narrator, durationSeconds } }),
+    prisma.audiobookCopy.create({
+      data: { bookId: book.id, absItemId, isbn, narrator, durationSeconds, absTitle },
+    }),
     prisma.book.update({
       where: { id: book.id },
       data: { hasAudiobook: true, lastAbsSyncedAt: new Date() },
@@ -209,7 +212,7 @@ async function createBookForItem(item: AbsBookItem, mediaType: AbsMediaType): Pr
         ...seriesFields,
         hasEbook: true,
         lastAbsSyncedAt: new Date(),
-        ebookCopies: { create: { absItemId: item.absItemId, isbn: item.isbn } },
+        ebookCopies: { create: { absItemId: item.absItemId, isbn: item.isbn, absTitle: item.title } },
       },
       select: SYNC_BOOK_SELECT,
     });
@@ -228,6 +231,7 @@ async function createBookForItem(item: AbsBookItem, mediaType: AbsMediaType): Pr
           isbn: item.isbn,
           narrator: item.narrator,
           durationSeconds: item.duration ?? null,
+          absTitle: item.title,
         },
       },
     },
@@ -548,9 +552,16 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
   });
 
   const [existingEbookCopies, existingAudiobookCopies] = await Promise.all([
-    prisma.ebookCopy.findMany({ select: { absItemId: true, isbn: true, bookId: true } }),
+    prisma.ebookCopy.findMany({ select: { absItemId: true, isbn: true, bookId: true, absTitle: true } }),
     prisma.audiobookCopy.findMany({
-      select: { absItemId: true, isbn: true, bookId: true, narrator: true, durationSeconds: true },
+      select: {
+        absItemId: true,
+        isbn: true,
+        bookId: true,
+        narrator: true,
+        durationSeconds: true,
+        absTitle: true,
+      },
     }),
   ]);
   const linkedEbookIds = new Set<string>(existingEbookCopies.map((c) => c.absItemId));
@@ -567,6 +578,8 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
   const bookById = new Map(books.map((book) => [book.id, book]));
   const narratorById = new Map(existingAudiobookCopies.map((c) => [c.absItemId, c.narrator]));
   const durationById = new Map(existingAudiobookCopies.map((c) => [c.absItemId, c.durationSeconds]));
+  const ebookTitleById = new Map(existingEbookCopies.map((c) => [c.absItemId, c.absTitle]));
+  const audiobookTitleById = new Map(existingAudiobookCopies.map((c) => [c.absItemId, c.absTitle]));
 
   // Fills in or corrects already-linked copies' ISBNs BEFORE matching any
   // new item, so a new item carrying one of those ISBNs links to that book
@@ -585,6 +598,15 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
     if (mediaType === "AUDIOBOOK" && item.duration && durationById.get(item.absItemId) !== item.duration) {
       await prisma.audiobookCopy.updateMany({ where, data: { durationSeconds: item.duration } });
       durationById.set(item.absItemId, item.duration);
+    }
+    // The item's Audiobookshelf title, kept so a copy linked to the wrong
+    // book can be spotted (issue #85). Written only when it changed.
+    const storedTitles = mediaType === "EBOOK" ? ebookTitleById : audiobookTitleById;
+    if (item.title && storedTitles.get(item.absItemId) !== item.title) {
+      const titleData = { absTitle: item.title };
+      if (mediaType === "EBOOK") await prisma.ebookCopy.updateMany({ where, data: titleData });
+      else await prisma.audiobookCopy.updateMany({ where, data: titleData });
+      storedTitles.set(item.absItemId, item.title);
     }
     if (!item.isbn) continue;
     const storedIsbns = mediaType === "EBOOK" ? ebookIsbnById : audiobookIsbnById;
@@ -628,6 +650,7 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
           item.isbn,
           item.narrator,
           item.duration ?? null,
+          item.title,
         );
         if (item.isbn && !bookByIsbn.has(item.isbn)) bookByIsbn.set(item.isbn, match);
       } else {

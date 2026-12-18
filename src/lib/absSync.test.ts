@@ -284,6 +284,8 @@ describe("syncAbsCache", () => {
     });
     expect(unchanged.title).toBe("Test Abs Sync Fast Path Book");
     expect(unchanged.ebookCopies.map((c) => c.absItemId)).toEqual(["test-fastpath-1"]);
+    // Kept so a link to the wrong book shows on the Missing covers page (#85).
+    expect(unchanged.ebookCopies.map((c) => c.absTitle)).toEqual(["Completely Unrelated Title"]);
     const total = await prisma.book.count({ where: { title: { startsWith: "Test Abs Sync" } } });
     expect(total).toBe(1);
   });
@@ -314,6 +316,7 @@ describe("syncAbsCache", () => {
     expect(book.author).toBe("Brandon Sanderson");
     expect(book.hasAudiobook).toBe(true);
     expect(book.audiobookCopies.map((c) => c.absItemId)).toEqual(["test-fuzzy-1"]);
+    expect(book.audiobookCopies.map((c) => c.absTitle)).toEqual(["Test Abs Sync Mistborn"]);
     const total = await prisma.book.count({ where: { title: { startsWith: "Test Abs Sync" } } });
     expect(total).toBe(1);
   });

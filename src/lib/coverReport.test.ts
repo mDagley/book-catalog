@@ -125,3 +125,33 @@ describe("getCoverReport to-buy list", () => {
     expect(cause(toBuy, "noIsbn").examples[0]).toMatchObject({ href: "/tbr?q=Test%20Covers%20TBR%20No%20Isbn" });
   });
 });
+
+describe("getCoverReport Audiobookshelf links (issue #85)", () => {
+  it("lists a copy whose Audiobookshelf title is another book's", async () => {
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Where the Crawdads Sing",
+        ebookCopies: { create: { absItemId: "test-covers-link-1", absTitle: "Daisy Jones & The Six" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Exhalation",
+        ebookCopies: { create: { absItemId: "test-covers-link-2", absTitle: "Test Covers Exhalation: Stories" } },
+        audiobookCopies: { create: { absItemId: "test-covers-link-3" } },
+      },
+    });
+
+    const report = await getCoverReport();
+
+    expect(report.linkMismatchCount).toBe(1);
+    expect(report.linkMismatches).toEqual([
+      expect.objectContaining({
+        bookTitle: "Test Covers Where the Crawdads Sing",
+        absTitle: "Daisy Jones & The Six",
+        format: "Ebook",
+      }),
+    ]);
+    expect(report.linksNotCheckedYet).toBe(1);
+  });
+});
