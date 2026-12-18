@@ -62,9 +62,37 @@ export const READING_FIELD_HINTS = {
   title: "Required. The book's title.",
   author: "Optional.",
   status: "Currently Reading, To Read, Read or Did Not Finish.",
-  rating: "Optional. 1 to 5 stars.",
+  rating: "Optional. Half a star to 5 stars, in half-star steps.",
   source:
     "Optional. Where the book came from: Library, Borrowed, Owned or Other. Nothing here adds the book to the catalog.",
   finishedOn: "Optional. The day it was finished.",
   notes: "Optional. For example short story, or which library.",
 } as const;
+
+// Ratings the tracker accepts: half a star to five stars, in half steps.
+export const READING_RATING_VALUES: readonly number[] = Array.from({ length: 10 }, (_, i) => (i + 1) / 2);
+
+export function isReadingRating(n: number): boolean {
+  return Number.isFinite(n) && n >= 0.5 && n <= 5 && Number.isInteger(n * 2);
+}
+
+// "4.5", "4": a rating as words use it.
+export function formatReadingRating(rating: number): string {
+  return String(rating);
+}
+
+// "4.5 stars", "1 star".
+export function readingRatingLabel(rating: number): string {
+  return `${formatReadingRating(rating)} ${rating === 1 ? "star" : "stars"}`;
+}
+
+// Five star slots, with a half star where the rating has one: 4.5 -> ★★★★½.
+export function readingRatingStars(rating: number): string {
+  const halves = Math.max(0, Math.min(10, Math.round(rating * 2)));
+  const full = Math.floor(halves / 2);
+  const half = halves % 2 === 1;
+  return "★".repeat(full) + (half ? "½" : "") + "☆".repeat(5 - full - (half ? 1 : 0));
+}
+
+// The most rows one bulk import takes (see src/lib/readingImport.ts).
+export const IMPORT_MAX_ROWS = 5000;

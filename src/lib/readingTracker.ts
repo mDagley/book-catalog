@@ -3,6 +3,7 @@ import type { ReadingEntry } from "@prisma/client";
 import { isTitleMatch, titleMatchScore } from "@/lib/matching";
 import { parseDateOnly } from "@/lib/preorderFields";
 import {
+  isReadingRating,
   READING_SOURCE_VALUES,
   READING_STATUS_VALUES,
   type ReadingSourceValue,
@@ -51,8 +52,8 @@ export function parseReadingEntryInput(
   let rating: number | null = null;
   if (rawRating) {
     const n = Number(rawRating);
-    if (!Number.isInteger(n) || n < 1 || n > 5) {
-      return { error: "Rating must be a whole number from 1 to 5" };
+    if (!isReadingRating(n)) {
+      return { error: "Rating must be from 0.5 to 5, in half-star steps" };
     }
     rating = n;
   }
