@@ -93,7 +93,7 @@ function authorsMatchNonNull(a: string | null, b: string | null): boolean {
 // missing ISBNs (Goodreads regularly omits it) isn't a conflict. With
 // several editions per book, each side is the book's full set of ISBNs, and
 // sharing any one of them is enough.
-function isbnCompatible(a: string[], b: string[]): boolean {
+export function isbnCompatible(a: string[], b: string[]): boolean {
   if (a.length === 0 || b.length === 0) return true;
   return a.some((isbn) => b.includes(isbn));
 }
@@ -102,7 +102,7 @@ function isbnCompatible(a: string[], b: string[]): boolean {
 // table. Kept out of the main book query because those queries already use
 // the copy relations for the cover pick (a relation can only be selected
 // once per query).
-async function loadCopyIsbnsByBook(bookIds?: string[]): Promise<Map<string, string[]>> {
+export async function loadCopyIsbnsByBook(bookIds?: string[]): Promise<Map<string, string[]>> {
   const where = { isbn: { not: null }, ...(bookIds ? { bookId: { in: bookIds } } : {}) };
   const select = { bookId: true, isbn: true } as const;
   const rows = (

@@ -23,6 +23,19 @@ afterEach(async () => {
 });
 
 describe("getTbrGap", () => {
+  it("labels a book that's on the list twice, and only that book (issue #78)", async () => {
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test TBR Saved Twice", author: "A" } });
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test TBR Saved TWICE", author: "A" } });
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test TBR Saved Once", author: "A" } });
+
+    const gap = await getTbrGap("Test TBR Saved");
+    expect(gap.filter((i) => i.onListTwice).map((i) => i.title).sort()).toEqual([
+      "Test TBR Saved TWICE",
+      "Test TBR Saved Twice",
+    ]);
+    expect(gap.find((i) => i.title === "Test TBR Saved Once")?.onListTwice).toBe(false);
+  });
+
   it("excludes a TBR item marked owned", async () => {
     await prisma.goodreadsTbrItem.create({
       data: { title: "Test TBR Owned Flag Set", author: "Someone", owned: true },
@@ -244,7 +257,7 @@ describe("getTbrGap retailer matches", () => {
 
 describe("groupByInitial", () => {
   function item(title: string, author: string | null): TbrGapItem {
-    return { id: title, title, author, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, retailerMatches: [] };
+    return { id: title, title, author, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, onListTwice: false, retailerMatches: [] };
   }
 
   it("groups items by the uppercased first character of their sort key", () => {

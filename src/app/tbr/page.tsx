@@ -44,6 +44,7 @@ function TbrItemControls({
   id,
   title,
   addedManually,
+  onListTwice,
   priority,
   releaseDate,
   query,
@@ -52,6 +53,7 @@ function TbrItemControls({
   id: string;
   title: string;
   addedManually: boolean;
+  onListTwice: boolean;
   priority: TbrPriority | null;
   releaseDate: Date | null;
   query: string;
@@ -60,6 +62,8 @@ function TbrItemControls({
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
       {addedManually && <span className="sticker sticker-aqua">Added here</span>}
+      {/* The same book saved twice (issue #78): Remove takes one copy off. */}
+      {onListTwice && <span className="sticker sticker-pink">On your list twice</span>}
       <form action={setTbrPriority.bind(null, id)} className="flex items-center gap-1">
         {query && <input type="hidden" name="q" value={query} />}
         {pendingOnly && <input type="hidden" name="pending" value="1" />}
@@ -287,6 +291,7 @@ export default async function TbrGapPage({
                         id={item.id}
                         title={item.title}
                         addedManually={item.addedManually}
+                        onListTwice={item.onListTwice}
                         priority={item.priority}
                         releaseDate={item.releaseDate}
                         query={query}
@@ -325,6 +330,7 @@ export default async function TbrGapPage({
                         id={item.id}
                         title={item.title}
                         addedManually={item.addedManually}
+                        onListTwice={item.onListTwice}
                         priority={item.priority}
                         releaseDate={item.releaseDate}
                         query={query}

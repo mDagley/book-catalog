@@ -87,3 +87,12 @@ export async function setTbrReleaseDate(id: string, formData: FormData): Promise
     }),
   );
 }
+
+// The Remove button on the Duplicates page's to-buy groups (issue #78):
+// same removal as the TBR page, but returns to the Duplicates page.
+export async function removeTbrDuplicate(id: string, _formData: FormData): Promise<void> {
+  const removed = await removeTbrItemById(id);
+  revalidatePath("/tbr");
+  revalidatePath("/books/duplicates");
+  redirect(`/books/duplicates?saved=${removed ? "tbr-removed" : "tbr-not-removed"}`);
+}
