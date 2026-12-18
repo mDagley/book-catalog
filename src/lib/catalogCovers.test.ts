@@ -222,4 +222,15 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     const stored = await listStoredCoverFiles();
     expect(stored.status === "found" && stored.files.has(download.coverImagePath)).toBe(false);
   });
+
+  it("starts no lookup once the shared job's deadline is near", async () => {
+    await prisma.book.create({
+      data: { title: `${PREFIX} Past Deadline`, copies: { create: { format: "PAPERBACK", isbn: "9780000000134" } } },
+    });
+    vi.mocked(lookupIsbn).mockResolvedValue(empty);
+
+    await fetchMissingCatalogCovers(Date.now() + 30_000);
+
+    expect(lookupIsbn).not.toHaveBeenCalled();
+  });
 });

@@ -16,6 +16,14 @@ export const CATALOG_COVER_FETCH_CAP = 25;
 // saveCoverFromUrl in books.ts), so one slow lookup can't stall the run.
 export const CATALOG_COVER_TIME_BUDGET_MS = 5 * 60 * 1000;
 
+// The cron passes a deadline measured from the start of the whole shared
+// job: this much after it starts, well inside the 30 minutes.
+export const CATALOG_JOB_DEADLINE_MS = 20 * 60 * 1000;
+
+// Time kept back for one more lookup: the lookup and download deadlines
+// plus the database write.
+const ONE_LOOKUP_MS = 60 * 1000;
+
 interface LookupBook {
   isbn: string | null;
   copies: { id: string; isbn: string | null }[];
@@ -52,8 +60,10 @@ const copyOrder = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 // The attempt is recorded on that copy (coverCheckedAt, the ISBN looked up,
 // plus the reason when no cover was saved), so each book is looked up once
 // per ISBN. Runs from the 30-minute cron, after the to-buy cover lookup.
-export async function fetchMissingCatalogCovers(): Promise<void> {
-  const startedAt = Date.now();
+export async function fetchMissingCatalogCovers(
+  deadline: number = Date.now() + CATALOG_COVER_TIME_BUDGET_MS,
+): Promise<void> {
+  const stopAt = Math.min(deadline, Date.now() + CATALOG_COVER_TIME_BUDGET_MS) - ONE_LOOKUP_MS;
   // Every candidate is read (ids and ISBNs only) and filtered here before
   // the cap, so books with no usable ISBN, or already looked up for their
   // current ISBN, never take a slot in the run.
@@ -81,7 +91,7 @@ export async function fetchMissingCatalogCovers(): Promise<void> {
     .slice(0, CATALOG_COVER_FETCH_CAP);
 
   for (const { book, isbn } of due) {
-    if (Date.now() - startedAt > CATALOG_COVER_TIME_BUDGET_MS) break;
+    if (Date.now() > stopAt) break;
     const target = book.copies[0];
 
     const lookup = await lookupIsbn(isbn);
@@ -107,46 +117,66 @@ export async function fetchMissingCatalogCovers(): Promise<void> {
     // ISBN the book would be looked up by is still the one just used (an
     // ISBN corrected meanwhile gets its own lookup next run). Otherwise the
     // downloaded file isn't used by anything and is deleted.
-    const saved = await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "PhysicalCopy" WHERE id = ${target.id} FOR UPDATE`;
-      if (locked.length === 0) return false;
-      const fresh = await tx.book.findUnique({
-        where: { id: book.id },
-        select: {
-          isbn: true,
-          copies: {
-            select: { id: true, isbn: true, coverImagePath: true, coverCheckedIsbn: true },
-            orderBy: copyOrder,
+    let saved = false;
+    try {
+      saved = await prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "PhysicalCopy" WHERE id = ${target.id} FOR UPDATE`;
+        if (locked.length === 0) return false;
+        const fresh = await tx.book.findUnique({
+          where: { id: book.id },
+          select: {
+            isbn: true,
+            copies: {
+              select: { id: true, isbn: true, coverImagePath: true, coverCheckedIsbn: true },
+              orderBy: copyOrder,
+            },
+            ebookCopies: { where: noCover, select: { id: true }, take: 1 },
+            audiobookCopies: { where: noCover, select: { id: true }, take: 1 },
           },
-          ebookCopies: { where: noCover, select: { id: true }, take: 1 },
-          audiobookCopies: { where: noCover, select: { id: true }, take: 1 },
-        },
+        });
+        if (
+          !fresh ||
+          fresh.copies[0]?.id !== target.id ||
+          fresh.copies.some((c) => c.coverImagePath !== null) ||
+          fresh.ebookCopies.length > 0 ||
+          fresh.audiobookCopies.length > 0 ||
+          catalogLookupIsbn(fresh) !== isbn ||
+          fresh.copies[0].coverCheckedIsbn === isbn
+        ) {
+          return false;
+        }
+        await tx.physicalCopy.update({
+          where: { id: target.id },
+          data: {
+            coverCheckedAt: new Date(),
+            coverCheckedIsbn: isbn,
+            coverFetchFailureReason: failureReason,
+            ...(coverImagePath ? { coverImagePath } : {}),
+          },
+        });
+        return true;
       });
-      if (
-        !fresh ||
-        fresh.copies[0]?.id !== target.id ||
-        fresh.copies.some((c) => c.coverImagePath !== null) ||
-        fresh.ebookCopies.length > 0 ||
-        fresh.audiobookCopies.length > 0 ||
-        catalogLookupIsbn(fresh) !== isbn ||
-        fresh.copies[0].coverCheckedIsbn === isbn
-      ) {
-        return false;
+    } catch (error) {
+      // If the save failed, the download is deleted unless the copy turns
+      // out to use it after all (a commit whose answer was lost).
+      if (coverImagePath && !(await copyUsesCover(target.id, coverImagePath))) {
+        await deleteCoverImage(coverImagePath);
       }
-      await tx.physicalCopy.update({
-        where: { id: target.id },
-        data: {
-          coverCheckedAt: new Date(),
-          coverCheckedIsbn: isbn,
-          coverFetchFailureReason: failureReason,
-          ...(coverImagePath ? { coverImagePath } : {}),
-        },
-      });
-      return true;
-    });
+      throw error;
+    }
     if (!saved && coverImagePath) {
       await deleteCoverImage(coverImagePath);
     }
+  }
+}
+
+async function copyUsesCover(copyId: string, coverImagePath: string): Promise<boolean> {
+  try {
+    const copy = await prisma.physicalCopy.findUnique({ where: { id: copyId }, select: { coverImagePath: true } });
+    return copy?.coverImagePath === coverImagePath;
+  } catch {
+    // Can't tell, so the file is kept rather than risk a broken cover.
+    return true;
   }
 }
