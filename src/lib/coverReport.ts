@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { listStoredCoverFiles } from "@/lib/coverStorage";
 import { resolveListingCover } from "@/lib/listingCover";
+import { isSameLinkedTitle } from "@/lib/matching";
 
 // A read-only count of which books show no cover, and why (issue #80).
 //
@@ -36,7 +37,24 @@ export interface CoverListReport {
   causes: CoverCause[];
 }
 
+// An ebook or audiobook copy whose Audiobookshelf title doesn't match the
+// book it's linked to, so its cover (and the ownership it records) may
+// belong to another book (issue #85). Usually linked by a shared ISBN.
+export interface LinkMismatch {
+  bookId: string;
+  bookTitle: string;
+  absTitle: string;
+  format: "Ebook" | "Audiobook";
+}
+
+export const LINK_MISMATCH_LIMIT = 50;
+
 export interface CoverReport {
+  linkMismatches: LinkMismatch[];
+  linkMismatchCount: number;
+  // Copies synced before Audiobookshelf titles were kept; filled in by the
+  // next sync.
+  linksNotCheckedYet: number;
   // "unreadable" means the folder exists but couldn't be listed. Then no row
   // is counted as "cover file gone", since that can't be told.
   uploadsFolder: "found" | "missing" | "unreadable";
@@ -84,9 +102,12 @@ export const TBR_CAUSES = {
   noIsbn: "No ISBN, so no lookup is tried",
   waiting: "Has an ISBN, waiting for the next lookup",
   unsupported: "Open Library has a cover in a format the app can't save",
-  // Also where network errors and failed saves land: fetchMissingTbrCovers
-  // marks those checked with no failure reason.
-  notFound: "Has an ISBN, the Open Library lookup found nothing or failed",
+  // The split below comes from the reason fetchMissingTbrCovers saves
+  // (issue #87). Rows looked up before it saved one have no reason, and
+  // can't be split without looking them up again.
+  notFound: "Has an ISBN, Open Library has no cover for it",
+  failed: "Has an ISBN, the lookup or download failed (worth trying again)",
+  checkedBefore: "Has an ISBN, looked up before the app saved why: found nothing or failed",
 } as const;
 
 interface DigitalCopy {
@@ -108,11 +129,11 @@ export async function getCoverReport(): Promise<CoverReport> {
       isbn: true,
       copies: { select: { coverImagePath: true, isbn: true }, orderBy: { createdAt: "asc" } },
       ebookCopies: {
-        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true },
+        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true },
         orderBy: { createdAt: "asc" },
       },
       audiobookCopies: {
-        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true },
+        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true },
         orderBy: { createdAt: "asc" },
       },
     },
@@ -121,7 +142,25 @@ export async function getCoverReport(): Promise<CoverReport> {
 
   const catalogTallies = makeTallies(CATALOG_CAUSES);
   let catalogWithCover = 0;
+  const linkMismatches: LinkMismatch[] = [];
+  let linkMismatchCount = 0;
+  let linksNotCheckedYet = 0;
   for (const book of books) {
+    for (const [format, copies] of [
+      ["Ebook", book.ebookCopies],
+      ["Audiobook", book.audiobookCopies],
+    ] as const) {
+      for (const copy of copies) {
+        if (copy.absTitle === null) {
+          linksNotCheckedYet++;
+        } else if (!isSameLinkedTitle(copy.absTitle, book.title)) {
+          linkMismatchCount++;
+          if (linkMismatches.length < LINK_MISMATCH_LIMIT) {
+            linkMismatches.push({ bookId: book.id, bookTitle: book.title, absTitle: copy.absTitle, format });
+          }
+        }
+      }
+    }
     const example = { id: book.id, title: book.title, author: book.author, href: `/books/${book.id}` };
     const cover = resolveListingCover(book);
     if (cover !== null) {
@@ -175,8 +214,15 @@ export async function getCoverReport(): Promise<CoverReport> {
       add(tbrTallies, "waiting", example);
     } else if (item.coverFetchFailureReason === "unsupported_format") {
       add(tbrTallies, "unsupported", example);
-    } else {
+    } else if (item.coverFetchFailureReason === "not_found") {
       add(tbrTallies, "notFound", example);
+    } else if (
+      item.coverFetchFailureReason === "lookup_failed" ||
+      item.coverFetchFailureReason === "download_failed"
+    ) {
+      add(tbrTallies, "failed", example);
+    } else {
+      add(tbrTallies, "checkedBefore", example);
     }
   }
 
@@ -192,6 +238,9 @@ export async function getCoverReport(): Promise<CoverReport> {
   };
 
   return {
+    linkMismatches,
+    linkMismatchCount,
+    linksNotCheckedYet,
     uploadsFolder: stored.status,
     storedFiles: stored.status === "found" ? stored.files.size : 0,
     catalog: summarize(books.length, catalogWithCover, catalogTallies),

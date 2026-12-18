@@ -62,7 +62,17 @@ describe("lookupIsbn", () => {
       publisher: null,
       publishYear: null,
       coverUrl: null,
+      failed: true,
     });
+  });
+
+  it("marks an error status from Open Library as failed, not as no data", async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 } as Response);
+
+    const result = await lookupIsbn("9780765326355");
+
+    expect(result.failed).toBe(true);
+    expect(result.coverUrl).toBeNull();
   });
 
   it("extracts a 4-digit year from a messy publish_date string", async () => {

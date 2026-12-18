@@ -36,6 +36,19 @@ describe("getTbrGap", () => {
     expect(gap.find((i) => i.title === "Test TBR Saved Once")?.onListTwice).toBe(false);
   });
 
+  it("doesn't label two numbered volumes, but labels an unnumbered row that matches one", async () => {
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test TBR Saga (Saga, #1)", author: "A" } });
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test TBR Saga (Saga, #2)", author: "A" } });
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test TBR Moss (Moss, #1)", author: "A" } });
+    await prisma.goodreadsTbrItem.create({ data: { title: "Test TBR Moss", author: "A" } });
+
+    const gap = await getTbrGap("Test TBR");
+    const labelled = (prefix: string) =>
+      gap.filter((i) => i.title.startsWith(prefix) && i.onListTwice).map((i) => i.title).sort();
+    expect(labelled("Test TBR Saga")).toEqual([]);
+    expect(labelled("Test TBR Moss")).toEqual(["Test TBR Moss", "Test TBR Moss (Moss, #1)"]);
+  });
+
   it("excludes a TBR item marked owned", async () => {
     await prisma.goodreadsTbrItem.create({
       data: { title: "Test TBR Owned Flag Set", author: "Someone", owned: true },

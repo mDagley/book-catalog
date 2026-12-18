@@ -1,6 +1,6 @@
 import type { TbrPriority } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { isTitleMatch, normalizeTitle } from "@/lib/matching";
+import { isSameListTitle, isTitleMatch } from "@/lib/matching";
 import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import { deleteCoverImage } from "@/lib/coverStorage";
 import { parseDateOnly } from "@/lib/preorderFields";
@@ -107,16 +107,16 @@ async function addManualTbrItemNow(input: ManualTbrInput): Promise<AddManualTbrR
 
   // One TBR list, so no second row for a book that's already on it, whether
   // it came from Goodreads or was added here earlier. Exact checks only
-  // (ISBN, or normalized title) -- a fuzzy check could block a different
-  // book in the same series ("Series: Book 1" vs "Series: Book 2").
-  const normalized = normalizeTitle(title);
+  // (ISBN, or normalized title ignoring a "(Series, #1)" ending) -- a fuzzy
+  // check could block a different book in the same series ("Series: Book 1"
+  // vs "Series: Book 2").
   const existing = await prisma.goodreadsTbrItem.findMany({
     select: { title: true, isbn: true },
   });
   const duplicate = existing.find(
     (item) =>
       (isbn !== null && item.isbn !== null && normalizeIsbn(item.isbn) === isbn) ||
-      normalizeTitle(item.title) === normalized,
+      isSameListTitle(item.title, title),
   );
   if (duplicate) {
     return { error: `"${duplicate.title}" is already on your TBR.` };

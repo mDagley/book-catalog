@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { normalizeTitle } from "@/lib/matching";
+import { isSameListTitle, listTitleKey, normalizeTitle } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
 import { isbnCompatible, loadCopyIsbnsByBook } from "@/lib/duplicates";
 import { resolveListingCover } from "@/lib/listingCover";
@@ -17,9 +17,11 @@ import { resolveListingCover } from "@/lib/listingCover";
 //   match missed, most often an ISBN match with a differently worded title.
 //
 // The rules are deliberately the exact ones, never the fuzzy tier: the same
-// full title after normalizeTitle (not the stripped titleForms variants,
-// which let two volumes of one series share "mistborn"), with authors that
-// agree when both are entered and no conflicting ISBNs; or a shared ISBN.
+// full title after normalizeTitle, ignoring only a trailing "(Series, #1)"
+// note and never joining two different volume numbers (issue #86); not the
+// stripped titleForms variants, which let two volumes of one series share
+// "mistborn". Authors must agree when both are entered and ISBNs must not
+// conflict; or a shared ISBN.
 // A full-title match can't join two volumes or a novel and its graphic novel
 // adaptation, since their full titles differ. Nothing is merged: a TBR row
 // can only be removed, and a catalog book is only linked to.
@@ -108,7 +110,7 @@ export async function findTbrDuplicateGroups(): Promise<ListDuplicateGroup[]> {
   const booksByTitle = new Map<string, ListDuplicateEntry[]>();
   const booksByIsbn = new Map<string, ListDuplicateEntry[]>();
   for (const book of bookEntries) {
-    const title = normalizeTitle(book.title);
+    const title = listTitleKey(book.title).base;
     if (title) booksByTitle.set(title, [...(booksByTitle.get(title) ?? []), book]);
     for (const isbn of book.isbns) booksByIsbn.set(isbn, [...(booksByIsbn.get(isbn) ?? []), book]);
   }
@@ -124,30 +126,46 @@ export async function findTbrDuplicateGroups(): Promise<ListDuplicateGroup[]> {
     }
     return k;
   }
-  function union(a: ListDuplicateEntry, b: ListDuplicateEntry): void {
-    for (const e of [a, b]) if (!parent.has(key(e))) parent.set(key(e), key(e));
+  // Each group remembers the "(Series, #N)" volume numbers its titles name.
+  // A title match never joins two groups that would then hold two different
+  // volumes, so an unnumbered "Saga" can't pull "Saga (Saga, #1)" and
+  // "Saga (Saga, #2)" into one group. A shared ISBN always joins.
+  const groupVolumes = new Map<string, Set<string>>();
+  function ensure(e: ListDuplicateEntry): void {
+    if (parent.has(key(e))) return;
+    parent.set(key(e), key(e));
+    const volume = listTitleKey(e.title).volume;
+    groupVolumes.set(key(e), new Set(volume === null ? [] : [volume]));
+  }
+  function union(a: ListDuplicateEntry, b: ListDuplicateEntry, viaIsbn = true): void {
+    ensure(a);
+    ensure(b);
     const rootA = find(key(a));
     const rootB = find(key(b));
-    if (rootA !== rootB) parent.set(rootA, rootB);
+    if (rootA === rootB) return;
+    const merged = new Set([...groupVolumes.get(rootA)!, ...groupVolumes.get(rootB)!]);
+    if (!viaIsbn && merged.size > 1) return;
+    parent.set(rootA, rootB);
+    groupVolumes.set(rootB, merged);
+    groupVolumes.delete(rootA);
   }
-  function sameBook(a: ListDuplicateEntry, b: ListDuplicateEntry, viaIsbn: boolean): boolean {
-    if (viaIsbn) return true;
-    return authorsAgree(a.author, b.author) && isbnCompatible(a.isbns, b.isbns);
+  function sameBook(a: ListDuplicateEntry, b: ListDuplicateEntry): boolean {
+    return isSameListTitle(a.title, b.title) && authorsAgree(a.author, b.author) && isbnCompatible(a.isbns, b.isbns);
   }
 
   const tbrByTitle = new Map<string, ListDuplicateEntry[]>();
   const tbrByIsbn = new Map<string, ListDuplicateEntry[]>();
   for (const item of tbrEntries) {
-    const title = normalizeTitle(item.title);
+    const title = listTitleKey(item.title).base;
     // normalizeTitle strips non-ASCII, so two different non-Latin titles can
     // both come out "" -- never a match on that.
     if (title) {
       for (const other of tbrByTitle.get(title) ?? []) {
-        if (sameBook(item, other, false)) union(item, other);
+        if (sameBook(item, other)) union(item, other, false);
       }
       tbrByTitle.set(title, [...(tbrByTitle.get(title) ?? []), item]);
       for (const book of booksByTitle.get(title) ?? []) {
-        if (sameBook(item, book, false)) union(item, book);
+        if (sameBook(item, book)) union(item, book, false);
       }
     }
     for (const isbn of item.isbns) {

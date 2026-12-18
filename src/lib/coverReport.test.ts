@@ -101,7 +101,19 @@ describe("getCoverReport to-buy list", () => {
         { title: "Test Covers TBR Gone", coverImagePath: GONE },
         { title: "Test Covers TBR No Isbn" },
         { title: "Test Covers TBR Waiting", isbn: "9780000000002" },
-        { title: "Test Covers TBR Not Found", isbn: "9780000000003", coverCheckedAt: checked },
+        { title: "Test Covers TBR Checked Before", isbn: "9780000000003", coverCheckedAt: checked },
+        {
+          title: "Test Covers TBR Not Found",
+          isbn: "9780000000005",
+          coverCheckedAt: checked,
+          coverFetchFailureReason: "not_found",
+        },
+        {
+          title: "Test Covers TBR Failed",
+          isbn: "9780000000006",
+          coverCheckedAt: checked,
+          coverFetchFailureReason: "lookup_failed",
+        },
         {
           title: "Test Covers TBR Unsupported",
           isbn: "9780000000004",
@@ -114,14 +126,70 @@ describe("getCoverReport to-buy list", () => {
 
     const { toBuy } = await getCoverReport();
 
-    expect(toBuy.total).toBe(6);
+    expect(toBuy.total).toBe(8);
     expect(toBuy.withCover).toBe(1);
     expect(toBuy.fileMissing).toBe(1);
-    expect(toBuy.missing).toBe(4);
+    expect(toBuy.missing).toBe(6);
     expect(cause(toBuy, "noIsbn").examples[0].title).toBe("Test Covers TBR No Isbn");
     expect(cause(toBuy, "waiting").count).toBe(1);
-    expect(cause(toBuy, "notFound").count).toBe(1);
+    expect(cause(toBuy, "notFound").examples[0].title).toBe("Test Covers TBR Not Found");
+    expect(cause(toBuy, "failed").examples[0].title).toBe("Test Covers TBR Failed");
+    expect(cause(toBuy, "checkedBefore").examples[0].title).toBe("Test Covers TBR Checked Before");
     expect(cause(toBuy, "unsupported").count).toBe(1);
     expect(cause(toBuy, "noIsbn").examples[0]).toMatchObject({ href: "/tbr?q=Test%20Covers%20TBR%20No%20Isbn" });
+  });
+});
+
+describe("getCoverReport Audiobookshelf links (issue #85)", () => {
+  it("lists a copy whose Audiobookshelf title is another book's", async () => {
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Where the Crawdads Sing",
+        ebookCopies: { create: { absItemId: "test-covers-link-1", absTitle: "Daisy Jones & The Six" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Exhalation",
+        ebookCopies: { create: { absItemId: "test-covers-link-2", absTitle: "Test Covers Exhalation: Stories" } },
+        audiobookCopies: { create: { absItemId: "test-covers-link-3" } },
+      },
+    });
+
+    const report = await getCoverReport();
+
+    expect(report.linkMismatchCount).toBe(1);
+    expect(report.linkMismatches).toEqual([
+      expect.objectContaining({
+        bookTitle: "Test Covers Where the Crawdads Sing",
+        absTitle: "Daisy Jones & The Six",
+        format: "Ebook",
+      }),
+    ]);
+    expect(report.linksNotCheckedYet).toBe(1);
+  });
+
+  it("lists a copy of another volume or another book in the same series", async () => {
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Saga (Saga, #1)",
+        ebookCopies: { create: { absItemId: "test-covers-link-4", absTitle: "Test Covers Saga (Saga, #2)" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Mistborn: The Final Empire",
+        audiobookCopies: {
+          create: { absItemId: "test-covers-link-5", absTitle: "Test Covers Mistborn: The Well of Ascension" },
+        },
+      },
+    });
+
+    const report = await getCoverReport();
+
+    expect(report.linkMismatches.map((m) => m.absTitle).sort()).toEqual([
+      "Test Covers Mistborn: The Well of Ascension",
+      "Test Covers Saga (Saga, #2)",
+    ]);
   });
 });

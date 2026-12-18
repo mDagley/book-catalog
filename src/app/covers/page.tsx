@@ -71,6 +71,39 @@ export default async function CoversPage() {
       </p>
       <CoverList title="Catalog" report={report.catalog} unit="Books" />
       <CoverList title="To-buy list" report={report.toBuy} unit="Not yet owned" />
+      <section className="mb-6">
+        <h2 className="section-title mb-1 font-display text-lg font-semibold text-foreground-strong">
+          Ebooks and audiobooks that may be on the wrong book
+        </h2>
+        <p className="mb-2 text-sm text-foreground-muted">
+          The title in Audiobookshelf doesn&apos;t match the book it&apos;s linked to, so its cover
+          may belong to another book.
+          {report.linksNotCheckedYet > 0 &&
+            ` ${report.linksNotCheckedYet.toLocaleString()} copies are checked after the next Audiobookshelf sync.`}
+        </p>
+        {report.linkMismatchCount === 0 ? (
+          <p className="text-sm text-foreground-muted">None found.</p>
+        ) : (
+          <ul className="space-y-1 text-sm">
+            {report.linkMismatches.map((m, i) => (
+              <li key={`${m.bookId}-${i}`}>
+                <Link href={`/books/${m.bookId}`} className="text-link underline">
+                  {m.bookTitle}
+                </Link>
+                <span className="text-foreground-muted">
+                  {" "}
+                  has a {m.format.toLowerCase()} titled &quot;{m.absTitle}&quot; in Audiobookshelf
+                </span>
+              </li>
+            ))}
+            {report.linkMismatchCount > report.linkMismatches.length && (
+              <li className="text-foreground-muted">
+                and {(report.linkMismatchCount - report.linkMismatches.length).toLocaleString()} more
+              </li>
+            )}
+          </ul>
+        )}
+      </section>
     </main>
   );
 }

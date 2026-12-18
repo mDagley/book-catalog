@@ -39,9 +39,14 @@ export default async function DuplicateBooksPage({
         <h1 className="page-title font-hand text-4xl text-foreground-strong">
           Possible Duplicate Books
         </h1>
-        <Link href="/books" className="text-sm text-link underline">
-          Back to All Books
-        </Link>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <Link href="/books/copy-cleanup" className="text-link underline">
+            Repeated copies
+          </Link>
+          <Link href="/books" className="text-link underline">
+            Back to All Books
+          </Link>
+        </div>
       </div>
       <p className="mb-4 text-sm text-foreground-muted">
         Books grouped here have closely-matching titles and may be the same book split across

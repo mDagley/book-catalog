@@ -392,7 +392,10 @@ export default function HelpPage() {
             copy removes the book.
           </li>
           <li>Ordering or paying for a book. The site only records a preorder after the owner orders it.</li>
-          <li>Merging duplicate books on the duplicates page.</li>
+          <li>
+            Merging duplicate books on the duplicates page, and the &quot;Remove extra copies&quot;
+            button on its Repeated copies page, which deletes identical &quot;Other&quot; copies.
+          </li>
           <li>
             Refresh, sync, recompute and price tracking buttons. These pull in data from
             Audiobookshelf and stores.

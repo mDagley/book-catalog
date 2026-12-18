@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  isSameLinkedTitle,
+  isSameListTitle,
+  listTitleKey,
   normalizeTitle,
   stripSeriesSuffix,
   titleForms,
@@ -375,5 +378,47 @@ describe("isAdaptation", () => {
     expect(isAdaptation("Dungeon Crawler Carl: The Graphic Novel Vol. 1")).toBe(true);
     expect(isAdaptation("Fullmetal Alchemist (The Manga)")).toBe(true);
     expect(isAdaptation("Dungeon Crawler Carl")).toBe(false);
+  });
+});
+
+describe("isSameLinkedTitle", () => {
+  it("matches a title with or without its subtitle or series note", () => {
+    expect(isSameLinkedTitle("Exhalation: Stories", "Exhalation")).toBe(true);
+    expect(isSameLinkedTitle("The Final Empire", "Mistborn: The Final Empire")).toBe(true);
+    expect(isSameLinkedTitle("Saga (Saga, #1)", "Saga")).toBe(true);
+  });
+
+  it("rejects different volumes and different books of one series", () => {
+    expect(isSameLinkedTitle("Saga (Saga, #2)", "Saga (Saga, #1)")).toBe(false);
+    expect(isSameLinkedTitle("Saga, Vol. 2", "Saga (Saga, #1)")).toBe(false);
+    expect(isSameLinkedTitle("Mistborn: The Well of Ascension", "Mistborn: The Final Empire")).toBe(false);
+    expect(isSameLinkedTitle("Daisy Jones & The Six", "Where the Crawdads Sing")).toBe(false);
+    expect(isSameLinkedTitle("Daisy Jones & The Six: A Novel", "Where the Crawdads Sing: A Novel")).toBe(false);
+    expect(isSameLinkedTitle("Where the Crawdads Sing: A Novel", "Where the Crawdads Sing: Novel")).toBe(true);
+  });
+});
+
+describe("listTitleKey and isSameListTitle", () => {
+  it("compares titles with no Latin letters exactly", () => {
+    expect(isSameListTitle("三体", "三体")).toBe(true);
+    expect(isSameListTitle("三体", " 三体 ")).toBe(true);
+    expect(isSameListTitle("三体", "黑暗森林")).toBe(false);
+    expect(isSameListTitle("", "")).toBe(false);
+  });
+
+  it("drops a Goodreads series note and keeps its number", () => {
+    expect(listTitleKey("Moss'd in Space (Moss'd in Space, #1)")).toEqual({ base: "mossd in space", volume: "1" });
+    expect(listTitleKey("Moss'd in Space")).toEqual({ base: "mossd in space", volume: null });
+  });
+
+  it("leaves other parentheses alone", () => {
+    expect(listTitleKey("Dune (Deluxe Edition)").base).toBe("dune deluxe edition");
+  });
+
+  it("matches with or without the note, but not two different volumes", () => {
+    expect(isSameListTitle("Moss'd in Space (Moss'd in Space, #1)", "Moss'd in Space")).toBe(true);
+    expect(isSameListTitle("Saga (Saga, #1)", "Saga (Saga, #2)")).toBe(false);
+    expect(isSameListTitle("Saga (Saga, #1.5)", "Saga (Saga, #1.5)")).toBe(true);
+    expect(isSameListTitle("Mistborn: The Final Empire", "Mistborn: The Well of Ascension")).toBe(false);
   });
 });
