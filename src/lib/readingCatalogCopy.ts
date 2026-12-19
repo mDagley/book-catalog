@@ -58,9 +58,10 @@ export interface CatalogCopyReport {
   // might be the same book as another catalog record being copied.
   unclear: { book: CatalogCopyBook; match: PoolItem; where: "tracker" | "catalog"; reason: string }[];
   // The same book saved in the catalog more than once with different read
-  // statuses (issue #91). Nothing is changed; listed so they can be merged
-  // or corrected.
-  conflicts: { a: CatalogCopyBook; b: CatalogCopyBook }[];
+  // statuses (issue #91): the same title, and authors that agree (`sure`) or
+  // an author missing on one record (only possibly the same book). Nothing
+  // is changed; listed so they can be merged or corrected.
+  conflicts: { a: CatalogCopyBook; b: CatalogCopyBook; sure: boolean }[];
 }
 
 // The calendar day a Date falls on in the server's time zone, as a
@@ -108,12 +109,32 @@ async function planCatalogCopy(commit: boolean): Promise<CatalogCopyReport> {
   // Same book, different statuses, across the whole catalog.
   const all = books.map((b) => ({ id: b.id, title: b.title, author: b.author, status: b.readStatus }));
   const catalog = createPool(all, false);
-  const seen = createPool<CatalogCopyBook>([], false);
+  // One pool per status (No status included), so a book is only ever
+  // compared with records saved under a different status: pairs with the
+  // same status can't conflict and never reach the fuzzy check.
+  const seenByStatus = new Map<ReadStatus | null, ReturnType<typeof createPool<CatalogCopyBook>>>();
   for (const book of all) {
-    for (const other of seen.allSame(book.title, book.author)) {
-      if (other.status !== book.status) report.conflicts.push({ a: other, b: book });
+    for (const [status, pool] of seenByStatus) {
+      if (status === book.status) continue;
+      const paired = new Set<string>();
+      for (const { item: other, sure } of pool.sameTitle(book.title, book.author)) {
+        paired.add(other.id);
+        report.conflicts.push({ a: other, b: book, sure });
+      }
+      // Near titles by an author that agrees ("Pillars of the Earth, The"),
+      // listed as only possibly the same book. Adaptations are left out.
+      for (const other of pool.nearTitle(book.title, book.author)) {
+        if (paired.has(other.id)) continue;
+        paired.add(other.id);
+        report.conflicts.push({ a: other, b: book, sure: false });
+      }
     }
-    seen.add(book);
+    let pool = seenByStatus.get(book.status);
+    if (!pool) {
+      pool = createPool<CatalogCopyBook>([], true);
+      seenByStatus.set(book.status, pool);
+    }
+    pool.add(book);
   }
 
   const tracker = createPool(entries, true);

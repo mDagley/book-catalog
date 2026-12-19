@@ -60,8 +60,11 @@ function CopyReportView({ mode, report }: { mode: "preview" | "copy"; report: Ca
     <section aria-live="polite" className="mt-4 space-y-3">
       <h3 className="section-title text-lg text-foreground-strong">{heading}</h3>
       <p className="text-sm text-foreground-muted">
-        {report.inTracker.length} already in your tracker, {report.twins.length} saved twice in
-        your catalog, {report.unclear.length} left for you to check.
+        {report.inTracker.length} already in your tracker, {report.twins.length} left out because
+        another record of the same book was copied, {report.unclear.length} left for you to check.{" "}
+        {report.conflicts.length}{" "}
+        {report.conflicts.length === 1 ? "pair" : "pairs"} of catalog records may be the same book
+        saved with different statuses.
         {mode === "preview" && " Nothing has been saved yet."}
         {mode === "copy" && n > 0 && (
           <>
@@ -90,7 +93,7 @@ function CopyReportView({ mode, report }: { mode: "preview" | "copy"; report: Ca
         ))}
       </List>
       <List
-        title="Same book saved more than once in your catalog, with different statuses"
+        title="Pairs of catalog records that may be the same book, with different statuses"
         count={report.conflicts.length}
         open
       >
@@ -98,6 +101,7 @@ function CopyReportView({ mode, report }: { mode: "preview" | "copy"; report: Ca
           <li key={`${c.a.id}-${c.b.id}`}>
             <BookLink book={c.a} /> ({statusLabel(c.a.status)}) and <BookLink book={c.b} /> (
             {statusLabel(c.b.status)})
+            {!c.sure && ", maybe the same book (an author is missing or the titles differ a little)"}
           </li>
         ))}
       </List>
@@ -117,7 +121,7 @@ function CopyReportView({ mode, report }: { mode: "preview" | "copy"; report: Ca
           </li>
         ))}
       </List>
-      <List title="Saved twice in your catalog, the other record copied" count={report.twins.length}>
+      <List title="Left out: another record of the same book was copied" count={report.twins.length}>
         {report.twins.map((t) => (
           <li key={t.book.id}>
             <BookLink book={t.book} /> ({statusLabel(t.book.status)}), same book as{" "}

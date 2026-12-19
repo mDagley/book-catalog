@@ -326,9 +326,9 @@ export interface PoolItem {
   author: string | null;
 }
 
-export type Verdict =
-  | { kind: "same"; match: PoolItem }
-  | { kind: "unclear"; match: PoolItem; reason: string }
+export type Verdict<T extends PoolItem = PoolItem> =
+  | { kind: "same"; match: T }
+  | { kind: "unclear"; match: T; reason: string }
   | null;
 
 // A title split into its main part and its subtitle (after the first
@@ -355,6 +355,13 @@ function titleParts(title: string): { main: string; sub: string | null } {
 export function compareTitles(a: string, b: string): "same" | "adaptation" | "similar" | "different" {
   const pa = titleParts(a);
   const pb = titleParts(b);
+  // Normalizing keeps only Latin letters and digits, so a title in another
+  // script ("三体") can normalize to nothing. Two such titles are the same
+  // only when they're written the same.
+  if (pa.main === "" || pb.main === "") {
+    const plain = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+    return plain(a) !== "" && plain(a) === plain(b) ? "same" : "different";
+  }
   const mainsEqual = pa.main !== "" && pa.main === pb.main;
   if (isAdaptation(a) !== isAdaptation(b)) {
     return mainsEqual || isSameLinkedTitle(a, b) ? "adaptation" : "different";
@@ -410,9 +417,39 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
     return [...exactMatches(title)].filter((item) => surelySame(title, author, item));
   }
 
-  function judge(title: string, author: string | null): Verdict {
+  // Every item with the same title (as compareTitles judges it, not a
+  // different volume) whose author doesn't rule it out: `sure` when both
+  // authors are given and agree, otherwise only possibly the same book
+  // because an author is missing.
+  function sameTitle(title: string, author: string | null): { item: T; sure: boolean }[] {
+    return [...exactMatches(title)]
+      .filter(
+        (item) =>
+          compareTitles(title, item.title) === "same" &&
+          !haveDifferentVolumes(title, item.title) &&
+          authorsAgree(author, item.author),
+      )
+      .map((item) => ({ item, sure: surelySame(title, author, item) }));
+  }
+
+  // Every item with a near title (fuzzy) whose author doesn't rule it out,
+  // not a different volume, both or neither an adaptation, and not just
+  // sharing a subtitle. Needs a fuzzy pool; an exact title match is
+  // included too.
+  function nearTitle(title: string, author: string | null): T[] {
+    return (index?.findAll(title) ?? []).filter(
+      (item) =>
+        !haveDifferentVolumes(title, item.title) &&
+        isAdaptation(title) === isAdaptation(item.title) &&
+        // Not on a shared subtitle or series name alone.
+        compareTitles(title, item.title) !== "different" &&
+        authorsAgree(author, item.author),
+    );
+  }
+
+  function judge(title: string, author: string | null): Verdict<T> {
     const exact = exactMatches(title);
-    let unclear: Verdict = null;
+    let unclear: Verdict<T> = null;
     for (const item of exact) {
       if (haveDifferentVolumes(title, item.title)) continue;
       if (!authorsAgree(author, item.author)) continue;
@@ -445,7 +482,7 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
     return null;
   }
 
-  return { judge, add, allSame };
+  return { judge, add, allSame, sameTitle, nearTitle };
 }
 
 function summary(line: number, input: { title: string; author: string | null; status: string }): ImportRowSummary {

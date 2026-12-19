@@ -172,9 +172,7 @@ describe("runCatalogCopy", () => {
     );
   });
 
-  it("doesn't call two books the same when an author is missing or they're different volumes", async () => {
-    await catalogBook(`${PREFIX} Echo`, null, { readStatus: "TO_READ" });
-    await catalogBook(`${PREFIX} Echo`, null, { readStatus: "READ" });
+  it("doesn't list different volumes of a series", async () => {
     await catalogBook(`${PREFIX} Saga Vol. 1`, "Brian K. Vaughan", { readStatus: "READ" });
     await catalogBook(`${PREFIX} Saga Vol. 2`, "Brian K. Vaughan", { readStatus: "TO_READ" });
     const report = await runCatalogCopy({ commit: false });
@@ -222,11 +220,67 @@ describe("runCatalogCopy", () => {
     ]);
   });
 
-  it("doesn't call near titles with the same subtitle the same book", async () => {
+  it("lists near titles with the same subtitle only as possibly the same book", async () => {
     await catalogBook(`${PREFIX} The Long Summer Night: A Novel`, "Ana Writer", { readStatus: "READ" });
     await catalogBook(`${PREFIX} The Long Summer Nights: A Novel`, "Ana Writer", { readStatus: "TO_READ" });
     const report = await runCatalogCopy({ commit: false });
+    expect(report.conflicts.filter((c) => c.a.title.startsWith(PREFIX)).map((c) => c.sure)).toEqual([false]);
+  });
+
+  it("lists records that might be the same book: an author missing, or a near title", async () => {
+    const read = await catalogBook(`${PREFIX} Pillars Saga`, "Ken Follett", { readStatus: "READ" });
+    const noAuthor = await catalogBook(`${PREFIX} Pillars Saga`, null, { readStatus: "TO_READ" });
+    const otherRead = await catalogBook(`${PREFIX} A Little Story`, "Hanya Writer", { readStatus: "READ" });
+    const comma = await catalogBook(`${PREFIX} Little Story, A`, "Hanya Writer", { readStatus: "TO_READ" });
+    // A different author rules it out.
+    await catalogBook(`${PREFIX} Pillars Saga`, "Someone Else", { readStatus: "TO_READ" });
+
+    const report = await runCatalogCopy({ commit: false });
+    const pairs = report.conflicts
+      .filter((c) => c.a.title.startsWith(PREFIX))
+      .map((c) => [[c.a.id, c.b.id].sort().join(" "), c.sure]);
+    expect(pairs).toEqual(
+      expect.arrayContaining([
+        [[read, noAuthor].sort().join(" "), false],
+        [[otherRead, comma].sort().join(" "), false],
+      ]),
+    );
+    expect(pairs).toHaveLength(2);
+  });
+
+  it("finds every near-title pair, not just the first candidate", async () => {
+    // Added first: a near title by someone else, and one with the same status.
+    await catalogBook(`${PREFIX} Little Storie`, "Someone Else", { readStatus: "TO_READ" });
+    const same = await catalogBook(`${PREFIX} Little Stori`, "Hanya Writer", { readStatus: "READ" });
+    const differs = await catalogBook(`${PREFIX} Litle Story`, "Hanya Writer", { readStatus: "TO_READ" });
+    const probe = await catalogBook(`${PREFIX} Little Story`, "Hanya Writer", { readStatus: "READ" });
+    const report = await runCatalogCopy({ commit: false });
+    const withProbe = report.conflicts
+      .filter((c) => c.b.id === probe)
+      .map((c) => c.a.id);
+    expect(withProbe).toContain(differs);
+    expect(withProbe).not.toContain(same);
+  });
+
+  it("doesn't list an adaptation with a near title as the same book", async () => {
+    await catalogBook(`${PREFIX} Dune`, "Frank Herbert", { readStatus: "READ" });
+    await catalogBook(`${PREFIX} Dunes: The Graphic Novel`, "Frank Herbert", { readStatus: "TO_READ" });
+    const report = await runCatalogCopy({ commit: false });
     expect(report.conflicts.filter((c) => c.a.title.startsWith(PREFIX))).toEqual([]);
+  });
+
+  it("doesn't call two titles the same just because neither has Latin letters", async () => {
+    await catalogBook(`三体`, "Liu Cixin", { readStatus: "READ" });
+    await catalogBook(`球状闪电`, "Liu Cixin", { readStatus: "TO_READ" });
+    try {
+      const report = await runCatalogCopy({ commit: false });
+      expect(report.conflicts.filter((c) => c.a.title === "三体" || c.b.title === "三体")).toEqual([]);
+    } finally {
+      const books = await prisma.book.findMany({ where: { title: { in: ["三体", "球状闪电"] } }, select: { id: true } });
+      const ids = books.map((b) => b.id);
+      await prisma.physicalCopy.deleteMany({ where: { bookId: { in: ids } } });
+      await prisma.book.deleteMany({ where: { id: { in: ids } } });
+    }
   });
 
   it("runs overlapping copies one at a time, so nothing is added twice", async () => {
