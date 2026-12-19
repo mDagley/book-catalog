@@ -292,6 +292,8 @@ export function isTitleMatch(
 
 export interface TitleIndex<T> {
   findBest(title: string, threshold?: number): T | null;
+  // Every candidate scoring at or above the threshold, in the order added.
+  findAll(title: string, threshold?: number): T[];
   // Adds one more candidate, so a pool that grows (rows taken so far in an
   // import) can be searched too.
   add(candidate: T): void;
@@ -319,9 +321,29 @@ export function createTitleIndex<T extends { title: string }>(candidates: T[]): 
   };
   const indexed: IndexedCandidate<T>[] = candidates.map(toIndexed);
 
+  function scoreOf(entry: IndexedCandidate<T>, probeForms: string[], probeCounts: Map<string, number>[], threshold: number): number {
+    let score = 0;
+    for (let i = 0; i < entry.forms.length; i++) {
+      for (let j = 0; j < probeForms.length; j++) {
+        const bound = scoreUpperBound(entry.forms[i], entry.counts[i], probeForms[j], probeCounts[j]);
+        if (bound < threshold || bound <= score) continue;
+        const candidateScore = sequenceMatcherRatio(entry.forms[i], probeForms[j]) * 100;
+        if (candidateScore > score) score = candidateScore;
+      }
+    }
+    return score;
+  }
+
   return {
     add(candidate: T): void {
       indexed.push(toIndexed(candidate));
+    },
+    findAll(title: string, threshold: number = DEFAULT_MATCH_THRESHOLD): T[] {
+      const probeForms = titleForms(title);
+      const probeCounts = probeForms.map(charCounts);
+      return indexed
+        .filter((entry) => scoreOf(entry, probeForms, probeCounts, threshold) >= threshold)
+        .map((entry) => entry.candidate);
     },
     findBest(title: string, threshold: number = DEFAULT_MATCH_THRESHOLD): T | null {
       const probeForms = titleForms(title);

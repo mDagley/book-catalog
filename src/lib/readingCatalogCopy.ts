@@ -72,10 +72,6 @@ function localDay(date: Date): Date {
   return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
 }
 
-function isAdaptationReason(reason: string): boolean {
-  return reason.startsWith("One is an adaptation");
-}
-
 function isCopied(status: ReadStatus | null): status is CopiedStatus {
   return (COPIED_STATUSES as readonly (ReadStatus | null)[]).includes(status);
 }
@@ -116,20 +112,17 @@ async function planCatalogCopy(commit: boolean): Promise<CatalogCopyReport> {
   const seen = createPool<CatalogCopyBook>([], true);
   for (const book of all) {
     const twins = seen.sameTitle(book.title, book.author);
+    const paired = new Set<string>();
     for (const { item: other, sure } of twins) {
+      paired.add(other.id);
       if (other.status !== book.status) report.conflicts.push({ a: other, b: book, sure });
     }
-    if (twins.length === 0) {
-      // A near title by an author that agrees ("Pillars of the Earth, The"),
-      // listed as only possibly the same book. An adaptation isn't.
-      const near = seen.judge(book.title, book.author);
-      if (
-        near?.kind === "unclear" &&
-        !isAdaptationReason(near.reason) &&
-        near.match.status !== book.status
-      ) {
-        report.conflicts.push({ a: near.match, b: book, sure: false });
-      }
+    // Near titles by an author that agrees ("Pillars of the Earth, The"),
+    // listed as only possibly the same book. Adaptations are left out.
+    for (const other of seen.nearTitle(book.title, book.author)) {
+      if (paired.has(other.id)) continue;
+      paired.add(other.id);
+      if (other.status !== book.status) report.conflicts.push({ a: other, b: book, sure: false });
     }
     seen.add(book);
   }

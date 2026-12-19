@@ -248,6 +248,27 @@ describe("runCatalogCopy", () => {
     expect(pairs).toHaveLength(2);
   });
 
+  it("finds every near-title pair, not just the first candidate", async () => {
+    // Added first: a near title by someone else, and one with the same status.
+    await catalogBook(`${PREFIX} Little Storie`, "Someone Else", { readStatus: "TO_READ" });
+    const same = await catalogBook(`${PREFIX} Little Stori`, "Hanya Writer", { readStatus: "READ" });
+    const differs = await catalogBook(`${PREFIX} Litle Story`, "Hanya Writer", { readStatus: "TO_READ" });
+    const probe = await catalogBook(`${PREFIX} Little Story`, "Hanya Writer", { readStatus: "READ" });
+    const report = await runCatalogCopy({ commit: false });
+    const withProbe = report.conflicts
+      .filter((c) => c.b.id === probe)
+      .map((c) => c.a.id);
+    expect(withProbe).toContain(differs);
+    expect(withProbe).not.toContain(same);
+  });
+
+  it("doesn't list an adaptation with a near title as the same book", async () => {
+    await catalogBook(`${PREFIX} Dune`, "Frank Herbert", { readStatus: "READ" });
+    await catalogBook(`${PREFIX} Dunes: The Graphic Novel`, "Frank Herbert", { readStatus: "TO_READ" });
+    const report = await runCatalogCopy({ commit: false });
+    expect(report.conflicts.filter((c) => c.a.title.startsWith(PREFIX))).toEqual([]);
+  });
+
   it("runs overlapping copies one at a time, so nothing is added twice", async () => {
     await catalogBook(`${PREFIX} Double Press`, "Ana Writer", { readStatus: "READ" });
     await Promise.all([runCatalogCopy({ commit: true }), runCatalogCopy({ commit: true })]);

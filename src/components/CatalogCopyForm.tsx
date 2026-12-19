@@ -63,8 +63,8 @@ function CopyReportView({ mode, report }: { mode: "preview" | "copy"; report: Ca
         {report.inTracker.length} already in your tracker, {report.twins.length} left out because
         another record of the same book was copied, {report.unclear.length} left for you to check.{" "}
         {report.conflicts.length}{" "}
-        {report.conflicts.length === 1 ? "book is" : "books are"} saved more than once in your
-        catalog with different statuses.
+        {report.conflicts.length === 1 ? "pair" : "pairs"} of catalog records may be the same book
+        saved with different statuses.
         {mode === "preview" && " Nothing has been saved yet."}
         {mode === "copy" && n > 0 && (
           <>
@@ -93,7 +93,7 @@ function CopyReportView({ mode, report }: { mode: "preview" | "copy"; report: Ca
         ))}
       </List>
       <List
-        title="Same book saved more than once in your catalog, with different statuses"
+        title="Pairs of catalog records that may be the same book, with different statuses"
         count={report.conflicts.length}
         open
       >
