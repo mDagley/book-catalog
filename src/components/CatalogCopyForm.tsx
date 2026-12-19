@@ -77,7 +77,15 @@ function CopyReportView({ mode, report }: { mode: "preview" | "copy"; report: Ca
         {report.unclear.map((u) => (
           <li key={u.book.id}>
             <BookLink book={u.book} /> ({statusLabel(u.book.status)}): {u.reason}. Might be{" "}
-            <EntryLink entry={u.entry} /> in your reading tracker.
+            {u.where === "tracker" ? (
+              <>
+                <EntryLink entry={u.match} /> in your reading tracker.
+              </>
+            ) : (
+              <>
+                <BookLink book={u.match} /> in your catalog, which is being copied.
+              </>
+            )}
           </li>
         ))}
       </List>

@@ -3,6 +3,7 @@ import {
   createTitleIndex,
   haveDifferentVolumes,
   isAdaptation,
+  isSameLinkedTitle,
   titleForms,
 } from "@/lib/matching";
 import { IMPORT_MAX_ROWS } from "@/lib/readingTrackerFields";
@@ -354,10 +355,13 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
   }
 
   // True when the two are surely the same book: the same title (or the same
-  // once a series suffix or subtitle is set aside), not different volumes,
-  // both or neither an adaptation, and authors that are both given and agree.
+  // once a series suffix or subtitle is set aside, but never on a shared
+  // subtitle or series name alone, so "Beach Read: A Novel" and "Happy
+  // Place: A Novel" stay apart), not different volumes, both or neither an
+  // adaptation, and authors that are both given and agree.
   function surelySame(title: string, author: string | null, item: PoolItem): boolean {
     return (
+      isSameLinkedTitle(title, item.title) &&
       !haveDifferentVolumes(title, item.title) &&
       authorsAgree(author, item.author) &&
       isAdaptation(title) === isAdaptation(item.title) &&
@@ -377,6 +381,9 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
     for (const item of exact) {
       if (haveDifferentVolumes(title, item.title)) continue;
       if (!authorsAgree(author, item.author)) continue;
+      // A shared subtitle or series name alone ("...: A Novel") isn't the
+      // same title.
+      if (!isSameLinkedTitle(title, item.title)) continue;
       if (isAdaptation(title) !== isAdaptation(item.title)) {
         unclear ??= { kind: "unclear", match: item, reason: "One is an adaptation (graphic novel or manga) of the other" };
         continue;
@@ -474,7 +481,14 @@ async function sortImport(parsed: ParsedImport, commit: boolean): Promise<Import
     }
     const inCatalog = catalog.judge(entry.title, entry.author);
     const book = inCatalog?.kind === "same" ? inCatalog.match : null;
-    const linkedEntry = book ? entryByBook.get(book.id) : undefined;
+    // The catalog can hold one book more than once; a tracker entry linked
+    // to any of those records stands for the book.
+    const linkedEntry = book
+      ? catalog
+          .allSame(entry.title, entry.author)
+          .map((twin) => entryByBook.get(twin.id))
+          .find((e) => e !== undefined)
+      : undefined;
     if (linkedEntry) {
       report.inTracker.push({ row: rowSummary, match: linkedEntry });
       continue;

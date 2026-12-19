@@ -133,7 +133,7 @@ describe("runCatalogCopy", () => {
         [sameTitle, unlinked.id],
       ]),
     );
-    expect(mine(report.unclear).map((u) => [u.book.id, u.entry.id])).toEqual([[near, nearEntry.id]]);
+    expect(mine(report.unclear).map((u) => [u.book.id, u.match.id, u.where])).toEqual([[near, nearEntry.id, "tracker"]]);
 
     // The existing entries are untouched.
     expect(await prisma.readingEntry.findUnique({ where: { id: unlinked.id } })).toMatchObject({
@@ -178,6 +178,37 @@ describe("runCatalogCopy", () => {
     await catalogBook(`${PREFIX} Saga Vol. 1`, "Brian K. Vaughan", { readStatus: "READ" });
     await catalogBook(`${PREFIX} Saga Vol. 2`, "Brian K. Vaughan", { readStatus: "TO_READ" });
     const report = await runCatalogCopy({ commit: false });
+    expect(report.conflicts.filter((c) => c.a.title.startsWith(PREFIX))).toEqual([]);
+  });
+
+  it("checks links on every catalog record of the same book", async () => {
+    const read = await catalogBook(`${PREFIX} Linked Twin`, "Ana Writer", { readStatus: "READ" });
+    const toRead = await catalogBook(`${PREFIX} Linked Twin`, "Ana Writer", { readStatus: "TO_READ" });
+    // A re-read under another title, linked to the To Read record.
+    const entry = await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Something Else`, status: "READING", bookId: toRead },
+    });
+    const report = await runCatalogCopy({ commit: true });
+    expect(mine(report.added)).toEqual([]);
+    expect(mine(report.inTracker).map((m) => [m.book.id, m.entry.id])).toEqual([[read, entry.id]]);
+  });
+
+  it("leaves a possible catalog twin for the owner to check", async () => {
+    const withAuthor = await catalogBook(`${PREFIX} Half Known`, "Ana Writer", { readStatus: "READ" });
+    const noAuthor = await catalogBook(`${PREFIX} Half Known`, null, { readStatus: "READ" });
+    const report = await runCatalogCopy({ commit: true });
+    expect(mine(report.added).map((a) => a.id)).toEqual([withAuthor]);
+    expect(mine(report.unclear).map((u) => [u.book.id, u.match.id, u.where])).toEqual([
+      [noAuthor, withAuthor, "catalog"],
+    ]);
+  });
+
+  it("keeps two books apart that only share a subtitle", async () => {
+    await catalogBook(`${PREFIX} Beach Read: A Novel`, "Emily Henry", { readStatus: "READ" });
+    await catalogBook(`${PREFIX} Happy Place: A Novel`, "Emily Henry", { readStatus: "TO_READ" });
+    await catalogBook(`${PREFIX} Funny Story: A Novel`, "Emily Henry", { readStatus: "READ" });
+    const report = await runCatalogCopy({ commit: false });
+    expect(mine(report.added)).toHaveLength(2);
     expect(report.conflicts.filter((c) => c.a.title.startsWith(PREFIX))).toEqual([]);
   });
 

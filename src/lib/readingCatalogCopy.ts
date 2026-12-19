@@ -54,8 +54,9 @@ export interface CatalogCopyReport {
   inTracker: { book: CatalogCopyBook; entry: PoolItem }[];
   // Left out: another catalog record of the same book was copied instead.
   twins: { book: CatalogCopyBook; copied: CatalogCopyBook }[];
-  // Left out for the owner to check: might already be in the tracker.
-  unclear: { book: CatalogCopyBook; entry: PoolItem; reason: string }[];
+  // Left out for the owner to check: might already be in the tracker, or
+  // might be the same book as another catalog record being copied.
+  unclear: { book: CatalogCopyBook; match: PoolItem; where: "tracker" | "catalog"; reason: string }[];
   // The same book saved in the catalog more than once with different read
   // statuses (issue #91). Nothing is changed; listed so they can be merged
   // or corrected.
@@ -106,6 +107,7 @@ async function planCatalogCopy(commit: boolean): Promise<CatalogCopyReport> {
 
   // Same book, different statuses, across the whole catalog.
   const all = books.map((b) => ({ id: b.id, title: b.title, author: b.author, status: b.readStatus }));
+  const catalog = createPool(all, false);
   const seen = createPool<CatalogCopyBook>([], false);
   for (const book of all) {
     for (const other of seen.allSame(book.title, book.author)) {
@@ -144,7 +146,14 @@ async function planCatalogCopy(commit: boolean): Promise<CatalogCopyReport> {
     const status = book.readStatus as CopiedStatus;
     const summary = bookSummary({ ...book, status });
 
-    const linked = entryByBook.get(book.id);
+    // A tracker entry linked to this record, or to another catalog record of
+    // the same book (any status), stands for the book.
+    const linked =
+      entryByBook.get(book.id) ??
+      catalog
+        .allSame(book.title, book.author)
+        .map((twin) => entryByBook.get(twin.id))
+        .find((e) => e !== undefined);
     if (linked) {
       report.inTracker.push({ book: summary, entry: linked });
       continue;
@@ -160,7 +169,19 @@ async function planCatalogCopy(commit: boolean): Promise<CatalogCopyReport> {
       continue;
     }
     if (inTracker?.kind === "unclear") {
-      report.unclear.push({ book: summary, entry: inTracker.match, reason: inTracker.reason });
+      report.unclear.push({ book: summary, match: inTracker.match, where: "tracker", reason: inTracker.reason });
+      continue;
+    }
+    // Might be the same book as a catalog record already being copied, for
+    // example the same title with an author missing on one of them.
+    const inBatch = batch.judge(book.title, book.author);
+    if (inBatch) {
+      report.unclear.push({
+        book: summary,
+        match: inBatch.match,
+        where: "catalog",
+        reason: inBatch.kind === "unclear" ? inBatch.reason : "Looks like the same book",
+      });
       continue;
     }
 

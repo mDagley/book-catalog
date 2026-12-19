@@ -173,6 +173,32 @@ describe("runReadingImport", () => {
     expect(report.inTracker.map((m) => m.match.id)).toEqual([entry.id]);
   });
 
+  it("skips a catalog book whose tracker entry is linked to another record of it", async () => {
+    await catalogBook(`${PREFIX} Twin Record`, "Ana Writer");
+    const other = await catalogBook(`${PREFIX} Twin Record`, "Ana Writer");
+    const entry = await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Under Another Name`, status: "READ", bookId: other },
+    });
+    const report = await runReadingImport(
+      parsed(`title,author,status\n${PREFIX} Twin Record,Ana Writer,Finished`),
+      { commit: true },
+    );
+    expect(report.added).toEqual([]);
+    expect(report.inTracker.map((m) => m.match.id)).toEqual([entry.id]);
+  });
+
+  it("doesn't skip a book that only shares a subtitle with a tracker entry", async () => {
+    await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Beach Read: A Novel`, author: "Emily Henry", status: "READ" },
+    });
+    const report = await runReadingImport(
+      parsed(`title,author,status\n${PREFIX} Happy Place: A Novel,Emily Henry,Finished`),
+      { commit: false },
+    );
+    expect(report.inTracker).toEqual([]);
+    expect(report.added.map((r) => r.line)).toEqual([2]);
+  });
+
   it("adds one entry when a file names the same catalog book twice", async () => {
     const owned = await catalogBook(`${PREFIX} Twice Novel`, "Ana Writer");
     const text = [
