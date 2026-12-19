@@ -269,6 +269,20 @@ describe("runCatalogCopy", () => {
     expect(report.conflicts.filter((c) => c.a.title.startsWith(PREFIX))).toEqual([]);
   });
 
+  it("doesn't call two titles the same just because neither has Latin letters", async () => {
+    await catalogBook(`三体`, "Liu Cixin", { readStatus: "READ" });
+    await catalogBook(`球状闪电`, "Liu Cixin", { readStatus: "TO_READ" });
+    try {
+      const report = await runCatalogCopy({ commit: false });
+      expect(report.conflicts.filter((c) => c.a.title === "三体" || c.b.title === "三体")).toEqual([]);
+    } finally {
+      const books = await prisma.book.findMany({ where: { title: { in: ["三体", "球状闪电"] } }, select: { id: true } });
+      const ids = books.map((b) => b.id);
+      await prisma.physicalCopy.deleteMany({ where: { bookId: { in: ids } } });
+      await prisma.book.deleteMany({ where: { id: { in: ids } } });
+    }
+  });
+
   it("runs overlapping copies one at a time, so nothing is added twice", async () => {
     await catalogBook(`${PREFIX} Double Press`, "Ana Writer", { readStatus: "READ" });
     await Promise.all([runCatalogCopy({ commit: true }), runCatalogCopy({ commit: true })]);

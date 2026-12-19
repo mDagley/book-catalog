@@ -109,22 +109,32 @@ async function planCatalogCopy(commit: boolean): Promise<CatalogCopyReport> {
   // Same book, different statuses, across the whole catalog.
   const all = books.map((b) => ({ id: b.id, title: b.title, author: b.author, status: b.readStatus }));
   const catalog = createPool(all, false);
-  const seen = createPool<CatalogCopyBook>([], true);
+  // One pool per status (No status included), so a book is only ever
+  // compared with records saved under a different status: pairs with the
+  // same status can't conflict and never reach the fuzzy check.
+  const seenByStatus = new Map<ReadStatus | null, ReturnType<typeof createPool<CatalogCopyBook>>>();
   for (const book of all) {
-    const twins = seen.sameTitle(book.title, book.author);
-    const paired = new Set<string>();
-    for (const { item: other, sure } of twins) {
-      paired.add(other.id);
-      if (other.status !== book.status) report.conflicts.push({ a: other, b: book, sure });
+    for (const [status, pool] of seenByStatus) {
+      if (status === book.status) continue;
+      const paired = new Set<string>();
+      for (const { item: other, sure } of pool.sameTitle(book.title, book.author)) {
+        paired.add(other.id);
+        report.conflicts.push({ a: other, b: book, sure });
+      }
+      // Near titles by an author that agrees ("Pillars of the Earth, The"),
+      // listed as only possibly the same book. Adaptations are left out.
+      for (const other of pool.nearTitle(book.title, book.author)) {
+        if (paired.has(other.id)) continue;
+        paired.add(other.id);
+        report.conflicts.push({ a: other, b: book, sure: false });
+      }
     }
-    // Near titles by an author that agrees ("Pillars of the Earth, The"),
-    // listed as only possibly the same book. Adaptations are left out.
-    for (const other of seen.nearTitle(book.title, book.author)) {
-      if (paired.has(other.id)) continue;
-      paired.add(other.id);
-      if (other.status !== book.status) report.conflicts.push({ a: other, b: book, sure: false });
+    let pool = seenByStatus.get(book.status);
+    if (!pool) {
+      pool = createPool<CatalogCopyBook>([], true);
+      seenByStatus.set(book.status, pool);
     }
-    seen.add(book);
+    pool.add(book);
   }
 
   const tracker = createPool(entries, true);
