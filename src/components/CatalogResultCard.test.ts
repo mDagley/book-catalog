@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildMetaParts } from "@/components/CatalogResultCard";
+import { buildMetaParts, rowLinkLabel } from "@/components/CatalogResultCard";
 import type { SearchResult } from "@/lib/search";
 
 function baseResult(overrides: Partial<SearchResult> = {}): SearchResult {
@@ -53,5 +53,13 @@ describe("buildMetaParts", () => {
 
   it("returns an empty array when there is nothing to show", () => {
     expect(buildMetaParts(baseResult(), "comfortable")).toEqual([]);
+  });
+});
+
+describe("rowLinkLabel", () => {
+  it("names the title, author and read status", () => {
+    expect(rowLinkLabel(baseResult({ readStatus: "READ" }))).toBe("Test Book, by Test Author, Status: Read");
+    expect(rowLinkLabel(baseResult({ readStatus: "TO_READ", author: null }))).toBe("Test Book, Status: To Read");
+    expect(rowLinkLabel(baseResult())).toBe("Test Book, by Test Author, No status");
   });
 });

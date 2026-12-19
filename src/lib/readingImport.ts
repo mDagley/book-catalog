@@ -326,9 +326,9 @@ export interface PoolItem {
   author: string | null;
 }
 
-export type Verdict =
-  | { kind: "same"; match: PoolItem }
-  | { kind: "unclear"; match: PoolItem; reason: string }
+export type Verdict<T extends PoolItem = PoolItem> =
+  | { kind: "same"; match: T }
+  | { kind: "unclear"; match: T; reason: string }
   | null;
 
 // A title split into its main part and its subtitle (after the first
@@ -410,9 +410,24 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
     return [...exactMatches(title)].filter((item) => surelySame(title, author, item));
   }
 
-  function judge(title: string, author: string | null): Verdict {
+  // Every item with the same title (as compareTitles judges it, not a
+  // different volume) whose author doesn't rule it out: `sure` when both
+  // authors are given and agree, otherwise only possibly the same book
+  // because an author is missing.
+  function sameTitle(title: string, author: string | null): { item: T; sure: boolean }[] {
+    return [...exactMatches(title)]
+      .filter(
+        (item) =>
+          compareTitles(title, item.title) === "same" &&
+          !haveDifferentVolumes(title, item.title) &&
+          authorsAgree(author, item.author),
+      )
+      .map((item) => ({ item, sure: surelySame(title, author, item) }));
+  }
+
+  function judge(title: string, author: string | null): Verdict<T> {
     const exact = exactMatches(title);
-    let unclear: Verdict = null;
+    let unclear: Verdict<T> = null;
     for (const item of exact) {
       if (haveDifferentVolumes(title, item.title)) continue;
       if (!authorsAgree(author, item.author)) continue;
@@ -445,7 +460,7 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
     return null;
   }
 
-  return { judge, add, allSame };
+  return { judge, add, allSame, sameTitle };
 }
 
 function summary(line: number, input: { title: string; author: string | null; status: string }): ImportRowSummary {

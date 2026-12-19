@@ -65,6 +65,19 @@ export function buildMetaParts(result: SearchResult, density: Density): MetaPart
   ];
 }
 
+// The name a screen reader or an AI agent hears for a row's link: the title,
+// author and read status, the same facts the row shows. A bare title hid the
+// row's status from anything that reads the page by its links (issue #91).
+export function rowLinkLabel(result: SearchResult): string {
+  return [
+    result.title,
+    result.author ? `by ${result.author}` : null,
+    result.readStatus ? `Status: ${READ_STATUS_LABELS[result.readStatus]}` : "No status",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 // One catalog entry as rendered in a search/browse result list -- shared
 // between the home page's unified search and /books' "All Books" browse
 // view. `density` defaults to "comfortable" (the home page's own default;
@@ -117,7 +130,7 @@ export function CatalogResultCard({
     return (
       <li data-testid="catalog-row">
         {result.bookId ? (
-          <Link href={`/books/${result.bookId}`} className={rowClassName} aria-label={result.title}>
+          <Link href={`/books/${result.bookId}`} className={rowClassName} aria-label={rowLinkLabel(result)}>
             {content}
           </Link>
         ) : (
@@ -151,7 +164,11 @@ export function CatalogResultCard({
         </>
       )}
       {result.bookId && (
-        <Link href={`/books/${result.bookId}`} className="mt-2 inline-block text-sm text-link underline">
+        <Link
+          href={`/books/${result.bookId}`}
+          className="mt-2 inline-block text-sm text-link underline"
+          aria-label={`View details: ${rowLinkLabel(result)}`}
+        >
           View details
         </Link>
       )}

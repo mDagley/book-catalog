@@ -58,9 +58,10 @@ export interface CatalogCopyReport {
   // might be the same book as another catalog record being copied.
   unclear: { book: CatalogCopyBook; match: PoolItem; where: "tracker" | "catalog"; reason: string }[];
   // The same book saved in the catalog more than once with different read
-  // statuses (issue #91). Nothing is changed; listed so they can be merged
-  // or corrected.
-  conflicts: { a: CatalogCopyBook; b: CatalogCopyBook }[];
+  // statuses (issue #91): the same title, and authors that agree (`sure`) or
+  // an author missing on one record (only possibly the same book). Nothing
+  // is changed; listed so they can be merged or corrected.
+  conflicts: { a: CatalogCopyBook; b: CatalogCopyBook; sure: boolean }[];
 }
 
 // The calendar day a Date falls on in the server's time zone, as a
@@ -69,6 +70,10 @@ export interface CatalogCopyReport {
 // that moment's day in the server's time zone, so the copy keeps that day.
 function localDay(date: Date): Date {
   return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+}
+
+function isAdaptationReason(reason: string): boolean {
+  return reason.startsWith("One is an adaptation");
 }
 
 function isCopied(status: ReadStatus | null): status is CopiedStatus {
@@ -108,10 +113,23 @@ async function planCatalogCopy(commit: boolean): Promise<CatalogCopyReport> {
   // Same book, different statuses, across the whole catalog.
   const all = books.map((b) => ({ id: b.id, title: b.title, author: b.author, status: b.readStatus }));
   const catalog = createPool(all, false);
-  const seen = createPool<CatalogCopyBook>([], false);
+  const seen = createPool<CatalogCopyBook>([], true);
   for (const book of all) {
-    for (const other of seen.allSame(book.title, book.author)) {
-      if (other.status !== book.status) report.conflicts.push({ a: other, b: book });
+    const twins = seen.sameTitle(book.title, book.author);
+    for (const { item: other, sure } of twins) {
+      if (other.status !== book.status) report.conflicts.push({ a: other, b: book, sure });
+    }
+    if (twins.length === 0) {
+      // A near title by an author that agrees ("Pillars of the Earth, The"),
+      // listed as only possibly the same book. An adaptation isn't.
+      const near = seen.judge(book.title, book.author);
+      if (
+        near?.kind === "unclear" &&
+        !isAdaptationReason(near.reason) &&
+        near.match.status !== book.status
+      ) {
+        report.conflicts.push({ a: near.match, b: book, sure: false });
+      }
     }
     seen.add(book);
   }
