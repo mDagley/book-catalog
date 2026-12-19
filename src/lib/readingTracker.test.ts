@@ -410,4 +410,12 @@ describe("linking a hand-added entry to its catalog book (#96)", () => {
     const match = await sureCatalogBook(`${PREFIX} Twin Title`, "Ann Author");
     expect(match?.id).toBe(older);
   });
+
+  it("links to the oldest record even when a newer one matches by its subtitle", async () => {
+    const older = await catalogBook(`${PREFIX} Beach Days`, "Ann Author");
+    await prisma.book.update({ where: { id: older }, data: { createdAt: new Date("2020-01-01") } });
+    await catalogBook(`${PREFIX} Beach Days: A Novel`, "Ann Author");
+    const match = await sureCatalogBook(`${PREFIX} Beach Days: A Novel`, "Ann Author");
+    expect(match?.id).toBe(older);
+  });
 });

@@ -20,6 +20,10 @@ export async function sureCatalogBook(
     select: { id: true, title: true, author: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  const verdict = createPool(books, false).judge(title, author);
-  return verdict?.kind === "same" ? verdict.match : null;
+  // Every record that is surely the book, whichever title form matched
+  // ("Beach Read" or "Beach Read: A Novel"), then the oldest of them.
+  const order = new Map(books.map((book, i) => [book.id, i]));
+  const same = createPool(books, false).allSame(title, author);
+  same.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  return same[0] ?? null;
 }

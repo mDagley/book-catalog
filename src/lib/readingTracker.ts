@@ -131,14 +131,15 @@ export async function updateReadingEntry(
       bookId = (await findBook(parsed.title, parsed.author))?.id;
     }
   }
-  // Only an unlinked entry is linked here: if the entry was linked by hand
-  // meanwhile, that link stays.
   const { count } = await prisma.readingEntry.updateMany({ where: { id }, data: parsed });
   if (count === 0) return { error: "That book is no longer in your reading tracker" };
   let linked = false;
   if (bookId) {
+    // Only while the entry is still unlinked and still has the title and
+    // author the match was made for: a link made by hand meanwhile stays,
+    // and an overlapping save that renamed it again isn't given this match.
     const result = await prisma.readingEntry.updateMany({
-      where: { id, bookId: null },
+      where: { id, bookId: null, title: parsed.title, author: parsed.author },
       data: { bookId },
     });
     linked = result.count > 0;
