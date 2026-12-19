@@ -11,6 +11,7 @@ import {
   type ReadingEntryInput,
 } from "@/lib/readingTracker";
 import { stringField } from "@/lib/formData";
+import { sureCatalogBook } from "@/lib/readingAutoLink";
 import { parseImportText, runReadingImport, type ImportReport } from "@/lib/readingImport";
 import { runCatalogCopy, type CatalogCopyReport } from "@/lib/readingCatalogCopy";
 
@@ -44,10 +45,11 @@ export async function addReadingEntry(
   formData: FormData,
 ): Promise<ReadingEntryFormState> {
   const values = readingEntryInput(formData);
-  const result = await createReadingEntry(values);
+  // An entry that is surely a catalog book is linked to it (issue #96).
+  const result = await createReadingEntry(values, sureCatalogBook);
   if ("error" in result) return { error: result.error, values };
   revalidateReadingPages(result.id);
-  redirect(`/reading/${result.id}?saved=reading-added`);
+  redirect(`/reading/${result.id}?saved=${result.linked ? "reading-added-linked" : "reading-added"}`);
 }
 
 export async function saveReadingEntry(
@@ -56,10 +58,10 @@ export async function saveReadingEntry(
   formData: FormData,
 ): Promise<ReadingEntryFormState> {
   const values = readingEntryInput(formData);
-  const result = await updateReadingEntry(id, values);
+  const result = await updateReadingEntry(id, values, sureCatalogBook);
   if ("error" in result) return { error: result.error, values };
   revalidateReadingPages(id);
-  redirect(`/reading/${id}?saved=reading`);
+  redirect(`/reading/${id}?saved=${result.linked ? "reading-saved-linked" : "reading"}`);
 }
 
 export async function removeReadingEntry(id: string, _formData: FormData): Promise<void> {

@@ -82,24 +82,69 @@ export function parseReadingEntryInput(
   };
 }
 
+// Finds the catalog book a new or renamed entry should link to on its own
+// (see sureCatalogBook in src/lib/readingAutoLink.ts), or null for none.
+export type FindCatalogBook = (
+  title: string,
+  author: string | null,
+) => Promise<{ id: string } | null>;
+
+// Adds an entry. With findBook, an entry that is surely a catalog book is
+// linked to it as it's saved (issue #96); `linked` says whether it was.
 export async function createReadingEntry(
   input: ReadingEntryInput,
-): Promise<{ id: string } | { error: string }> {
+  findBook?: FindCatalogBook,
+): Promise<{ id: string; linked: boolean } | { error: string }> {
   const parsed = parseReadingEntryInput(input);
   if ("error" in parsed) return parsed;
-  const created = await prisma.readingEntry.create({ data: parsed, select: { id: true } });
-  return { id: created.id };
+  const book = findBook ? await findBook(parsed.title, parsed.author) : null;
+  const created = await prisma.readingEntry.create({
+    data: { ...parsed, bookId: book?.id ?? null },
+    select: { id: true },
+  });
+  return { id: created.id, linked: book !== null };
 }
 
+// Updates an entry. With findBook, an unlinked entry whose title or author
+// changed is linked to the catalog book it now surely is (issue #96).
+// Saving an unlinked entry with the same title and author never links it,
+// so an entry unlinked by hand stays unlinked; its page still offers the
+// matching books with a Link button. A linked entry keeps its link.
 export async function updateReadingEntry(
   id: string,
   input: ReadingEntryInput,
-): Promise<{ id: string } | { error: string }> {
+  findBook?: FindCatalogBook,
+): Promise<{ id: string; linked: boolean } | { error: string }> {
   const parsed = parseReadingEntryInput(input);
   if ("error" in parsed) return parsed;
+  let bookId: string | undefined;
+  if (findBook) {
+    const current = await prisma.readingEntry.findUnique({
+      where: { id },
+      select: { title: true, author: true, bookId: true },
+    });
+    if (
+      current &&
+      current.bookId === null &&
+      (current.title !== parsed.title || current.author !== parsed.author)
+    ) {
+      bookId = (await findBook(parsed.title, parsed.author))?.id;
+    }
+  }
   const { count } = await prisma.readingEntry.updateMany({ where: { id }, data: parsed });
   if (count === 0) return { error: "That book is no longer in your reading tracker" };
-  return { id };
+  let linked = false;
+  if (bookId) {
+    // Only while the entry is still unlinked and still has the title and
+    // author the match was made for: a link made by hand meanwhile stays,
+    // and an overlapping save that renamed it again isn't given this match.
+    const result = await prisma.readingEntry.updateMany({
+      where: { id, bookId: null, title: parsed.title, author: parsed.author },
+      data: { bookId },
+    });
+    linked = result.count > 0;
+  }
+  return { id, linked };
 }
 
 export async function deleteReadingEntry(id: string): Promise<boolean> {

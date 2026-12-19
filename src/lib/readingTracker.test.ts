@@ -22,6 +22,7 @@ import {
   readingRatingStars,
 } from "@/lib/readingTrackerFields";
 import { mergeBooksData } from "@/lib/duplicates";
+import { sureCatalogBook } from "@/lib/readingAutoLink";
 
 // Titles unique to this file, so nothing here collides with other test files'
 // fixtures.
@@ -192,7 +193,7 @@ describe("reading entries", () => {
       created.id,
       input({ title: `${PREFIX} Library Read`, status: "DID_NOT_FINISH" }),
     );
-    expect(updated).toEqual({ id: created.id });
+    expect(updated).toEqual({ id: created.id, linked: false });
 
     const dnf = await listReadingEntries("DID_NOT_FINISH");
     expect(dnf.map((e) => e.id)).toContain(created.id);
@@ -321,5 +322,100 @@ describe("half-star ratings", () => {
     if ("error" in created) throw new Error(created.error);
     const entry = await prisma.readingEntry.findUnique({ where: { id: created.id } });
     expect(entry?.rating).toBe(4.5);
+  });
+});
+
+describe("linking a hand-added entry to its catalog book (#96)", () => {
+  it("links a new entry when the catalog surely has the book", async () => {
+    const bookId = await catalogBook(`${PREFIX} Bury Our Bones`, "Schwab, V. E.");
+    const created = await createReadingEntry(
+      input({ title: `${PREFIX} Bury Our Bones`, author: "V. E. Schwab", rating: "4.5" }),
+      sureCatalogBook,
+    );
+    if ("error" in created) throw new Error(created.error);
+    expect(created.linked).toBe(true);
+    const entry = await prisma.readingEntry.findUniqueOrThrow({ where: { id: created.id } });
+    expect(entry.bookId).toBe(bookId);
+    // The catalog book itself is untouched.
+    const book = await prisma.book.findUniqueOrThrow({ where: { id: bookId } });
+    expect(book.rating).toBeNull();
+    expect(book.readStatus).toBeNull();
+  });
+
+  it("leaves it unlinked when only a similar title or a missing author matches", async () => {
+    await catalogBook(`${PREFIX} Night Garden`, null);
+    await catalogBook(`${PREFIX} Summer Nights: A Novel`, "Jane Doe");
+    for (const values of [
+      { title: `${PREFIX} Night Garden`, author: "Jane Doe" },
+      { title: `${PREFIX} Summer Nights: A Story`, author: "Jane Doe" },
+      { title: `${PREFIX} Summer Nights`, author: "John Roe" },
+    ]) {
+      const created = await createReadingEntry(input(values), sureCatalogBook);
+      if ("error" in created) throw new Error(created.error);
+      expect(created.linked).toBe(false);
+      const entry = await prisma.readingEntry.findUniqueOrThrow({ where: { id: created.id } });
+      expect(entry.bookId).toBeNull();
+    }
+  });
+
+  it("links an unlinked entry when its title is changed to a catalog book's, and never relinks one saved unchanged", async () => {
+    const bookId = await catalogBook(`${PREFIX} Happy Place`, "Emily Henry");
+    const created = await createReadingEntry(
+      input({ title: `${PREFIX} Happy Plaec`, author: "Emily Henry" }),
+      sureCatalogBook,
+    );
+    if ("error" in created) throw new Error(created.error);
+    expect(created.linked).toBe(false);
+
+    const fixed = await updateReadingEntry(
+      created.id,
+      input({ title: `${PREFIX} Happy Place`, author: "Emily Henry" }),
+      sureCatalogBook,
+    );
+    expect(fixed).toEqual({ id: created.id, linked: true });
+    expect((await prisma.readingEntry.findUniqueOrThrow({ where: { id: created.id } })).bookId).toBe(bookId);
+
+    // Unlinked by hand, then saved again with the same title: stays unlinked.
+    await unlinkReadingEntry(created.id);
+    const saved = await updateReadingEntry(
+      created.id,
+      input({ title: `${PREFIX} Happy Place`, author: "Emily Henry", rating: "4" }),
+      sureCatalogBook,
+    );
+    expect(saved).toEqual({ id: created.id, linked: false });
+    expect((await prisma.readingEntry.findUniqueOrThrow({ where: { id: created.id } })).bookId).toBeNull();
+  });
+
+  it("keeps an existing link when the entry is renamed", async () => {
+    const first = await catalogBook(`${PREFIX} Book Lovers`, "Emily Henry");
+    await catalogBook(`${PREFIX} Funny Story`, "Emily Henry");
+    const created = await createReadingEntry(
+      input({ title: `${PREFIX} Book Lovers`, author: "Emily Henry" }),
+      sureCatalogBook,
+    );
+    if ("error" in created) throw new Error(created.error);
+    const renamed = await updateReadingEntry(
+      created.id,
+      input({ title: `${PREFIX} Funny Story`, author: "Emily Henry" }),
+      sureCatalogBook,
+    );
+    expect(renamed).toEqual({ id: created.id, linked: false });
+    expect((await prisma.readingEntry.findUniqueOrThrow({ where: { id: created.id } })).bookId).toBe(first);
+  });
+
+  it("links to the oldest record when the catalog holds the book twice", async () => {
+    await catalogBook(`${PREFIX} Twin Title`, "Ann Author");
+    const older = await catalogBook(`${PREFIX} Twin Title`, "Ann Author");
+    await prisma.book.update({ where: { id: older }, data: { createdAt: new Date("2020-01-01") } });
+    const match = await sureCatalogBook(`${PREFIX} Twin Title`, "Ann Author");
+    expect(match?.id).toBe(older);
+  });
+
+  it("links to the oldest record even when a newer one matches by its subtitle", async () => {
+    const older = await catalogBook(`${PREFIX} Beach Days`, "Ann Author");
+    await prisma.book.update({ where: { id: older }, data: { createdAt: new Date("2020-01-01") } });
+    await catalogBook(`${PREFIX} Beach Days: A Novel`, "Ann Author");
+    const match = await sureCatalogBook(`${PREFIX} Beach Days: A Novel`, "Ann Author");
+    expect(match?.id).toBe(older);
   });
 });

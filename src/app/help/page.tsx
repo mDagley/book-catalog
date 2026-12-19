@@ -292,9 +292,11 @@ export default function HelpPage() {
           removes a catalog book or copy, and it never shows on the public shelf.
         </p>
         <p>
-          Each entry has its own page (open it from <code>/reading</code>) with the same form to update
-          it. If the owner owns the book, that page lists matching catalog books with a{" "}
-          <strong>Link</strong> button; <strong>Unlink from the catalog book</strong> removes the link.
+          Saving a new entry links it to its catalog book when the catalog surely has that book (the
+          same title and an author that agrees, both given), and the saved message says so. Renaming an
+          unlinked entry checks again. Each entry has its own page (open it from <code>/reading</code>)
+          with the same form to update it. If the owner owns the book and it isn&apos;t linked, that page
+          lists matching catalog books with a <strong>Link</strong> button; <strong>Unlink from the catalog book</strong> removes the link.
           An entry&apos;s status and rating are its own and don&apos;t change the catalog book&apos;s.
           The <code>/reading</code> page can show one status at a time:{" "}
           {READING_STATUS_OPTIONS.map((opt) => `${opt.label} (?status=${opt.value.toLowerCase()})`).join(", ")}.

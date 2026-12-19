@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { ReadStatus } from "@prisma/client";
+import { isReadingRating } from "@/lib/readingTrackerFields";
 
 export const READ_STATUS_VALUES = [
   "TO_READ",
@@ -37,11 +38,13 @@ function parseReadStatusInput(raw: string): { value: ReadStatus | null } | { err
   return { error: "Invalid read status" };
 }
 
+// A catalog rating takes the same half-star steps as the reading tracker
+// (0.5 to 5), so a book's rating can match its tracker entry (issue #97).
 function parseRatingInput(raw: string): { value: number | null } | { error: string } {
   if (raw === "") return { value: null };
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > 5) {
-    return { error: "Rating must be a whole number from 1 to 5" };
+  if (!isReadingRating(n)) {
+    return { error: "Rating must be from 0.5 to 5, in half-star steps" };
   }
   return { value: n };
 }

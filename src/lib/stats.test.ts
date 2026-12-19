@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { getLibraryStats } from "@/lib/stats";
+import { getLibraryStats, ratingBuckets } from "@/lib/stats";
 
 afterEach(async () => {
   await prisma.physicalCopy.deleteMany({ where: { book: { title: { startsWith: "Test Stats" } } } });
@@ -375,5 +375,39 @@ describe("getLibraryStats ordering stability", () => {
     const shop = stats.more.money.byStore.find((s) => s.store === "Test Stats Shop");
 
     expect(shop).toEqual({ store: "Test Stats Shop", committedCents: 1000, spentCents: 250 });
+  });
+});
+
+describe("ratingBuckets (#97 half stars)", () => {
+  const g = (rating: number | null, n: number) => ({ rating, _count: { _all: n } });
+
+  it("adds a half-star bucket only when a book has that rating, in order", () => {
+    const buckets = ratingBuckets([g(5, 2), g(4.5, 3), g(0.5, 1), g(null, 4)]);
+    expect(buckets.map((b) => b.label)).toEqual([
+      "5 stars",
+      "4.5 stars",
+      "4 stars",
+      "3 stars",
+      "2 stars",
+      "1 star",
+      "0.5 stars",
+      "Unrated",
+    ]);
+    expect(buckets.find((b) => b.label === "4.5 stars")!.count).toBe(3);
+    expect(buckets.find((b) => b.label === "0.5 stars")!.count).toBe(1);
+  });
+
+  it("counts every book once, an off-step rating in the whole-star bucket below it", () => {
+    const buckets = ratingBuckets([g(4.3, 1), g(4, 1), g(null, 1)]);
+    expect(buckets.map((b) => b.label)).not.toContain("4.5 stars");
+    expect(buckets.find((b) => b.label === "4 stars")!.count).toBe(2);
+    expect(buckets.reduce((n, b) => n + b.count, 0)).toBe(3);
+  });
+
+  it("counts a half-star book in the library stats", async () => {
+    await prisma.book.create({ data: { title: "Test Stats Half Star", rating: 4.5 } });
+    const stats = await getLibraryStats();
+    expect(stats.ratings.find((b) => b.label === "4.5 stars")!.count).toBe(1);
+    expect(stats.ratings.reduce((n, b) => n + b.count, 0)).toBe(stats.totals.books);
   });
 });

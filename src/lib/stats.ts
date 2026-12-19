@@ -28,6 +28,39 @@ const RATING_BUCKETS: { label: string; value: number | null }[] = [
   { label: "Unrated", value: null },
 ];
 
+// The rating buckets: the six above always, and a half-star bucket
+// ("4.5 stars") only when some book has that rating, in its place between
+// the whole stars (issue #97). A rating outside the half-star steps (not
+// expected) lands in the whole-star bucket below it, so every book is
+// counted once.
+export function ratingBuckets(
+  groups: { rating: number | null; _count: { _all: number } }[],
+): CountBucket[] {
+  const counts = new Map<number | null, number>();
+  for (const g of groups) {
+    const key =
+      g.rating === null
+        ? null
+        : Number.isInteger(g.rating * 2)
+          ? Math.max(0.5, Math.min(5, g.rating))
+          : Math.max(1, Math.min(5, Math.floor(g.rating)));
+    counts.set(key, (counts.get(key) ?? 0) + g._count._all);
+  }
+  const buckets: CountBucket[] = [];
+  for (const { label, value } of RATING_BUCKETS) {
+    if (value !== null) {
+      const half = value + 0.5;
+      if (half <= 5 && counts.has(half)) {
+        buckets.push({ label: `${half} stars`, count: counts.get(half)! });
+      }
+    }
+    buckets.push({ label, count: counts.get(value) ?? 0 });
+  }
+  const halfStar = counts.get(0.5);
+  if (halfStar) buckets.splice(buckets.length - 1, 0, { label: "0.5 stars", count: halfStar });
+  return buckets;
+}
+
 const FORMAT_BUCKETS: { label: string; value: Format }[] = [
   { label: "Hardcover", value: "HARDCOVER" },
   { label: "Paperback", value: "PAPERBACK" },
@@ -164,10 +197,7 @@ export async function getLibraryStats(): Promise<LibraryStats> {
     count: readStatusGroups.find((g) => g.readStatus === value)?._count._all ?? 0,
   }));
 
-  const ratings = RATING_BUCKETS.map(({ label, value }) => ({
-    label,
-    count: ratingGroups.find((g) => g.rating === value)?._count._all ?? 0,
-  }));
+  const ratings = ratingBuckets(ratingGroups);
 
   const formats = FORMAT_BUCKETS.map(({ label, value }) => ({
     label,
