@@ -5,35 +5,58 @@ import { formatDateOnly } from "@/lib/preorderFields";
 import type { ReadingEntryWithBook } from "@/lib/readingTracker";
 import {
   formatReadingRating,
+  NEEDS_RATING_LABEL,
+  NEEDS_RATING_PARAM,
+  NEEDS_RATING_VIEW,
   READING_SOURCE_LABELS,
   READING_STATUS_LABELS,
   READING_STATUS_OPTIONS,
   readingRatingStars,
+  readingStatusTakesRating,
   readingViewParam,
+  type ReadingListView,
   type ReadingStatusValue,
 } from "@/lib/readingTrackerFields";
 
 // The links between the reading tracker's views, shown at the top of each.
 // `current` is the view being shown, which isn't a link; an entry's own page
 // passes null so every view stays a link back to its list. `counts` adds
-// each status view's number of books, on the list page only. From a status
-// view, "Add a book" starts the new book at that view's status.
+// each view's number of books, on the list page only. From a status view,
+// "Add a book" starts the new book at that view's status; from Needs
+// rating, at Read. Needs rating sits right after Read, the books it's from.
 export function ReadingNav({
   current,
   counts,
 }: {
-  current: ReadingStatusValue | "all" | "new" | "import" | null;
-  counts?: Record<ReadingStatusValue, number>;
+  current: ReadingListView | "all" | "new" | "import" | null;
+  counts?: Record<ReadingListView, number>;
 }) {
-  const startStatus =
-    current && current !== "all" && current !== "new" && current !== "import" ? current : null;
+  const startStatus: ReadingStatusValue | null =
+    current === NEEDS_RATING_VIEW
+      ? "READ"
+      : current && current !== "all" && current !== "new" && current !== "import"
+        ? current
+        : null;
+  const withCount = (label: string, view: ReadingListView) =>
+    counts ? `${label} (${counts[view]})` : label;
   const links: { key: string; href: string; label: string }[] = [
     { key: "all", href: "/reading", label: "All" },
-    ...READING_STATUS_OPTIONS.map((opt) => ({
-      key: opt.value,
-      href: `/reading?status=${readingViewParam(opt.value)}`,
-      label: counts ? `${opt.label} (${counts[opt.value]})` : opt.label,
-    })),
+    ...READING_STATUS_OPTIONS.flatMap((opt) => {
+      const link = {
+        key: opt.value,
+        href: `/reading?status=${readingViewParam(opt.value)}`,
+        label: withCount(opt.label, opt.value),
+      };
+      if (opt.value !== "READ") return [link];
+      return [
+        link,
+        {
+          key: NEEDS_RATING_VIEW,
+          href: `/reading?status=${NEEDS_RATING_PARAM}`,
+          label: withCount(NEEDS_RATING_LABEL, NEEDS_RATING_VIEW),
+        },
+      ];
+    }),
     {
       key: "new",
       // From a status view, the new book starts with that view's status.
@@ -78,7 +101,7 @@ export function ReadingEntryCard({ entry }: { entry: ReadingEntryWithBook }) {
         <Sticker tone={READING_STATUS_TONE[entry.status] ?? "paper"}>
           {READING_STATUS_LABELS[entry.status] ?? entry.status}
         </Sticker>
-        {entry.rating !== null && (
+        {entry.rating !== null && readingStatusTakesRating(entry.status) && (
           <span aria-label={`Rated ${formatReadingRating(entry.rating)} of 5`}>
             {readingRatingStars(entry.rating)}
           </span>

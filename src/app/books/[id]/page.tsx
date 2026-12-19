@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { PREORDER_STATUS_TONE, READING_STATUS_TONE } from "@/components/Kawaii";
-import { READING_STATUS_LABELS as READING_TRACKER_STATUS_LABELS } from "@/lib/readingTrackerFields";
+import {
+  READING_STATUS_LABELS as READING_TRACKER_STATUS_LABELS,
+  readingStatusTakesRating,
+} from "@/lib/readingTrackerFields";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { sortSeriesMembers } from "@/lib/series";
@@ -211,7 +214,9 @@ export default async function BookDetailPage({
                   className={`sticker sticker-button sticker-${READING_STATUS_TONE[entry.status] ?? "paper"}`}
                 >
                   Reading tracker: {READING_TRACKER_STATUS_LABELS[entry.status] ?? entry.status}
-                  {entry.rating !== null && `, ${entry.rating} of 5`}
+                  {entry.rating !== null &&
+                    readingStatusTakesRating(entry.status) &&
+                    `, ${entry.rating} of 5`}
                 </Link>
               </li>
             ))}

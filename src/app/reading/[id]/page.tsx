@@ -17,6 +17,7 @@ import {
   formatReadingRating,
   READING_STATUS_LABELS,
   readingRatingStars,
+  readingStatusTakesRating,
 } from "@/lib/readingTrackerFields";
 import { Button } from "@/components/ui/Button";
 
@@ -53,7 +54,7 @@ export default async function ReadingEntryPage({
         <Sticker tone={READING_STATUS_TONE[entry.status] ?? "paper"}>
           {READING_STATUS_LABELS[entry.status] ?? entry.status}
         </Sticker>
-        {entry.rating !== null && (
+        {entry.rating !== null && readingStatusTakesRating(entry.status) && (
           <span aria-label={`Rated ${formatReadingRating(entry.rating)} of 5`}>
             {readingRatingStars(entry.rating)}
           </span>

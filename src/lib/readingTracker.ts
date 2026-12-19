@@ -4,8 +4,11 @@ import { isTitleMatch, titleMatchScore } from "@/lib/matching";
 import { parseDateOnly } from "@/lib/preorderFields";
 import {
   isReadingRating,
+  NEEDS_RATING_VIEW,
+  readingStatusTakesRating,
   READING_SOURCE_VALUES,
   READING_STATUS_VALUES,
+  type ReadingListView,
   type ReadingSourceValue,
   type ReadingStatusValue,
 } from "@/lib/readingTrackerFields";
@@ -48,7 +51,9 @@ export function parseReadingEntryInput(
     return { error: "Choose a status" };
   }
 
-  const rawRating = input.rating.trim();
+  // A To Read book has no rating, so one sent with it is dropped, not
+  // checked (see readingStatusTakesRating).
+  const rawRating = readingStatusTakesRating(input.status) ? input.rating.trim() : "";
   let rating: number | null = null;
   if (rawRating) {
     const n = Number(rawRating);
@@ -106,26 +111,40 @@ export type ReadingEntryWithBook = ReadingEntry & {
   book: { id: string; title: string } | null;
 };
 
-// One status view (or all of them), most recently changed first. Read books
-// with a finished date come newest finished first instead.
+// Needs rating: Read books with no rating yet. Only Read; Currently
+// Reading, To Read and Did Not Finish books never show there.
+const NEEDS_RATING_WHERE = { status: "READ", rating: null } as const;
+
+// One status view, the Needs rating queue, or every status, most recently
+// changed first. Read books (and the Needs rating queue) come newest
+// finished first instead.
 export async function listReadingEntries(
-  status: ReadingStatusValue | null,
+  view: ReadingListView | null,
 ): Promise<ReadingEntryWithBook[]> {
+  const where =
+    view === NEEDS_RATING_VIEW
+      ? NEEDS_RATING_WHERE
+      : view
+        ? { status: view }
+        : { status: { in: [...READING_STATUS_VALUES] } };
   return prisma.readingEntry.findMany({
-    where: status ? { status } : { status: { in: [...READING_STATUS_VALUES] } },
+    where,
     orderBy:
-      status === "READ"
+      view === "READ" || view === NEEDS_RATING_VIEW
         ? [{ finishedOn: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }]
         : [{ updatedAt: "desc" }],
     include: { book: { select: { id: true, title: true } } },
   });
 }
 
-// How many entries each status view holds, for the view links' counts.
-export async function countReadingEntries(): Promise<Record<ReadingStatusValue, number>> {
-  const groups = await prisma.readingEntry.groupBy({ by: ["status"], _count: { _all: true } });
+// How many entries each view holds, for the view links' counts.
+export async function countReadingEntries(): Promise<Record<ReadingListView, number>> {
+  const [groups, needsRating] = await Promise.all([
+    prisma.readingEntry.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.readingEntry.count({ where: NEEDS_RATING_WHERE }),
+  ]);
   const counts = Object.fromEntries(READING_STATUS_VALUES.map((s) => [s, 0])) as Record<
-    ReadingStatusValue,
+    ReadingListView,
     number
   >;
   for (const group of groups) {
@@ -133,6 +152,7 @@ export async function countReadingEntries(): Promise<Record<ReadingStatusValue, 
       counts[group.status as ReadingStatusValue] = group._count._all;
     }
   }
+  counts[NEEDS_RATING_VIEW] = needsRating;
   return counts;
 }
 
