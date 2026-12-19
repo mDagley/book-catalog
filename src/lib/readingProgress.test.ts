@@ -81,7 +81,28 @@ describe("updateRatingData", () => {
 
     const result = await updateRatingData(book.id, "6");
 
-    expect(result).toEqual({ error: "Rating must be a whole number from 1 to 5" });
+    expect(result).toEqual({ error: "Rating must be from 0.5 to 5, in half-star steps" });
+  });
+
+  it("takes a half-star rating (#97)", async () => {
+    const book = await createTestBook();
+
+    expect(await updateRatingData(book.id, "4.5")).toEqual({ ok: true });
+    const updated = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(updated.rating).toBe(4.5);
+
+    expect(await updateRatingData(book.id, "0.5")).toEqual({ ok: true });
+    expect((await prisma.book.findUniqueOrThrow({ where: { id: book.id } })).rating).toBe(0.5);
+  });
+
+  it("returns an error for a rating that isn't a half-star step", async () => {
+    const book = await createTestBook();
+
+    for (const raw of ["4.3", "0", "5.5", "-1"]) {
+      expect(await updateRatingData(book.id, raw)).toEqual({
+        error: "Rating must be from 0.5 to 5, in half-star steps",
+      });
+    }
   });
 
   it("returns an error for a non-numeric rating", async () => {
@@ -89,7 +110,7 @@ describe("updateRatingData", () => {
 
     const result = await updateRatingData(book.id, "abc");
 
-    expect(result).toEqual({ error: "Rating must be a whole number from 1 to 5" });
+    expect(result).toEqual({ error: "Rating must be from 0.5 to 5, in half-star steps" });
   });
 });
 

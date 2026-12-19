@@ -63,7 +63,8 @@ model Book {
   // takes the furthest along of this and the Goodreads shelf, unless
   // readStatusManual.
   absReadStatus    ReadStatus?
-  rating           Int?
+  // 0.5 to 5 in half-star steps, like ReadingEntry.rating (issue #97).
+  rating           Float?
   ratingManual     Boolean     @default(false)
   // The day the owner finished the book, set by hand. Stats fall back to the
   // latest Audiobookshelf finished date on its copies (absFinishedAt) when
@@ -384,8 +385,8 @@ model ReadingEntry {
   // Only TO_READ, READING, READ and DID_NOT_FINISH are offered (see
   // src/lib/readingTrackerFields.ts).
   status     ReadStatus     @default(TO_READ)
-  // 0.5 to 5 in half-star steps. Unlike Book.rating (whole stars), so a
-  // half-star rating from another app keeps its half.
+  // 0.5 to 5 in half-star steps, so a half-star rating from another app
+  // keeps its half. Book.rating takes the same steps.
   rating     Float?
   source     ReadingSource?
   // The day the owner finished it, a calendar date with no time of day.

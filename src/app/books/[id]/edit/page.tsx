@@ -12,6 +12,7 @@ import {
   updateGenreLanguage,
 } from "@/lib/actions/readingProgress";
 import { READ_STATUS_OPTIONS, RATING_OPTIONS } from "@/components/ReadingProgressFields";
+import { readingRatingLabel } from "@/lib/readingTrackerFields";
 import { TicketCard } from "@/components/ui/TicketCard";
 import { Button } from "@/components/ui/Button";
 import { SavedNotice } from "@/components/SavedNotice";
@@ -106,7 +107,7 @@ export default async function EditBookPage({
               <option value="">Unrated</option>
               {RATING_OPTIONS.map((n) => (
                 <option key={n} value={n}>
-                  {n} {n === 1 ? "star" : "stars"}
+                  {readingRatingLabel(n)}
                 </option>
               ))}
             </select>

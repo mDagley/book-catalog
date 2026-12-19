@@ -52,7 +52,11 @@ export const SAVED_MESSAGES = {
   "preorder-deleted": "Deleted. The preorder was removed.",
   "preorder-not-found": "Nothing was deleted. That preorder was already gone.",
   "reading-added": "Saved. The book was added to your reading tracker. Your catalog was not changed.",
+  "reading-added-linked":
+    "Saved. The book was added to your reading tracker and linked to the same book in your catalog. Your catalog was not changed.",
   reading: "Saved. The reading tracker entry was updated.",
+  "reading-saved-linked":
+    "Saved. The reading tracker entry was updated and is now linked to the same book in your catalog. Your catalog was not changed.",
   "reading-deleted": "Deleted. The book was removed from your reading tracker. Your catalog was not changed.",
   "reading-not-found": "Nothing was deleted. That book was already gone from your reading tracker.",
   "reading-linked": "Saved. The reading tracker entry is now linked to the book in your catalog.",
