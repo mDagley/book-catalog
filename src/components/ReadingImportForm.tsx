@@ -59,7 +59,8 @@ function RowList({
 }
 
 function ImportReportView({ mode, report }: { mode: "preview" | "import"; report: ImportReport }) {
-  const skipped = report.inCatalog.length + report.inTracker.length + report.repeated.length;
+  const skipped = report.inTracker.length + report.repeated.length;
+  const linked = report.added.filter((row) => row.book).length;
   const heading =
     mode === "import"
       ? `Imported ${report.added.length} ${report.added.length === 1 ? "book" : "books"}`
@@ -68,6 +69,7 @@ function ImportReportView({ mode, report }: { mode: "preview" | "import"; report
     <section aria-live="polite" className="mt-6 space-y-3">
       <h2 className="section-title text-xl text-foreground-strong">{heading}</h2>
       <p className="text-sm text-foreground-muted">
+        {linked > 0 && `${linked} of them ${linked === 1 ? "is a book" : "are books"} in your catalog and ${mode === "import" ? (linked === 1 ? "was" : "were") : "would be"} linked to ${linked === 1 ? "it" : "them"}. `}
         {skipped} skipped as already there, {report.unclear.length} skipped as unclear,{" "}
         {report.errors.length} with a problem.
         {mode === "preview" && " Nothing has been saved yet."}
@@ -106,13 +108,16 @@ function ImportReportView({ mode, report }: { mode: "preview" | "import"; report
       </RowList>
       <RowList title={mode === "import" ? "Added" : "Would be added"} count={report.added.length}>
         {report.added.map((row) => (
-          <li key={row.line}>{rowLabel(row)}</li>
-        ))}
-      </RowList>
-      <RowList title="Already in your catalog" count={report.inCatalog.length}>
-        {report.inCatalog.map((m) => (
-          <li key={m.row.line}>
-            {rowLabel(m.row)}: <Link href={`/books/${m.match.id}`} className="text-link underline">{matchLabel(m.match)}</Link>
+          <li key={row.line}>
+            {rowLabel(row)}
+            {row.book && (
+              <>
+                , linked to your catalog book{" "}
+                <Link href={`/books/${row.book.id}`} className="text-link underline">
+                  {matchLabel(row.book)}
+                </Link>
+              </>
+            )}
           </li>
         ))}
       </RowList>

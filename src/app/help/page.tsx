@@ -349,20 +349,21 @@ export default function HelpPage() {
         </p>
         <ul className={listClass}>
           <li>
-            A book already in the catalog (any status) or already in the reading tracker is skipped.
-            The same title by the same author counts, including a title with or without its series
-            in brackets.
+            A book already in the reading tracker is skipped. The same title by the same author
+            counts, including a title with or without its series in brackets, and so does an entry
+            already linked to that book in the catalog.
           </li>
           <li>
-            A book that only might be one of those is skipped and listed as unclear, never guessed:
-            a similar title by the same author, the same title with an author missing, or a graphic
-            novel or manga of a book that&apos;s there.
+            A book that&apos;s in the catalog but not yet in the reading tracker is added and linked
+            to its catalog book. Being in the catalog is no reason to skip it.
+          </li>
+          <li>
+            A book that only might be in the tracker or the catalog is skipped and listed as
+            unclear, never guessed: a similar title by the same author, the same title with an
+            author missing, or a graphic novel or manga of a book that&apos;s there.
           </li>
           <li>The same title by a different author is a different book and is added.</li>
-          <li>
-            Imported books are never linked to a catalog book and never add copies or purchases. Link
-            one from its own page if needed.
-          </li>
+          <li>The import never adds catalog books, copies or purchases.</li>
         </ul>
       </section>
 

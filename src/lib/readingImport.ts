@@ -3,6 +3,10 @@ import {
   createTitleIndex,
   haveDifferentVolumes,
   isAdaptation,
+  isSameLinkedTitle,
+  isTitleMatch,
+  normalizeTitle,
+  stripSeriesSuffix,
   titleForms,
 } from "@/lib/matching";
 import { IMPORT_MAX_ROWS } from "@/lib/readingTrackerFields";
@@ -17,12 +21,14 @@ import {
 // rating, source, finished date and notes at once, pasted or uploaded as CSV
 // or JSON (for example a Fable export turned into a sheet).
 //
-// The rules are the tracker's own plus the backfill's: a row is skipped when
-// the book is already in the catalog (any status) or already in the
-// tracker, and a row that only might be one of those is skipped too and
-// listed for a person to decide, never guessed. Nothing here creates,
-// changes or deletes a catalog Book, copy or purchase. The only write is
-// new ReadingEntry rows, none of them linked to a book.
+// A row is skipped when the book is already in the reading tracker, and a
+// row that only might be is skipped too and listed for a person to decide,
+// never guessed. Being in the catalog is no reason to skip: the catalog
+// holds what the owner owns, the tracker what they read, so a row for a
+// catalog book is added and linked to that book (issue #92). A row that only
+// might be a catalog book is skipped and listed, so a link is never guessed.
+// Nothing here creates, changes or deletes a catalog Book, copy or purchase.
+// The only write is new ReadingEntry rows.
 
 
 type ImportField = keyof ReadingEntryInput;
@@ -288,6 +294,8 @@ export interface ImportRowSummary {
   title: string;
   author: string | null;
   status: string;
+  // The catalog book the added entry is linked to, when the row is one.
+  book?: { id: string; title: string; author: string | null };
 }
 
 export interface ImportMatch {
@@ -302,8 +310,9 @@ export interface ImportUnclear extends ImportMatch {
 }
 
 export interface ImportReport {
+  // Rows added (or, in a preview, that would be). Those for a catalog book
+  // carry it in `book`.
   added: ImportRowSummary[];
-  inCatalog: ImportMatch[];
   inTracker: ImportMatch[];
   repeated: ImportMatch[];
   unclear: ImportUnclear[];
@@ -311,46 +320,110 @@ export interface ImportReport {
   ignoredColumns: string[];
 }
 
-interface PoolItem {
+export interface PoolItem {
   id: string;
   title: string;
   author: string | null;
 }
 
-type Verdict =
+export type Verdict =
   | { kind: "same"; match: PoolItem }
   | { kind: "unclear"; match: PoolItem; reason: string }
   | null;
 
+// A title split into its main part and its subtitle (after the first
+// colon), each normalized with a leading "The", "A" or "An" set aside, and
+// with any series note in brackets dropped first.
+function titleParts(title: string): { main: string; sub: string | null } {
+  const norm = (t: string) => normalizeTitle(t).replace(/^(the|a|an)\s+/, "");
+  const stripped = stripSeriesSuffix(title);
+  const colon = stripped.indexOf(":");
+  if (colon < 0) return { main: norm(stripped), sub: null };
+  return { main: norm(stripped.slice(0, colon)), sub: norm(stripped.slice(colon + 1)) };
+}
+
+// How two titles relate, for deciding whether they're the same book:
+// - "same": the same main title, and the same subtitle when both have one
+//   ("Beach Read" and "Beach Read: A Novel" are the same).
+// - "adaptation": one is a graphic novel or manga of the other.
+// - "similar": close but not exactly equal ("The Long Summer Night: A Novel"
+//   and "The Long Summer Nights: A Novel"), for a person to check.
+// - "different": anything else, including two books that only share a
+//   subtitle or series name ("Beach Read: A Novel" and "Happy Place: A
+//   Novel", "Mistborn: The Final Empire" and "Mistborn: The Well of
+//   Ascension").
+export function compareTitles(a: string, b: string): "same" | "adaptation" | "similar" | "different" {
+  const pa = titleParts(a);
+  const pb = titleParts(b);
+  const mainsEqual = pa.main !== "" && pa.main === pb.main;
+  if (isAdaptation(a) !== isAdaptation(b)) {
+    return mainsEqual || isSameLinkedTitle(a, b) ? "adaptation" : "different";
+  }
+  if (mainsEqual) {
+    if (pa.sub === null || pb.sub === null || pa.sub === pb.sub) return "same";
+    return isTitleMatch(pa.sub, pb.sub) ? "similar" : "different";
+  }
+  return isSameLinkedTitle(a, b) ? "similar" : "different";
+}
+
 // A pool of known books (the catalog, the tracker, or rows already taken
 // from this import) and the rules for whether a new row is one of them.
-// Titles index by every form titleForms gives, so an exact title match
-// (score 100: same title, or same once a series suffix or subtitle is set
-// aside) is a lookup; near titles go through the fuzzy index.
-function createPool(items: PoolItem[], fuzzy: boolean) {
-  const byForm = new Map<string, PoolItem[]>();
-  const add = (item: PoolItem) => {
+// Titles index by every form titleForms gives, so finding candidates that
+// share a title form is a lookup; compareTitles then decides how close they
+// are. Near titles that share no form go through the fuzzy index.
+export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
+  const byForm = new Map<string, T[]>();
+  const index = fuzzy ? createTitleIndex<T>([]) : null;
+  const add = (item: T) => {
     for (const form of titleForms(item.title)) {
       if (!form) continue;
       const list = byForm.get(form);
       if (list) list.push(item);
       else byForm.set(form, [item]);
     }
+    index?.add(item);
   };
   items.forEach(add);
-  const index = fuzzy ? createTitleIndex(items) : null;
 
-  function judge(title: string, author: string | null): Verdict {
-    const exact = new Set<PoolItem>();
+  function exactMatches(title: string): Set<T> {
+    const exact = new Set<T>();
     for (const form of titleForms(title)) {
       for (const item of byForm.get(form) ?? []) exact.add(item);
     }
+    return exact;
+  }
+
+  // True when the two are surely the same book: compareTitles says "same",
+  // not different volumes, and authors that are both given and agree.
+  function surelySame(title: string, author: string | null, item: PoolItem): boolean {
+    return (
+      compareTitles(title, item.title) === "same" &&
+      !haveDifferentVolumes(title, item.title) &&
+      authorsAgree(author, item.author) &&
+      authorNames(author).length > 0 &&
+      authorNames(item.author).length > 0
+    );
+  }
+
+  // Every item that is surely the same book, not just the first.
+  function allSame(title: string, author: string | null): T[] {
+    return [...exactMatches(title)].filter((item) => surelySame(title, author, item));
+  }
+
+  function judge(title: string, author: string | null): Verdict {
+    const exact = exactMatches(title);
     let unclear: Verdict = null;
     for (const item of exact) {
       if (haveDifferentVolumes(title, item.title)) continue;
       if (!authorsAgree(author, item.author)) continue;
-      if (isAdaptation(title) !== isAdaptation(item.title)) {
+      const relation = compareTitles(title, item.title);
+      if (relation === "different") continue;
+      if (relation === "adaptation") {
         unclear ??= { kind: "unclear", match: item, reason: "One is an adaptation (graphic novel or manga) of the other" };
+        continue;
+      }
+      if (relation === "similar") {
+        unclear ??= { kind: "unclear", match: item, reason: "Similar title by the same author" };
         continue;
       }
       if (authorNames(author).length === 0 || authorNames(item.author).length === 0) {
@@ -372,39 +445,63 @@ function createPool(items: PoolItem[], fuzzy: boolean) {
     return null;
   }
 
-  return { judge, add };
+  return { judge, add, allSame };
 }
 
 function summary(line: number, input: { title: string; author: string | null; status: string }): ImportRowSummary {
   return { line, title: input.title, author: input.author, status: input.status };
 }
 
-// Sorts every row into added, skipped (already in the catalog, already in
-// the tracker, repeated in the file), unclear or error, and with commit
-// true writes the added rows. With commit false nothing is written: a
-// preview of exactly what an import would do.
+// Bulk writes to the tracker (an import, the catalog copy) run one at a
+// time in this server process. Each one decides what to add from what the
+// tracker holds when it starts, so two overlapping runs (a double press, two
+// tabs) could otherwise both add the same books.
+let trackerWriteQueue: Promise<unknown> = Promise.resolve();
+
+export function serializeTrackerWrites<T>(work: () => Promise<T>): Promise<T> {
+  const run = trackerWriteQueue.then(work, work);
+  trackerWriteQueue = run.catch(() => undefined);
+  return run;
+}
+
+// Sorts every row into added, skipped (already in the tracker, repeated in
+// the file), unclear or error, and with commit true writes the added rows.
+// With commit false nothing is written: a preview of exactly what an import
+// would do.
 export async function runReadingImport(
   parsed: ParsedImport,
   { commit }: { commit: boolean },
 ): Promise<ImportReport> {
+  return commit ? serializeTrackerWrites(() => sortImport(parsed, true)) : sortImport(parsed, false);
+}
+
+async function sortImport(parsed: ParsedImport, commit: boolean): Promise<ImportReport> {
   const [books, entries] = await Promise.all([
     prisma.book.findMany({ select: { id: true, title: true, author: true } }),
-    prisma.readingEntry.findMany({ select: { id: true, title: true, author: true } }),
+    prisma.readingEntry.findMany({ select: { id: true, title: true, author: true, bookId: true } }),
   ]);
   const catalog = createPool(books, true);
   const tracker = createPool(entries, true);
-  const batch = createPool([], false);
+  const batch = createPool<PoolItem>([], false);
+  // A tracker entry linked to a catalog book stands for that book, whatever
+  // title it was saved under.
+  const entryByBook = new Map<string, PoolItem>();
+  for (const entry of entries) {
+    if (entry.bookId && !entryByBook.has(entry.bookId)) entryByBook.set(entry.bookId, entry);
+  }
+  const bookTaken = new Map<string, PoolItem>();
 
   const report: ImportReport = {
     added: [],
-    inCatalog: [],
     inTracker: [],
     repeated: [],
     unclear: [],
     errors: [],
     ignoredColumns: parsed.ignoredColumns,
   };
-  const toCreate: Exclude<ReturnType<typeof parseReadingEntryInput>, { error: string }>[] = [];
+  const toCreate: (Exclude<ReturnType<typeof parseReadingEntryInput>, { error: string }> & {
+    bookId: string | null;
+  })[] = [];
 
   for (const row of parsed.rows) {
     const input = importRowInput(row);
@@ -415,24 +512,37 @@ export async function runReadingImport(
     }
     const rowSummary = summary(row.line, entry);
 
-    const inCatalog = catalog.judge(entry.title, entry.author);
-    if (inCatalog?.kind === "same") {
-      report.inCatalog.push({ row: rowSummary, match: inCatalog.match });
-      continue;
-    }
     const inTracker = tracker.judge(entry.title, entry.author);
     if (inTracker?.kind === "same") {
       report.inTracker.push({ row: rowSummary, match: inTracker.match });
       continue;
     }
+    const inCatalog = catalog.judge(entry.title, entry.author);
+    const book = inCatalog?.kind === "same" ? inCatalog.match : null;
+    // The catalog can hold one book more than once; a tracker entry linked
+    // to any of those records stands for the book.
+    const linkedEntry = book
+      ? catalog
+          .allSame(entry.title, entry.author)
+          .map((twin) => entryByBook.get(twin.id))
+          .find((e) => e !== undefined)
+      : undefined;
+    if (linkedEntry) {
+      report.inTracker.push({ row: rowSummary, match: linkedEntry });
+      continue;
+    }
     const inBatch = batch.judge(entry.title, entry.author);
-    if (inBatch?.kind === "same") {
-      report.repeated.push({ row: rowSummary, match: inBatch.match });
+    const sameBookInBatch = book ? bookTaken.get(book.id) : undefined;
+    if (inBatch?.kind === "same" || sameBookInBatch) {
+      report.repeated.push({
+        row: rowSummary,
+        match: inBatch?.kind === "same" ? inBatch.match : sameBookInBatch!,
+      });
       continue;
     }
     const unclear =
-      (inCatalog && { ...inCatalog, where: "catalog" as const }) ||
       (inTracker && { ...inTracker, where: "tracker" as const }) ||
+      (inCatalog?.kind === "unclear" && { ...inCatalog, where: "catalog" as const }) ||
       (inBatch && { ...inBatch, where: "file" as const });
     if (unclear) {
       report.unclear.push({
@@ -444,9 +554,13 @@ export async function runReadingImport(
       continue;
     }
 
-    batch.add({ id: `line ${row.line}`, title: entry.title, author: entry.author });
-    report.added.push(rowSummary);
-    toCreate.push(entry);
+    const taken = { id: `line ${row.line}`, title: entry.title, author: entry.author };
+    batch.add(taken);
+    if (book) bookTaken.set(book.id, taken);
+    report.added.push(
+      book ? { ...rowSummary, book: { id: book.id, title: book.title, author: book.author } } : rowSummary,
+    );
+    toCreate.push({ ...entry, bookId: book?.id ?? null });
   }
 
   if (commit && toCreate.length > 0) {

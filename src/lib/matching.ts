@@ -292,6 +292,9 @@ export function isTitleMatch(
 
 export interface TitleIndex<T> {
   findBest(title: string, threshold?: number): T | null;
+  // Adds one more candidate, so a pool that grows (rows taken so far in an
+  // import) can be searched too.
+  add(candidate: T): void;
 }
 
 interface IndexedCandidate<T> {
@@ -310,12 +313,16 @@ interface IndexedCandidate<T> {
 // Results are identical to a naive full scan by construction -- see
 // scoreUpperBound's comment, and the equivalence test in matching.test.ts.
 export function createTitleIndex<T extends { title: string }>(candidates: T[]): TitleIndex<T> {
-  const indexed: IndexedCandidate<T>[] = candidates.map((candidate) => {
+  const toIndexed = (candidate: T): IndexedCandidate<T> => {
     const forms = titleForms(candidate.title);
     return { candidate, forms, counts: forms.map(charCounts) };
-  });
+  };
+  const indexed: IndexedCandidate<T>[] = candidates.map(toIndexed);
 
   return {
+    add(candidate: T): void {
+      indexed.push(toIndexed(candidate));
+    },
     findBest(title: string, threshold: number = DEFAULT_MATCH_THRESHOLD): T | null {
       const probeForms = titleForms(title);
       const probeCounts = probeForms.map(charCounts);
