@@ -106,18 +106,20 @@ describe("importRowInput", () => {
 });
 
 describe("runReadingImport", () => {
-  it("adds new books and skips what's already in the catalog or tracker", async () => {
+  it("adds new books, links catalog books and skips what's already in the tracker", async () => {
     const owned = await catalogBook(`${PREFIX} Owned Novel`, "Abby Jimenez");
     const tracked = await prisma.readingEntry.create({
       data: { title: `${PREFIX} Library Novel`, author: "Emily Henry", status: "READ" },
     });
     const text = [
       "title,author,status,rating,source",
-      // In the catalog, author written surname first: skipped.
-      `${PREFIX} Owned Novel,"Jimenez, Abby",Want to Read,,`,
+      // In the catalog (author written surname first) but not the tracker:
+      // added, linked to the catalog book (issue #92).
+      `${PREFIX} Owned Novel,"Jimenez, Abby",Finished,4,`,
       // In the tracker, with its series in brackets: skipped.
       `${PREFIX} Library Novel (Henry Series #1),Emily Henry,Finished,4.5,`,
-      // Same title as a catalog book but a different author: a different book.
+      // Same title as a catalog book but a different author: a different
+      // book, added without a link.
       `${PREFIX} Owned Novel,Someone Else,Finished,3,`,
       // New, with a half star.
       `${PREFIX} New Romance,Abby Jimenez,Finished,4.5,Library`,
@@ -128,8 +130,11 @@ describe("runReadingImport", () => {
     ].join("\n");
 
     const preview = await runReadingImport(parsed(text), { commit: false });
-    expect(preview.added.map((r) => r.line)).toEqual([4, 5]);
-    expect(preview.inCatalog.map((m) => [m.row.line, m.match.id])).toEqual([[2, owned]]);
+    expect(preview.added.map((r) => [r.line, r.book?.id ?? null])).toEqual([
+      [2, owned],
+      [4, null],
+      [5, null],
+    ]);
     expect(preview.inTracker.map((m) => [m.row.line, m.match.id])).toEqual([[3, tracked.id]]);
     expect(preview.repeated.map((m) => m.row.line)).toEqual([6]);
     expect(preview.errors).toEqual([
@@ -139,9 +144,11 @@ describe("runReadingImport", () => {
     expect(await prisma.readingEntry.count({ where: { title: { startsWith: PREFIX } } })).toBe(1);
 
     const result = await runReadingImport(parsed(text), { commit: true });
-    expect(result.added).toHaveLength(2);
+    expect(result.added).toHaveLength(3);
     const added = await prisma.readingEntry.findFirst({ where: { title: `${PREFIX} New Romance` } });
     expect(added).toMatchObject({ status: "READ", rating: 4.5, source: "LIBRARY", bookId: null });
+    const linked = await prisma.readingEntry.findFirst({ where: { bookId: owned } });
+    expect(linked).toMatchObject({ title: `${PREFIX} Owned Novel`, status: "READ", rating: 4 });
 
     // The catalog is untouched: no new books or copies.
     expect(await prisma.book.count({ where: { title: { startsWith: PREFIX } } })).toBe(1);
@@ -150,7 +157,33 @@ describe("runReadingImport", () => {
     // Importing the same file again adds nothing.
     const again = await runReadingImport(parsed(text), { commit: true });
     expect(again.added).toEqual([]);
-    expect(again.inTracker.map((m) => m.row.line).sort()).toEqual([3, 4, 5, 6]);
+    expect(again.inTracker.map((m) => m.row.line).sort()).toEqual([2, 3, 4, 5, 6]);
+  });
+
+  it("skips a catalog book whose tracker entry is linked under another title", async () => {
+    const owned = await catalogBook(`${PREFIX} Linked Novel`, "Ana Writer");
+    const entry = await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Something Else Entirely`, status: "READ", bookId: owned },
+    });
+    const report = await runReadingImport(
+      parsed(`title,author,status\n${PREFIX} Linked Novel,Ana Writer,Finished`),
+      { commit: true },
+    );
+    expect(report.added).toEqual([]);
+    expect(report.inTracker.map((m) => m.match.id)).toEqual([entry.id]);
+  });
+
+  it("adds one entry when a file names the same catalog book twice", async () => {
+    const owned = await catalogBook(`${PREFIX} Twice Novel`, "Ana Writer");
+    const text = [
+      "title,author,status",
+      `${PREFIX} Twice Novel,Ana Writer,Finished`,
+      `${PREFIX} Twice Novel (Writer Saga #1),"Writer, Ana",Finished`,
+    ].join("\n");
+    const report = await runReadingImport(parsed(text), { commit: true });
+    expect(report.added.map((r) => r.line)).toEqual([2]);
+    expect(report.repeated.map((m) => m.row.line)).toEqual([3]);
+    expect(await prisma.readingEntry.count({ where: { bookId: owned } })).toBe(1);
   });
 
   it("saves no rating for a Want to Read row", async () => {

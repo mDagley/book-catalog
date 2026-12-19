@@ -12,6 +12,7 @@ import {
 } from "@/lib/readingTracker";
 import { stringField } from "@/lib/formData";
 import { parseImportText, runReadingImport, type ImportReport } from "@/lib/readingImport";
+import { runCatalogCopy, type CatalogCopyReport } from "@/lib/readingCatalogCopy";
 
 export interface ReadingEntryFormState {
   error?: string;
@@ -102,5 +103,23 @@ export async function importReadingEntries(
   if ("error" in parsed) return { error: parsed.error };
   const report = await runReadingImport(parsed, { commit: mode === "import" });
   if (mode === "import" && report.added.length > 0) revalidateReadingPages();
+  return { mode, report };
+}
+
+export interface CatalogCopyState {
+  error?: string;
+  mode?: "preview" | "copy";
+  report?: CatalogCopyReport;
+}
+
+// The catalog copy form's action. Preview works out what would be added and
+// writes nothing; Copy adds those entries. See src/lib/readingCatalogCopy.ts.
+export async function copyCatalogToTracker(
+  _prev: CatalogCopyState,
+  formData: FormData,
+): Promise<CatalogCopyState> {
+  const mode = stringField(formData, "mode") === "copy" ? "copy" : "preview";
+  const report = await runCatalogCopy({ commit: mode === "copy" });
+  if (mode === "copy" && report.added.length > 0) revalidateReadingPages();
   return { mode, report };
 }
