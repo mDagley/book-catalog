@@ -199,6 +199,26 @@ describe("runReadingImport", () => {
     expect(report.added.map((r) => r.line)).toEqual([2]);
   });
 
+  it("lists a near title with the same subtitle, and a graphic novel with its own subtitle, as unclear", async () => {
+    const near = await prisma.readingEntry.create({
+      data: { title: `${PREFIX} The Long Summer Night: A Novel`, author: "Ana Writer", status: "READ" },
+    });
+    const dune = await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Dune: A Novel`, author: "Frank Herbert", status: "READ" },
+    });
+    const text = [
+      "title,author,status",
+      `${PREFIX} The Long Summer Nights: A Novel,Ana Writer,Finished`,
+      `${PREFIX} Dune: The Graphic Novel,Frank Herbert,Finished`,
+    ].join("\n");
+    const report = await runReadingImport(parsed(text), { commit: false });
+    expect(report.added).toEqual([]);
+    expect(report.unclear.map((u) => [u.row.line, u.where, u.match.id, u.reason])).toEqual([
+      [2, "tracker", near.id, "Similar title by the same author"],
+      [3, "tracker", dune.id, "One is an adaptation (graphic novel or manga) of the other"],
+    ]);
+  });
+
   it("adds one entry when a file names the same catalog book twice", async () => {
     const owned = await catalogBook(`${PREFIX} Twice Novel`, "Ana Writer");
     const text = [

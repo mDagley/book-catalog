@@ -212,6 +212,23 @@ describe("runCatalogCopy", () => {
     expect(report.conflicts.filter((c) => c.a.title.startsWith(PREFIX))).toEqual([]);
   });
 
+  it("leaves a near title among the books being copied for the owner to check", async () => {
+    const first = await catalogBook(`${PREFIX} The Long Summer Nights`, "Ana Writer", { readStatus: "READ" });
+    const second = await catalogBook(`${PREFIX} The Long Summer Night`, "Ana Writer", { readStatus: "READ" });
+    const report = await runCatalogCopy({ commit: false });
+    expect(mine(report.added).map((a) => a.id)).toEqual([first]);
+    expect(mine(report.unclear).map((u) => [u.book.id, u.match.id, u.where])).toEqual([
+      [second, first, "catalog"],
+    ]);
+  });
+
+  it("doesn't call near titles with the same subtitle the same book", async () => {
+    await catalogBook(`${PREFIX} The Long Summer Night: A Novel`, "Ana Writer", { readStatus: "READ" });
+    await catalogBook(`${PREFIX} The Long Summer Nights: A Novel`, "Ana Writer", { readStatus: "TO_READ" });
+    const report = await runCatalogCopy({ commit: false });
+    expect(report.conflicts.filter((c) => c.a.title.startsWith(PREFIX))).toEqual([]);
+  });
+
   it("runs overlapping copies one at a time, so nothing is added twice", async () => {
     await catalogBook(`${PREFIX} Double Press`, "Ana Writer", { readStatus: "READ" });
     await Promise.all([runCatalogCopy({ commit: true }), runCatalogCopy({ commit: true })]);

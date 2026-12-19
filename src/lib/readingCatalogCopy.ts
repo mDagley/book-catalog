@@ -131,7 +131,9 @@ async function planCatalogCopy(commit: boolean): Promise<CatalogCopyReport> {
       return (a.rating === null ? 1 : 0) - (b.rating === null ? 1 : 0);
     });
 
-  const batch = createPool<CatalogCopyBook>([], false);
+  // Fuzzy too, so a near title among the records already being copied is
+  // left for the owner to check rather than copied twice.
+  const batch = createPool<CatalogCopyBook>([], true);
   const toCreate: {
     title: string;
     author: string | null;

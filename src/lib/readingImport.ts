@@ -4,6 +4,9 @@ import {
   haveDifferentVolumes,
   isAdaptation,
   isSameLinkedTitle,
+  isTitleMatch,
+  normalizeTitle,
+  stripSeriesSuffix,
   titleForms,
 } from "@/lib/matching";
 import { IMPORT_MAX_ROWS } from "@/lib/readingTrackerFields";
@@ -328,13 +331,49 @@ export type Verdict =
   | { kind: "unclear"; match: PoolItem; reason: string }
   | null;
 
+// A title split into its main part and its subtitle (after the first
+// colon), each normalized with a leading "The", "A" or "An" set aside, and
+// with any series note in brackets dropped first.
+function titleParts(title: string): { main: string; sub: string | null } {
+  const norm = (t: string) => normalizeTitle(t).replace(/^(the|a|an)\s+/, "");
+  const stripped = stripSeriesSuffix(title);
+  const colon = stripped.indexOf(":");
+  if (colon < 0) return { main: norm(stripped), sub: null };
+  return { main: norm(stripped.slice(0, colon)), sub: norm(stripped.slice(colon + 1)) };
+}
+
+// How two titles relate, for deciding whether they're the same book:
+// - "same": the same main title, and the same subtitle when both have one
+//   ("Beach Read" and "Beach Read: A Novel" are the same).
+// - "adaptation": one is a graphic novel or manga of the other.
+// - "similar": close but not exactly equal ("The Long Summer Night: A Novel"
+//   and "The Long Summer Nights: A Novel"), for a person to check.
+// - "different": anything else, including two books that only share a
+//   subtitle or series name ("Beach Read: A Novel" and "Happy Place: A
+//   Novel", "Mistborn: The Final Empire" and "Mistborn: The Well of
+//   Ascension").
+export function compareTitles(a: string, b: string): "same" | "adaptation" | "similar" | "different" {
+  const pa = titleParts(a);
+  const pb = titleParts(b);
+  const mainsEqual = pa.main !== "" && pa.main === pb.main;
+  if (isAdaptation(a) !== isAdaptation(b)) {
+    return mainsEqual || isSameLinkedTitle(a, b) ? "adaptation" : "different";
+  }
+  if (mainsEqual) {
+    if (pa.sub === null || pb.sub === null || pa.sub === pb.sub) return "same";
+    return isTitleMatch(pa.sub, pb.sub) ? "similar" : "different";
+  }
+  return isSameLinkedTitle(a, b) ? "similar" : "different";
+}
+
 // A pool of known books (the catalog, the tracker, or rows already taken
 // from this import) and the rules for whether a new row is one of them.
-// Titles index by every form titleForms gives, so an exact title match
-// (score 100: same title, or same once a series suffix or subtitle is set
-// aside) is a lookup; near titles go through the fuzzy index.
+// Titles index by every form titleForms gives, so finding candidates that
+// share a title form is a lookup; compareTitles then decides how close they
+// are. Near titles that share no form go through the fuzzy index.
 export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
   const byForm = new Map<string, T[]>();
+  const index = fuzzy ? createTitleIndex<T>([]) : null;
   const add = (item: T) => {
     for (const form of titleForms(item.title)) {
       if (!form) continue;
@@ -342,9 +381,9 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
       if (list) list.push(item);
       else byForm.set(form, [item]);
     }
+    index?.add(item);
   };
   items.forEach(add);
-  const index = fuzzy ? createTitleIndex(items) : null;
 
   function exactMatches(title: string): Set<T> {
     const exact = new Set<T>();
@@ -354,17 +393,13 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
     return exact;
   }
 
-  // True when the two are surely the same book: the same title (or the same
-  // once a series suffix or subtitle is set aside, but never on a shared
-  // subtitle or series name alone, so "Beach Read: A Novel" and "Happy
-  // Place: A Novel" stay apart), not different volumes, both or neither an
-  // adaptation, and authors that are both given and agree.
+  // True when the two are surely the same book: compareTitles says "same",
+  // not different volumes, and authors that are both given and agree.
   function surelySame(title: string, author: string | null, item: PoolItem): boolean {
     return (
-      isSameLinkedTitle(title, item.title) &&
+      compareTitles(title, item.title) === "same" &&
       !haveDifferentVolumes(title, item.title) &&
       authorsAgree(author, item.author) &&
-      isAdaptation(title) === isAdaptation(item.title) &&
       authorNames(author).length > 0 &&
       authorNames(item.author).length > 0
     );
@@ -381,11 +416,14 @@ export function createPool<T extends PoolItem>(items: T[], fuzzy: boolean) {
     for (const item of exact) {
       if (haveDifferentVolumes(title, item.title)) continue;
       if (!authorsAgree(author, item.author)) continue;
-      // A shared subtitle or series name alone ("...: A Novel") isn't the
-      // same title.
-      if (!isSameLinkedTitle(title, item.title)) continue;
-      if (isAdaptation(title) !== isAdaptation(item.title)) {
+      const relation = compareTitles(title, item.title);
+      if (relation === "different") continue;
+      if (relation === "adaptation") {
         unclear ??= { kind: "unclear", match: item, reason: "One is an adaptation (graphic novel or manga) of the other" };
+        continue;
+      }
+      if (relation === "similar") {
+        unclear ??= { kind: "unclear", match: item, reason: "Similar title by the same author" };
         continue;
       }
       if (authorNames(author).length === 0 || authorNames(item.author).length === 0) {
