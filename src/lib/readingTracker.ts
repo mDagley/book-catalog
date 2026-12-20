@@ -207,15 +207,16 @@ export interface CatalogCandidate {
   author: string | null;
 }
 
-// One author's name as a set of lowercase words, accents and punctuation
-// dropped ("Jiménez, Abby" -> {abby, jimenez}).
-function nameWords(name: string): Set<string> {
+// One author's name as a set of lowercase words, Latin accents and
+// punctuation dropped ("Jiménez, Abby" -> {abby, jimenez}). Letters of any
+// script count, so "村上春樹" or "Лев Толстой" is a name too.
+export function nameWords(name: string): Set<string> {
   return new Set(
     name
       .toLowerCase()
       .normalize("NFKD")
       .replace(/[\u0300-\u036f]/g, "")
-      .split(/[^a-z0-9]+/)
+      .split(/[^\p{L}\p{N}\p{M}]+/u)
       .filter(Boolean),
   );
 }
@@ -224,18 +225,33 @@ function nameWords(name: string): Set<string> {
 // "and" and commas, except that a lone "Last, First" (one comma, a short
 // name on each side) is one person written surname first.
 export function authorNames(author: string | null): Set<string>[] {
-  const names: Set<string>[] = [];
+  return authorPeople(author).map(nameWords);
+}
+
+// Words of a name that aren't initials ("Ursula K." -> 1).
+function fullWords(name: string): number {
+  return name.split(/\s+/).filter((w) => w.replace(/[.\s]/g, "").length > 1).length;
+}
+
+// The same split as authorNames, but each person's name as written, with a
+// "Last, First" name turned round ("Jimenez, Abby" -> "Abby Jimenez",
+// "Le Guin, Ursula K." -> "Ursula K. Le Guin"). Two full names around one
+// comma ("Neil Gaiman, Terry Pratchett") are two people: a name is taken
+// for surname-first only when one side is a single word, initials aside.
+export function authorPeople(author: string | null): string[] {
+  const people: string[] = [];
   for (const part of (author ?? "").split(/;|&|\band\b/i)) {
     const pieces = part.split(",").map((p) => p.trim()).filter(Boolean);
     const reversed =
-      pieces.length === 2 && pieces.every((p) => p.split(/\s+/).length <= 3);
-    const people = reversed ? [pieces.join(" ")] : pieces;
-    for (const person of people) {
-      const words = nameWords(person);
-      if (words.size > 0) names.push(words);
+      pieces.length === 2 &&
+      pieces.every((p) => p.split(/\s+/).length <= 3) &&
+      pieces.some((p) => fullWords(p) <= 1);
+    const names = reversed ? [`${pieces[1]} ${pieces[0]}`] : pieces;
+    for (const person of names) {
+      if (nameWords(person).size > 0) people.push(person.replace(/\s+/g, " "));
     }
   }
-  return names;
+  return people;
 }
 
 function isSubset(a: Set<string>, b: Set<string>): boolean {

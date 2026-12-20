@@ -1,9 +1,17 @@
+import Link from "next/link";
 import type { CountBucket } from "@/lib/stats";
 
 interface StatBarListProps {
-  buckets: CountBucket[];
+  /** A bucket with an href links its label to the items behind it. */
+  buckets: (CountBucket & { href?: string })[];
   /** What one unit is, e.g. "books" or "copies" -- shown in hover text. */
   unit: string;
+  /** When set, each count also shows its share of this total, e.g. "54 · 60%". */
+  total?: number;
+}
+
+function percent(count: number, total: number): string {
+  return `${Math.round((count / total) * 100)}%`;
 }
 
 // Single-hue horizontal bars. Colour deliberately carries NO information:
@@ -18,7 +26,7 @@ interface StatBarListProps {
 // The fill uses --link (#9C4258 light / #E8A2AC dark), the one theme colour
 // that clears the >=3:1 contrast-vs-surface check in BOTH modes. Do not
 // switch it to --accent: that measures 2.15:1 on the cream background.
-export function StatBarList({ buckets, unit }: StatBarListProps) {
+export function StatBarList({ buckets, unit, total }: StatBarListProps) {
   // Scale to the largest bucket, not to the total: this compares categories
   // against each other, so the biggest bar should fill the row.
   const max = Math.max(...buckets.map((b) => b.count), 1);
@@ -28,7 +36,13 @@ export function StatBarList({ buckets, unit }: StatBarListProps) {
       {buckets.map((bucket) => (
         <li key={bucket.label} className="flex items-center gap-3">
           <span className="w-32 shrink-0 truncate text-sm text-foreground" title={bucket.label}>
-            {bucket.label}
+            {bucket.href ? (
+              <Link href={bucket.href} className="text-link underline">
+                {bucket.label}
+              </Link>
+            ) : (
+              bucket.label
+            )}
           </span>
           <span
             className="h-3 flex-1 overflow-hidden rounded-full bg-accent-soft"
@@ -44,8 +58,11 @@ export function StatBarList({ buckets, unit }: StatBarListProps) {
           {/* The number is ALWAYS text, never encoded in length alone --
               this is what makes the page readable to a screen reader and
               removes any need for a separate table view. */}
-          <span className="w-12 shrink-0 text-right text-sm tabular-nums text-foreground-muted">
+          <span
+            className={`${total ? "w-24" : "w-12"} shrink-0 text-right text-sm tabular-nums text-foreground-muted`}
+          >
             {bucket.count.toLocaleString()}
+            {total ? ` · ${percent(bucket.count, total)}` : ""}
           </span>
         </li>
       ))}

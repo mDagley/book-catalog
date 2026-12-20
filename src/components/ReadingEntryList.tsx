@@ -28,13 +28,13 @@ export function ReadingNav({
   current,
   counts,
 }: {
-  current: ReadingListView | "all" | "new" | "import" | null;
+  current: ReadingListView | "all" | "new" | "import" | "stats" | null;
   counts?: Record<ReadingListView, number>;
 }) {
   const startStatus: ReadingStatusValue | null =
     current === NEEDS_RATING_VIEW
       ? "READ"
-      : current && current !== "all" && current !== "new" && current !== "import"
+      : current && current !== "all" && current !== "new" && current !== "import" && current !== "stats"
         ? current
         : null;
   const withCount = (label: string, view: ReadingListView) =>
@@ -64,6 +64,7 @@ export function ReadingNav({
       label: "Add a book",
     },
     { key: "import", href: "/reading/import", label: "Import many" },
+    { key: "stats", href: "/reading/stats", label: "Diversity stats" },
   ];
   return (
     <nav aria-label="Reading tracker views" className="mb-4 flex flex-wrap items-center gap-4 text-sm">

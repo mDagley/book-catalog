@@ -14,6 +14,7 @@ import {
   READING_SOURCE_OPTIONS,
   READING_STATUS_OPTIONS,
 } from "@/lib/readingTrackerFields";
+import { BULK_DATE_MIN, DIVERSITY_FIELD_HINTS } from "@/lib/diversityFields";
 
 export const metadata: Metadata = {
   title: "How to use this site · Book Catalog",
@@ -366,6 +367,63 @@ export default function HelpPage() {
           </li>
           <li>The same title by a different author is a different book and is added.</li>
           <li>The import never adds catalog books, copies or purchases.</li>
+        </ul>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="reading-diversity">
+        <h2 id="reading-diversity" className={h2Class}>
+          Reading diversity details and stats
+        </h2>
+        <p>
+          <Link href="/reading/stats" className="text-link underline">/reading/stats</Link> shows, for
+          one year, the books in the reading tracker marked Read and finished that year: where their
+          authors are from, author gender, documented authors of color, translated works, where the
+          books are set, documented lead-character diversity and format, as counts and percentages.
+          Each row links to the books (or authors) behind it. &quot;Author stats: By unique
+          author&quot; counts each author once instead of once per book. A day with{" "}
+          {BULK_DATE_MIN} or more books finished on it is taken for an import date and left out, with
+          a note that lists those books and a link to count them anyway.
+        </p>
+        <p>
+          Everything is documented only, never guessed. A book or author with nothing filled in
+          counts as &quot;No details yet&quot;. Author of color is Yes only where it is publicly
+          documented or self-identified, never from a name, photo, surname or nationality.
+        </p>
+        <ul className={listClass}>
+          <li>
+            Book details are on each entry&apos;s page under <strong>Diversity details</strong>:{" "}
+            {Object.entries(DIVERSITY_FIELD_HINTS)
+              .filter(([k]) => ["workForm", "setting", "translatedFrom", "lead"].includes(k))
+              .map(([, hint]) => hint)
+              .join(" ")}
+          </li>
+          <li>
+            Author details (country, gender, author of color, note) are on{" "}
+            <Link href="/reading/authors" className="text-link underline">/reading/authors</Link>,
+            one page per author, shared by all their books. Co-authors each have their own.
+          </li>
+          <li>
+            Many at once:{" "}
+            <Link href="/reading/diversity/import" className="text-link underline">
+              /reading/diversity/import
+            </Link>
+            . CSV with a header row, or a JSON list of objects. Press <strong>Preview</strong>, then{" "}
+            <strong>Apply</strong>. Columns: <code>title</code> (required), <code>author</code>,{" "}
+            <code>finishedOn</code> (YYYY-MM-DD or M/D/YYYY; replaces the entry&apos;s finished
+            date), <code>format</code> (novel, graphic novel, manga, nonfiction, short fiction),{" "}
+            <code>setting</code>, <code>translatedFrom</code> (a language, or empty),{" "}
+            <code>leadPoc</code>, <code>leadLgbtq</code>, <code>leadDisability</code> (yes or no), or
+            one <code>leadDiversity</code> column of words such as &quot;POC, LGBTQ+&quot;,{" "}
+            <code>diversityNote</code>, <code>authorCountry</code>, <code>authorGender</code> (woman,
+            man, nonbinary, unknown), <code>authorPoc</code> (yes, or no / not documented) and{" "}
+            <code>authorNote</code>.
+          </li>
+          <li>
+            A row fills in only a book surely in the tracker (same title and author); one that only
+            might be, or isn&apos;t there, is listed and changes nothing. A column left out of the
+            file leaves that detail as it is; a column that&apos;s there but empty clears it. Author
+            columns are skipped for a co-authored book.
+          </li>
         </ul>
       </section>
 

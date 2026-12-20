@@ -12,7 +12,7 @@ import {
 import { ReadingEntryForm } from "@/components/ReadingEntryForm";
 import { ReadingNav } from "@/components/ReadingEntryList";
 import { SavedNotice } from "@/components/SavedNotice";
-import { dateInputValue } from "@/lib/preorderFields";
+import { dateInputValue, formatDateOnly } from "@/lib/preorderFields";
 import {
   formatReadingRating,
   READING_STATUS_LABELS,
@@ -20,6 +20,9 @@ import {
   readingStatusTakesRating,
 } from "@/lib/readingTrackerFields";
 import { Button } from "@/components/ui/Button";
+import { EntryDiversityForm } from "@/components/DiversityForms";
+import { saveReadingDiversity } from "@/lib/actions/readingDiversity";
+import { authorPeople } from "@/lib/readingTracker";
 
 export const dynamic = "force-dynamic";
 
@@ -126,6 +129,50 @@ export default async function ReadingEntryPage({
             source: entry.source ?? "",
             finishedOn: dateInputValue(entry.finishedOn),
             notes: entry.notes ?? "",
+          }}
+        />
+      </section>
+
+      <section className="mt-6 space-y-2" aria-labelledby="diversity">
+        <h2 id="diversity" className={h2Class}>
+          Diversity details
+        </h2>
+        <p className="text-sm text-foreground-muted">
+          For the{" "}
+          <Link href="/reading/stats" className="text-link underline">
+            reading diversity stats
+          </Link>
+          . Fill in only what is documented.{" "}
+          {entry.diversityFilledAt
+            ? `Last filled in ${formatDateOnly(entry.diversityFilledAt)}.`
+            : "Not filled in yet."}
+        </p>
+        {authorPeople(entry.author).length > 0 && (
+          <p className="text-sm text-foreground-muted">
+            Author details:{" "}
+            {authorPeople(entry.author).map((person, i) => (
+              <span key={person}>
+                {i > 0 && ", "}
+                <Link
+                  href={`/reading/authors/edit?name=${encodeURIComponent(person)}&back=${encodeURIComponent(`/reading/${entry.id}`)}`}
+                  className="text-link underline"
+                >
+                  {person}
+                </Link>
+              </span>
+            ))}
+          </p>
+        )}
+        <EntryDiversityForm
+          action={saveReadingDiversity.bind(null, entry.id)}
+          defaults={{
+            workForm: entry.workForm ?? "",
+            setting: entry.setting ?? "",
+            translatedFrom: entry.translatedFrom ?? "",
+            leadPoc: entry.leadPoc,
+            leadLgbtq: entry.leadLgbtq,
+            leadDisability: entry.leadDisability,
+            diversityNote: entry.diversityNote ?? "",
           }}
         />
       </section>
