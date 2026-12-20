@@ -61,6 +61,9 @@ describe("authors", () => {
   it("files an author under one key whatever the order, accents or punctuation", () => {
     expect(authorKey("Jiménez, Abby")).toBe(authorKey("Abby Jimenez"));
     expect(authorKey("Junji Ito")).not.toBe(authorKey("Junji Itoh"));
+    expect(authorKey("村上春樹")).toBe("村上春樹");
+    expect(authorKey("Лев Толстой")).not.toBe("");
+    expect(authorPeople("村上春樹")).toEqual(["村上春樹"]);
   });
 
   it("splits co-authors and turns a surname-first name round", () => {
@@ -95,12 +98,14 @@ describe("computeDiversityStats", () => {
     profile("Ana One", { country: "USA", gender: "WOMAN", poc: "YES" }),
     profile("Ben Two", { country: "Canada", gender: "MAN", poc: "NOT_DOCUMENTED" }),
     profile("Cy Three", { country: "Japan", gender: "MAN", poc: "NOT_DOCUMENTED" }),
+    profile("Dee Four", { country: "japan", gender: "MAN", poc: "NOT_DOCUMENTED" }),
   ];
 
   it("counts author facets by book, joining co-authors and never guessing", () => {
     const entries = [
       entry({ author: "Ana One" }),
       entry({ author: "Ana One & Ben Two" }),
+      entry({ author: "Cy Three & Dee Four" }),
       entry({ author: "Cy Three" }),
       entry({ author: "Cy Three" }),
       entry({ author: "Nobody Known" }),
@@ -108,14 +113,14 @@ describe("computeDiversityStats", () => {
     ];
     const stats = computeDiversityStats(entries, profiles, "book");
     expect(facet(stats, "country")).toEqual({
-      Japan: 2,
+      Japan: 3,
       USA: 1,
       "Canada / USA": 1,
       "No details yet": 1,
       "Not recorded": 1,
     });
     expect(facet(stats, "gender")).toEqual({
-      Man: 2,
+      Man: 3,
       Woman: 1,
       "Mixed (co-authors)": 1,
       "No details yet": 1,
@@ -124,15 +129,15 @@ describe("computeDiversityStats", () => {
     // A co-authored book with one documented author of color counts.
     expect(facet(stats, "poc")).toEqual({
       "Documented author of color": 2,
-      "Not documented": 2,
+      "Not documented": 3,
       "No details yet": 1,
       "Not recorded": 1,
     });
     // Missing details sort last, whatever their size.
     const labels = stats.facets.find((f) => f.id === "country")!.buckets.map((b) => b.label);
     expect(labels.slice(-2)).toEqual(["No details yet", "Not recorded"]);
-    expect(stats.authors.map((a) => a.name)).toEqual(["Ana One", "Ben Two", "Cy Three", "Nobody Known"]);
-    expect(stats.authorsWithDetails).toBe(3);
+    expect(stats.authors.map((a) => a.name)).toEqual(["Ana One", "Ben Two", "Cy Three", "Dee Four", "Nobody Known"]);
+    expect(stats.authorsWithDetails).toBe(4);
   });
 
   it("counts each author once by unique author", () => {
@@ -346,11 +351,13 @@ describe("bulk fill-in", () => {
           { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, leadDiversity: "No POC or LGBTQ+ lead; no disability" },
           { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, leadDiversity: "found family" },
           { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, leadDiversity: "non-binary; autistic" },
+          { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, leadDiversity: "neurotypical" },
+          { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, leadDiversity: "translated" },
         ]),
       ),
       { commit: false },
     );
-    expect(report.errors.map((e) => e.line)).toEqual([1, 2]);
+    expect(report.errors.map((e) => e.line)).toEqual([1, 2, 4, 5]);
     expect(report.filled.map((r) => r.line)).toEqual([3]);
   });
 
@@ -403,5 +410,24 @@ describe("bulk fill-in", () => {
       workForm: "GRAPHIC",
       setting: "Japan",
     });
+  });
+
+  it("adds up one author's details from rows for different books", async () => {
+    await prisma.readingEntry.create({ data: { title: `${PREFIX} First Tale`, author: `Eve ${AUTHOR}`, status: "READ" } });
+    await prisma.readingEntry.create({ data: { title: `${PREFIX} Second Saga`, author: `Eve ${AUTHOR}`, status: "READ" } });
+    const report = await runDiversityImport(
+      parsed(
+        JSON.stringify([
+          { title: `${PREFIX} First Tale`, author: `Eve ${AUTHOR}`, authorCountry: "Japan" },
+          { title: `${PREFIX} Second Saga`, author: `Eve ${AUTHOR}`, authorGender: "woman", authorCountry: "Korea" },
+        ]),
+      ),
+      { commit: true },
+    );
+    expect(report.warnings.map((w) => w.warning)).toEqual([
+      `Author country for Eve ${AUTHOR} differs from line 1, so line 1's was kept`,
+    ]);
+    const saved = await prisma.authorProfile.findUniqueOrThrow({ where: { nameKey: authorKey(`Eve ${AUTHOR}`) } });
+    expect(saved).toMatchObject({ country: "Japan", gender: "WOMAN" });
   });
 });

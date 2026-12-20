@@ -287,6 +287,14 @@ class BucketCounter {
   }
 }
 
+// The distinct values, compared case-insensitively, each under the first
+// spelling seen ("Japan", "japan" -> "Japan").
+function uniqueIgnoringCase(values: string[]): string[] {
+  const seen = new Map<string, string>();
+  for (const v of values) if (!seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+  return [...seen.values()];
+}
+
 function genderLabel(value: string): string {
   return AUTHOR_GENDER_LABELS[value] ?? value;
 }
@@ -360,7 +368,7 @@ export function computeDiversityStats(
       country.add(
         countries.includes(null)
           ? NO_DETAILS_LABEL
-          : [...new Set(countries as string[])].sort().join(" / "),
+          : uniqueIgnoringCase(countries as string[]).sort().join(" / "),
         entry.id,
       );
       const genders = people.map((p) => p?.gender ?? null);

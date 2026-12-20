@@ -207,15 +207,16 @@ export interface CatalogCandidate {
   author: string | null;
 }
 
-// One author's name as a set of lowercase words, accents and punctuation
-// dropped ("Jiménez, Abby" -> {abby, jimenez}).
+// One author's name as a set of lowercase words, Latin accents and
+// punctuation dropped ("Jiménez, Abby" -> {abby, jimenez}). Letters of any
+// script count, so "村上春樹" or "Лев Толстой" is a name too.
 export function nameWords(name: string): Set<string> {
   return new Set(
     name
       .toLowerCase()
       .normalize("NFKD")
       .replace(/[\u0300-\u036f]/g, "")
-      .split(/[^a-z0-9]+/)
+      .split(/[^\p{L}\p{N}\p{M}]+/u)
       .filter(Boolean),
   );
 }

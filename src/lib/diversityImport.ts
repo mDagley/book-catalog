@@ -249,6 +249,43 @@ function importPoc(raw: string | undefined): string {
 // plainly; a tag with a "no", "not" or "without" in it, or one that names
 // none of the kinds, is a problem for the row rather than a guess. Empty or
 // "none" means none documented.
+// The words each kind of tag takes, whole tag only, so "neurotypical" or
+// "translated" never counts as one.
+const POC_TERMS = new Set(["poc", "bipoc", "person of color", "person of colour", "people of color", "people of colour"]);
+const LGBTQ_TERMS = new Set([
+  "lgbt",
+  "lgbtq",
+  "lgbtq+",
+  "lgbtqia+",
+  "lgbtqia",
+  "queer",
+  "gay",
+  "lesbian",
+  "bisexual",
+  "bi",
+  "trans",
+  "transgender",
+  "nb",
+  "asexual",
+  "ace",
+  "aromantic",
+]);
+const DISABILITY_TERMS = new Set([
+  "disability",
+  "disabled",
+  "disabilities",
+  "neurodivergent",
+  "neurodivergence",
+  "neurodiverse",
+  "autism",
+  "autistic",
+  "adhd",
+  "deaf",
+  "blind",
+  "chronic illness",
+  "mental illness",
+]);
+
 const NEGATION = /\b(no|not|non|without|none|never|un\w*)\b/;
 
 function leadTagsFromWords(
@@ -263,9 +300,9 @@ function leadTagsFromWords(
     if (NEGATION.test(bare)) {
       return { error: `leadDiversity tag "${tag}" says what isn't there; list only the kinds that are` };
     }
-    const poc = /^(poc|bipoc|person of colou?r|people of colou?r|colou?r)$/.test(bare);
-    const lgbtq = /^(lgbt\w*\+?|lgbtq\+|queer|gay|lesbian|bisexual|trans\w*|nb|aro\w*|ace|asexual)$/.test(bare);
-    const disability = /^(disab\w*|neuro\w*|autis\w*|adhd|deaf|blind|chronic illness)$/.test(bare);
+    const poc = POC_TERMS.has(bare);
+    const lgbtq = LGBTQ_TERMS.has(bare);
+    const disability = DISABILITY_TERMS.has(bare);
     if (!poc && !lgbtq && !disability) {
       return { error: `leadDiversity tag "${tag}" isn't one of POC, LGBTQ+ or disability` };
     }
@@ -458,11 +495,23 @@ async function sortRows(parsed: ParsedDiversityImport, commit: boolean): Promise
           const key = authorKey(people[0]);
           const earlier = authorWrites.get(key);
           if (earlier) {
-            if (JSON.stringify(earlier.data) !== JSON.stringify(data)) {
+            // Rows for different books by one author add up, and an empty
+            // cell never undoes another row's detail; where two rows give
+            // the same detail differently, the first row's is kept.
+            const clashes: string[] = [];
+            for (const [field, value] of Object.entries(data) as [keyof ParsedAuthorProfile, string | null][]) {
+              const before = earlier.data[field];
+              if (!(field in earlier.data) || (before === null && value !== null)) {
+                (earlier.data as Record<string, string | null>)[field] = value;
+              } else if (value !== null && before !== value) {
+                clashes.push(field);
+              }
+            }
+            if (clashes.length > 0) {
               report.warnings.push({
                 line: row.line,
                 title,
-                warning: `Author details for ${people[0]} differ from line ${earlier.line}, so line ${earlier.line}'s were kept`,
+                warning: `Author ${clashes.join(", ")} for ${people[0]} differs from line ${earlier.line}, so line ${earlier.line}'s was kept`,
               });
             }
           } else {

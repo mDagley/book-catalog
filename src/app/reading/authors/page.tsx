@@ -49,7 +49,11 @@ export default async function ReadingAuthorsPage({
               ? [
                   p.country,
                   p.gender ? AUTHOR_GENDER_LABELS[p.gender] : null,
-                  p.poc === "YES" ? "Documented author of color" : null,
+                  p.poc === "YES"
+                    ? "Documented author of color"
+                    : p.poc === "NOT_DOCUMENTED"
+                      ? "Author of color: not documented"
+                      : null,
                 ].filter(Boolean)
               : [];
             return (
