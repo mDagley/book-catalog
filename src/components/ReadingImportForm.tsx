@@ -13,12 +13,12 @@ const hintClass = "mt-1 text-xs text-foreground-muted";
 
 // Server actions take requests up to 1 MB (Next's default), so a bigger
 // file is turned away here with a clear message instead of a failed request.
-const MAX_TEXT_BYTES = 950_000;
+export const MAX_TEXT_BYTES = 950_000;
 
 // A file as text: UTF-8 when it is valid UTF-8, otherwise Windows-1252
 // (Latin-1), which is what older spreadsheet exports use, so accented
 // names arrive intact either way.
-async function readFileText(file: File): Promise<string> {
+export async function readFileText(file: File): Promise<string> {
   const bytes = await file.arrayBuffer();
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -36,7 +36,7 @@ function matchLabel(match: ImportMatch["match"]): string {
   return match.author ? `${match.title} by ${match.author}` : match.title;
 }
 
-function RowList({
+export function RowList({
   title,
   count,
   open,

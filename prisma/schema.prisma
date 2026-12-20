@@ -394,9 +394,73 @@ model ReadingEntry {
   notes      String?
   bookId     String?
   book       Book?          @relation(fields: [bookId], references: [id], onDelete: SetNull)
+
+  // Reading diversity details (issue #99), set by hand on the entry's page
+  // or in bulk at /reading/diversity/import. Every one is documented only,
+  // never guessed. diversityFilledAt says the details were filled in, so an
+  // entry with none of them reads as "no details yet" rather than as "not
+  // translated, no documented lead diversity". See src/lib/readingDiversity.ts.
+  diversityFilledAt DateTime?
+  workForm          WorkForm?
+  // Where the book is set: a real country or region as written ("Japan"),
+  // or one of the words in DIVERSITY_SETTING_SUGGESTIONS ("Fictional world").
+  setting           String?
+  // The language it was translated from; empty for a book written in the
+  // language it was read in.
+  translatedFrom    String?
+  // Documented representation among the lead or main characters.
+  leadPoc           Boolean   @default(false)
+  leadLgbtq         Boolean   @default(false)
+  leadDisability    Boolean   @default(false)
+  diversityNote     String?
+
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
   @@index([status, updatedAt])
   @@index([bookId])
+}
+
+// What kind of book a reading tracker entry is, for the diversity stats.
+enum WorkForm {
+  NOVEL
+  GRAPHIC
+  NONFICTION
+  SHORT_FICTION
+}
+
+// An author's gender as publicly documented.
+enum AuthorGender {
+  WOMAN
+  MAN
+  NONBINARY
+  UNKNOWN
+}
+
+// Whether an author is a person of color: YES only where it is publicly
+// documented or self-identified, never inferred from a name, photo or
+// nationality. NOT_DOCUMENTED covers both "documented as not" and "nothing
+// documented", because the stats only ever count YES.
+enum AuthorPoc {
+  YES
+  NOT_DOCUMENTED
+}
+
+// What is documented about one author, for the reading diversity stats
+// (issue #99). Reading tracker entries keep their author as free text, so a
+// profile is found by nameKey: the name's words, lowercased, accents and
+// punctuation dropped, sorted ("Jimenez, Abby" and "Abby Jiménez" are the
+// same key). See authorKey in src/lib/readingDiversity.ts.
+model AuthorProfile {
+  id        String        @id @default(cuid())
+  name      String
+  nameKey   String        @unique
+  // Country of origin as written ("Japan", "USA").
+  country   String?
+  gender    AuthorGender?
+  poc       AuthorPoc?
+  // Where the details came from, or anything uncertain.
+  note      String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 }
