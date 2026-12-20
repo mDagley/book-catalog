@@ -96,6 +96,9 @@ function columnKey(name: string): string {
 export interface DiversityRow {
   line: number;
   values: Partial<Record<DiversityColumn, string>>;
+  // The columns this row has: every header column for CSV, the object's own
+  // keys for JSON (so a key left out of one object leaves that detail alone).
+  present: Set<DiversityColumn>;
 }
 
 export interface ParsedDiversityImport {
@@ -153,6 +156,7 @@ export function parseDiversityImportText(text: string): ParsedDiversityImport | 
     }
     data.forEach((item, index) => {
       const values: DiversityRow["values"] = {};
+      const present = new Set<DiversityColumn>();
       if (item && typeof item === "object" && !Array.isArray(item)) {
         const keys = Object.keys(item);
         const { fields, ignored: skipped } = mapColumns(keys);
@@ -161,10 +165,11 @@ export function parseDiversityImportText(text: string): ParsedDiversityImport | 
           const field = fields[i];
           if (!field) return;
           columns.add(field);
+          present.add(field);
           values[field] = cell((item as Record<string, unknown>)[key]);
         });
       }
-      rows.push({ line: index + 1, values });
+      rows.push({ line: index + 1, values, present });
     });
     if (!columns.has("title")) return { error: "Each book needs a title" };
     return { rows, columns: [...columns], ignoredColumns: [...ignored] };
@@ -176,6 +181,7 @@ export function parseDiversityImportText(text: string): ParsedDiversityImport | 
     return { error: "The first row must name the columns, including a title column." };
   }
   fields.forEach((f) => f && columns.add(f));
+  const headerColumns = new Set(columns);
   body.forEach((record, index) => {
     if (record.every((c) => c.trim() === "")) return;
     const values: DiversityRow["values"] = {};
@@ -183,7 +189,7 @@ export function parseDiversityImportText(text: string): ParsedDiversityImport | 
       const field = fields[i];
       if (field) values[field] = c;
     });
-    rows.push({ line: index + 2, values });
+    rows.push({ line: index + 2, values, present: headerColumns });
   });
   if (rows.length > IMPORT_MAX_ROWS) {
     return { error: `That's ${rows.length} books. Send ${IMPORT_MAX_ROWS} or fewer at a time.` };
@@ -238,15 +244,36 @@ function importPoc(raw: string | undefined): string {
   return (raw ?? "").trim();
 }
 
-// A "lead" column of tags in words ("POC, LGBTQ+"), for files that keep the
-// three kinds together.
-function leadTagsFromWords(raw: string): { leadPoc: boolean; leadLgbtq: boolean; leadDisability: boolean } {
-  const value = raw.toLowerCase();
-  return {
-    leadPoc: /\bpoc\b|bipoc|of colou?r/.test(value),
-    leadLgbtq: /lgbt|queer|\bgay\b|lesbian|bisexual|\btrans|non-?binary|\baro\b|\bace\b/.test(value),
-    leadDisability: /disab|neuro|autis|adhd|deaf|blind|chronic/.test(value),
-  };
+// A "lead" column of tags ("POC, LGBTQ+"), for files that keep the three
+// kinds together. Each comma- or semicolon-separated tag must name one kind
+// plainly; a tag with a "no", "not" or "without" in it, or one that names
+// none of the kinds, is a problem for the row rather than a guess. Empty or
+// "none" means none documented.
+const NEGATION = /\b(no|not|non|without|none|never|un\w*)\b/;
+
+function leadTagsFromWords(
+  raw: string,
+): { leadPoc: boolean; leadLgbtq: boolean; leadDisability: boolean } | { error: string } {
+  const out = { leadPoc: false, leadLgbtq: false, leadDisability: false };
+  const value = raw.trim().toLowerCase();
+  if (!value || /^(none|no|n\/?a|-)$/.test(value)) return out;
+  for (const tag of value.split(/[,;|]/).map((t) => t.trim()).filter(Boolean)) {
+    // "non-binary" and "neurodivergent" carry no negation.
+    const bare = tag.replace(/non-?binary/g, "nb");
+    if (NEGATION.test(bare)) {
+      return { error: `leadDiversity tag "${tag}" says what isn't there; list only the kinds that are` };
+    }
+    const poc = /^(poc|bipoc|person of colou?r|people of colou?r|colou?r)$/.test(bare);
+    const lgbtq = /^(lgbt\w*\+?|lgbtq\+|queer|gay|lesbian|bisexual|trans\w*|nb|aro\w*|ace|asexual)$/.test(bare);
+    const disability = /^(disab\w*|neuro\w*|autis\w*|adhd|deaf|blind|chronic illness)$/.test(bare);
+    if (!poc && !lgbtq && !disability) {
+      return { error: `leadDiversity tag "${tag}" isn't one of POC, LGBTQ+ or disability` };
+    }
+    if (poc) out.leadPoc = true;
+    if (lgbtq) out.leadLgbtq = true;
+    if (disability) out.leadDisability = true;
+  }
+  return out;
 }
 
 type EntryChange = Partial<ParsedEntryDiversity> & { finishedOn?: Date | null };
@@ -269,14 +296,13 @@ export interface DiversityImportReport {
   ignoredColumns: string[];
 }
 
-function rowEntryChange(
-  row: DiversityRow,
-  columns: Set<DiversityColumn>,
-): EntryChange | { error: string } {
+function rowEntryChange(row: DiversityRow): EntryChange | { error: string } {
+  const columns = row.present;
   const v = row.values;
   const change: EntryChange = {};
   if (ENTRY_COLUMNS.some((c) => columns.has(c))) {
-    const tagged = v.lead !== undefined ? leadTagsFromWords(v.lead) : null;
+    const tagged = columns.has("lead") ? leadTagsFromWords(v.lead ?? "") : null;
+    if (tagged && "error" in tagged) return tagged;
     const flag = (field: "leadPoc" | "leadLgbtq" | "leadDisability", label: string) => {
       const own = columns.has(field) ? yesNo(v[field], label) : false;
       if (typeof own === "object") return own;
@@ -299,10 +325,7 @@ function rowEntryChange(
     // Only the columns the file has; the rest stay as they are.
     if (columns.has("workForm")) change.workForm = parsed.workForm;
     if (columns.has("setting")) change.setting = parsed.setting;
-    if (columns.has("translatedFrom")) {
-      const lang = parsed.translatedFrom;
-      change.translatedFrom = lang && !/^(no|none|n\/?a|not translated|-)$/i.test(lang) ? lang : null;
-    }
+    if (columns.has("translatedFrom")) change.translatedFrom = parsed.translatedFrom;
     if (columns.has("leadPoc") || columns.has("lead")) change.leadPoc = parsed.leadPoc;
     if (columns.has("leadLgbtq") || columns.has("lead")) change.leadLgbtq = parsed.leadLgbtq;
     if (columns.has("leadDisability") || columns.has("lead")) change.leadDisability = parsed.leadDisability;
@@ -324,11 +347,12 @@ function rowEntryChange(
   return change;
 }
 
-function rowAuthorProfile(
-  row: DiversityRow,
-  columns: Set<DiversityColumn>,
-): (Partial<ParsedAuthorProfile> & { any: boolean }) | { error: string } {
-  if (!AUTHOR_COLUMNS.some((c) => columns.has(c))) return { any: false };
+function hasAuthorColumns(row: DiversityRow): boolean {
+  return AUTHOR_COLUMNS.some((c) => row.present.has(c));
+}
+
+function rowAuthorProfile(row: DiversityRow): Partial<ParsedAuthorProfile> | { error: string } {
+  const columns = row.present;
   const v = row.values;
   const parsed = parseAuthorProfileInput({
     country: v.authorCountry ?? "",
@@ -337,7 +361,7 @@ function rowAuthorProfile(
     note: v.authorNote ?? "",
   });
   if ("error" in parsed) return parsed;
-  const out: Partial<ParsedAuthorProfile> & { any: boolean } = { any: true };
+  const out: Partial<ParsedAuthorProfile> = {};
   if (columns.has("authorCountry")) out.country = parsed.country;
   if (columns.has("authorGender")) out.gender = parsed.gender;
   if (columns.has("authorPoc")) out.poc = parsed.poc;
@@ -353,7 +377,6 @@ export async function runDiversityImport(
 }
 
 async function sortRows(parsed: ParsedDiversityImport, commit: boolean): Promise<DiversityImportReport> {
-  const columns = new Set(parsed.columns);
   const entries = await prisma.readingEntry.findMany({
     select: { id: true, title: true, author: true, status: true, finishedOn: true },
   });
@@ -380,14 +403,9 @@ async function sortRows(parsed: ParsedDiversityImport, commit: boolean): Promise
       report.errors.push({ line: row.line, title, error: "Title is required" });
       continue;
     }
-    const change = rowEntryChange(row, columns);
+    const change = rowEntryChange(row);
     if ("error" in change) {
       report.errors.push({ line: row.line, title, error: change.error });
-      continue;
-    }
-    const profile = rowAuthorProfile(row, columns);
-    if ("error" in profile) {
-      report.errors.push({ line: row.line, title, error: profile.error });
       continue;
     }
 
@@ -419,8 +437,10 @@ async function sortRows(parsed: ParsedDiversityImport, commit: boolean): Promise
       dateChanged,
     });
 
-    if (profile.any) {
-      const people = authorPeople(rowAuthor ?? entry.author);
+    if (hasAuthorColumns(row)) {
+      // The tracker entry's own author field, which is what the stats look
+      // profiles up by, not the row's spelling of it.
+      const people = authorPeople(entry.author ?? rowAuthor);
       if (people.length !== 1) {
         report.warnings.push({
           line: row.line,
@@ -431,20 +451,23 @@ async function sortRows(parsed: ParsedDiversityImport, commit: boolean): Promise
               : "Author details skipped: co-authored, so set each author on the Authors page",
         });
       } else {
-        const data: Partial<ParsedAuthorProfile> = { ...profile };
-        delete (data as { any?: boolean }).any;
-        const key = authorKey(people[0]);
-        const earlier = authorWrites.get(key);
-        if (earlier) {
-          if (JSON.stringify(earlier.data) !== JSON.stringify(data)) {
-            report.warnings.push({
-              line: row.line,
-              title,
-              warning: `Author details for ${people[0]} differ from line ${earlier.line}, so line ${earlier.line}'s were kept`,
-            });
-          }
+        const data = rowAuthorProfile(row);
+        if ("error" in data) {
+          report.warnings.push({ line: row.line, title, warning: `Author details skipped: ${data.error}` });
         } else {
-          authorWrites.set(key, { name: people[0], data, line: row.line });
+          const key = authorKey(people[0]);
+          const earlier = authorWrites.get(key);
+          if (earlier) {
+            if (JSON.stringify(earlier.data) !== JSON.stringify(data)) {
+              report.warnings.push({
+                line: row.line,
+                title,
+                warning: `Author details for ${people[0]} differ from line ${earlier.line}, so line ${earlier.line}'s were kept`,
+              });
+            }
+          } else {
+            authorWrites.set(key, { name: people[0], data, line: row.line });
+          }
         }
       }
     }

@@ -227,14 +227,24 @@ export function authorNames(author: string | null): Set<string>[] {
   return authorPeople(author).map(nameWords);
 }
 
+// Words of a name that aren't initials ("Ursula K." -> 1).
+function fullWords(name: string): number {
+  return name.split(/\s+/).filter((w) => w.replace(/[.\s]/g, "").length > 1).length;
+}
+
 // The same split as authorNames, but each person's name as written, with a
-// "Last, First" name turned round ("Jimenez, Abby" -> "Abby Jimenez").
+// "Last, First" name turned round ("Jimenez, Abby" -> "Abby Jimenez",
+// "Le Guin, Ursula K." -> "Ursula K. Le Guin"). Two full names around one
+// comma ("Neil Gaiman, Terry Pratchett") are two people: a name is taken
+// for surname-first only when one side is a single word, initials aside.
 export function authorPeople(author: string | null): string[] {
   const people: string[] = [];
   for (const part of (author ?? "").split(/;|&|\band\b/i)) {
     const pieces = part.split(",").map((p) => p.trim()).filter(Boolean);
     const reversed =
-      pieces.length === 2 && pieces.every((p) => p.split(/\s+/).length <= 3);
+      pieces.length === 2 &&
+      pieces.every((p) => p.split(/\s+/).length <= 3) &&
+      pieces.some((p) => fullWords(p) <= 1);
     const names = reversed ? [`${pieces[1]} ${pieces[0]}`] : pieces;
     for (const person of names) {
       if (nameWords(person).size > 0) people.push(person.replace(/\s+/g, " "));

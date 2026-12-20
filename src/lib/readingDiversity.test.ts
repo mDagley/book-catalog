@@ -67,6 +67,8 @@ describe("authors", () => {
     expect(authorPeople("Jimenez, Abby")).toEqual(["Abby Jimenez"]);
     expect(authorPeople("Neil Gaiman & Terry Pratchett")).toEqual(["Neil Gaiman", "Terry Pratchett"]);
     expect(authorPeople(null)).toEqual([]);
+    expect(authorPeople("Neil Gaiman, Terry Pratchett")).toEqual(["Neil Gaiman", "Terry Pratchett"]);
+    expect(authorPeople("Le Guin, Ursula K.")).toEqual(["Ursula K. Le Guin"]);
   });
 
   it("treats spellings of the same country as one", () => {
@@ -148,7 +150,7 @@ describe("computeDiversityStats", () => {
     const entries = [
       entry({ diversityFilledAt: filled, translatedFrom: "Japanese", setting: "Japan", workForm: "GRAPHIC", leadPoc: true }),
       entry({ diversityFilledAt: filled, translatedFrom: "japanese", setting: "japan", workForm: "GRAPHIC", leadLgbtq: true, leadPoc: true }),
-      entry({ diversityFilledAt: filled, setting: "Fictional world", workForm: "NOVEL" }),
+      entry({ diversityFilledAt: filled, setting: "Fictional world", workForm: "NOVEL", translatedFrom: "" }),
       entry({ diversityFilledAt: filled }),
       entry(),
     ];
@@ -156,7 +158,7 @@ describe("computeDiversityStats", () => {
     expect(stats.booksWithDetails).toBe(4);
     expect(stats.translated).toBe(2);
     expect(stats.anyLeadDiversity).toBe(2);
-    expect(facet(stats, "translated")).toEqual({ "From Japanese": 2, "Not translated": 2, "No details yet": 1 });
+    expect(facet(stats, "translated")).toEqual({ "From Japanese": 2, "Not translated": 1, "Not recorded": 1, "No details yet": 1 });
     expect(facet(stats, "setting")).toEqual({ Japan: 2, "Fictional world": 1, "Not recorded": 1, "No details yet": 1 });
     expect(facet(stats, "form")).toEqual({ "Graphic novel or manga": 2, Novel: 1, "Not recorded": 1, "No details yet": 1 });
     const lead = stats.facets.find((f) => f.id === "lead")!;
@@ -193,7 +195,7 @@ describe("one entry's details", () => {
     expect(parseEntryDiversityInput({ ...blank, setting: " united states ", leadPoc: true })).toMatchObject({
       setting: "USA",
       workForm: null,
-      translatedFrom: null,
+      translatedFrom: "",
       leadPoc: true,
     });
   });
@@ -302,7 +304,7 @@ describe("bulk fill-in", () => {
     expect(savedA.finishedOn?.toISOString().slice(0, 10)).toBe("2026-04-09");
     expect(savedA.diversityFilledAt).not.toBeNull();
     const savedB = await prisma.readingEntry.findUniqueOrThrow({ where: { id: b.id } });
-    expect(savedB).toMatchObject({ workForm: "NOVEL", setting: "USA", translatedFrom: null });
+    expect(savedB).toMatchObject({ workForm: "NOVEL", setting: "USA", translatedFrom: "" });
     const authors = await prisma.authorProfile.findMany({ where: { name: { contains: AUTHOR } } });
     expect(authors).toHaveLength(1);
     expect(authors[0]).toMatchObject({ country: "Japan", gender: "WOMAN", poc: "NOT_DOCUMENTED" });
@@ -334,5 +336,72 @@ describe("bulk fill-in", () => {
     );
     expect(report.unclear).toHaveLength(1);
     expect(report.filled).toHaveLength(0);
+  });
+
+  it("refuses lead tags that say what isn't there, or name no kind", async () => {
+    await prisma.readingEntry.create({ data: { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, status: "READ" } });
+    const report = await runDiversityImport(
+      parsed(
+        JSON.stringify([
+          { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, leadDiversity: "No POC or LGBTQ+ lead; no disability" },
+          { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, leadDiversity: "found family" },
+          { title: `${PREFIX} Tags`, author: `Cy ${AUTHOR}`, leadDiversity: "non-binary; autistic" },
+        ]),
+      ),
+      { commit: false },
+    );
+    expect(report.errors.map((e) => e.line)).toEqual([1, 2]);
+    expect(report.filled.map((r) => r.line)).toEqual([3]);
+  });
+
+  it("uses the tracker's spelling of the author and skips co-authored books' author columns", async () => {
+    await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Middle`, author: `Ana L. ${AUTHOR}`, status: "READ" },
+    });
+    await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Pair`, author: `Ana ${AUTHOR} & Ben ${AUTHOR}`, status: "READ" },
+    });
+    const report = await runDiversityImport(
+      parsed(
+        [
+          "title,author,format,authorCountry,authorGender",
+          `${PREFIX} Middle,Ana ${AUTHOR},novel,Japan,woman`,
+          `${PREFIX} Pair,Ana ${AUTHOR},novel,USA,mixed`,
+        ].join("\n"),
+      ),
+      { commit: true },
+    );
+    expect(report.errors).toEqual([]);
+    expect(report.filled).toHaveLength(2);
+    expect(report.warnings.map((w) => w.line)).toEqual([3]);
+    const profiles = await prisma.authorProfile.findMany({ where: { name: { contains: AUTHOR } } });
+    expect(profiles.map((p) => p.nameKey)).toEqual([authorKey(`Ana L. ${AUTHOR}`)]);
+  });
+
+  it("leaves a JSON object's missing keys alone even when another object has them", async () => {
+    const a = await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Uno`, author: `Cy ${AUTHOR}`, status: "READ", workForm: "NOVEL" },
+    });
+    const b = await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Dos Volumes`, author: `Di ${AUTHOR}`, status: "READ", setting: "Japan" },
+    });
+    await runDiversityImport(
+      parsed(
+        JSON.stringify([
+          { title: `${PREFIX} Uno`, author: `Cy ${AUTHOR}`, setting: "UK" },
+          { title: `${PREFIX} Dos Volumes`, author: `Di ${AUTHOR}`, format: "manga" },
+        ]),
+      ),
+      { commit: true },
+    );
+    expect(await prisma.readingEntry.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({
+      workForm: "NOVEL",
+      setting: "UK",
+      translatedFrom: null,
+    });
+    expect(await prisma.readingEntry.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({
+      workForm: "GRAPHIC",
+      setting: "Japan",
+    });
   });
 });

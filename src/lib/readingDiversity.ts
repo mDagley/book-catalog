@@ -159,7 +159,8 @@ export function parseEntryDiversityInput(
   return {
     workForm: (workForm || null) as WorkFormValue | null,
     setting: setting ? normalizeCountry(setting) : null,
-    translatedFrom: translatedFrom || null,
+    // Empty means "not translated"; null (never filled in) means not recorded.
+    translatedFrom: /^(no|none|n\/?a|not translated|-)$/i.test(translatedFrom) ? "" : translatedFrom,
     leadPoc: input.leadPoc,
     leadLgbtq: input.leadLgbtq,
     leadDisability: input.leadDisability,
@@ -397,7 +398,7 @@ export function computeDiversityStats(
       translatedCount++;
       translated.add(`From ${entry.translatedFrom}`, entry.id);
     } else {
-      translated.add(NOT_TRANSLATED_LABEL, entry.id);
+      translated.add(entry.translatedFrom === "" ? NOT_TRANSLATED_LABEL : NOT_RECORDED_LABEL, entry.id);
     }
     setting.add(entry.setting ?? NOT_RECORDED_LABEL, entry.id);
     form.add(entry.workForm ? (WORK_FORM_LABELS[entry.workForm] ?? entry.workForm) : NOT_RECORDED_LABEL, entry.id);

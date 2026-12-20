@@ -405,8 +405,8 @@ model ReadingEntry {
   // Where the book is set: a real country or region as written ("Japan"),
   // or one of the words in DIVERSITY_SETTING_SUGGESTIONS ("Fictional world").
   setting           String?
-  // The language it was translated from; empty for a book written in the
-  // language it was read in.
+  // The language it was translated from; "" for a book not translated, null
+  // when that hasn't been filled in.
   translatedFrom    String?
   // Documented representation among the lead or main characters.
   leadPoc           Boolean   @default(false)
