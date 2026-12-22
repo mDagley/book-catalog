@@ -15,6 +15,7 @@ import {
   READING_STATUS_OPTIONS,
 } from "@/lib/readingTrackerFields";
 import { BULK_DATE_MIN, DIVERSITY_FIELD_HINTS } from "@/lib/diversityFields";
+import { EXPORT_DESCRIPTIONS, EXPORT_LISTS } from "@/lib/csvExport";
 
 export const metadata: Metadata = {
   title: "How to use this site · Book Catalog",
@@ -63,7 +64,9 @@ export default function HelpPage() {
           pages and forms a person uses.
         </p>
         <p>
-          There is no API for agents. Use the pages below. Every page needs the owner&apos;s
+          There is no API for agents. Use the pages below. To read a whole list at once, use the
+          CSV downloads described under &quot;Download the whole catalog, TBR or reading
+          tracker&quot;. Every page needs the owner&apos;s
           password; the owner signs in, or types the password themselves. Never ask for the password
           in a chat.
         </p>
@@ -425,6 +428,33 @@ export default function HelpPage() {
             columns are skipped for a co-authored book.
           </li>
         </ul>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="download-lists">
+        <h2 id="download-lists" className={h2Class}>
+          Download the whole catalog, TBR or reading tracker
+        </h2>
+        <p>
+          To get a complete copy of a list, don&apos;t scroll or page through it. Open{" "}
+          <Link href="/export" className="text-link underline">/export</Link> and use its download
+          links. Each one is a CSV file with every row and a header row naming the columns. The files
+          sit behind the same login as every other page. Each row&apos;s <code>id</code> stays the same
+          from one download to the next, so it can be used to match rows.
+        </p>
+        <ul className={listClass}>
+          {EXPORT_LISTS.map((list) => (
+            <li key={list}>
+              <code>/export/{list}</code>: {EXPORT_DESCRIPTIONS[list].what} Columns:{" "}
+              <code>{EXPORT_DESCRIPTIONS[list].columns.join(", ")}</code>.
+            </li>
+          ))}
+        </ul>
+        <p>
+          Statuses use the site&apos;s own words (for example &quot;To Read&quot; or &quot;Did Not
+          Finish&quot;). Ratings are numbers from 0.5 to 5, dates are YYYY-MM-DD, and catalog formats
+          are separated by &quot;; &quot;. A cell that starts with =, +, - or @ has an apostrophe added
+          in front.
+        </p>
       </section>
 
       <section className={sectionClass} aria-labelledby="after-saving">
