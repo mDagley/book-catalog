@@ -111,6 +111,9 @@ export default async function HomePage({
           <Link href="/stats" className="text-link underline">
             Library stats
           </Link>
+          <Link href="/export" className="text-link underline">
+            Download lists
+          </Link>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <form action={setViewMode.bind(null, "home", viewMode === "grid" ? "list" : "grid")}>
