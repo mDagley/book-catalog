@@ -43,6 +43,27 @@ describe("export loaders", () => {
     expect(csv).toContain(`${book.id},${PREFIX} Copies,Someone,To Read,,,Hardcover; Paperback; Ebook; Audiobook,2,1,2,5,`);
   });
 
+  it("fall back to the Audiobookshelf finish date when no date was typed", async () => {
+    const finished = new Date(2026, 4, 10, 15, 30); // server-local afternoon
+    const manual = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Manual date`,
+        finishedOn: new Date("2026-02-01T00:00:00Z"),
+        audiobookCopies: { create: { absItemId: `${PREFIX}-audio-m`, absFinishedAt: finished } },
+      },
+    });
+    const abs = await prisma.book.create({
+      data: {
+        title: `${PREFIX} ABS date`,
+        ebookCopies: { create: { absItemId: `${PREFIX}-ebook-a`, absFinishedAt: new Date(2026, 0, 3, 9) } },
+        audiobookCopies: { create: { absItemId: `${PREFIX}-audio-a`, absFinishedAt: finished } },
+      },
+    });
+    const rows = await loadCatalogExport();
+    expect(rows.find((b) => b.id === manual.id)?.finishedOn?.toISOString().slice(0, 10)).toBe("2026-02-01");
+    expect(rows.find((b) => b.id === abs.id)?.finishedOn?.toISOString().slice(0, 10)).toBe("2026-05-10");
+  });
+
   it("leave owned books off the TBR export", async () => {
     await prisma.goodreadsTbrItem.createMany({
       data: [

@@ -1,6 +1,7 @@
 // Loads every row for the CSV downloads (issue #101). No limit: the point of
 // the export is a complete copy, unlike the Books list, which pages.
 import { prisma } from "@/lib/prisma";
+import { bookReadDate } from "@/lib/readDate";
 import {
   catalogCsv,
   readingCsv,
@@ -8,6 +9,19 @@ import {
   type CatalogExportBook,
   type ExportList,
 } from "@/lib/csvExport";
+
+// The book's finished day by the same rule as its own page (bookReadDate):
+// the date typed on its edit page, else the latest day Audiobookshelf says
+// one of its ebook or audiobook copies was finished. That one is a moment in
+// time, so it becomes the server's local calendar day, as the reading
+// tracker's copy-from-catalog does.
+function finishedDay(book: Parameters<typeof bookReadDate>[0]): Date | null {
+  const readDate = bookReadDate(book);
+  if (!readDate) return null;
+  if (readDate.source === "manual") return readDate.date;
+  const d = readDate.date;
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+}
 
 export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
   const books = await prisma.book.findMany({
@@ -21,7 +35,8 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
       rating: true,
       finishedOn: true,
       copies: { select: { format: true } },
-      _count: { select: { ebookCopies: true, audiobookCopies: true } },
+      ebookCopies: { select: { absFinishedAt: true } },
+      audiobookCopies: { select: { absFinishedAt: true } },
     },
   });
   return books.map((b) => ({
@@ -31,10 +46,10 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
     isbn: b.isbn,
     readStatus: b.readStatus,
     rating: b.rating,
-    finishedOn: b.finishedOn,
+    finishedOn: finishedDay(b),
     physicalFormats: b.copies.map((c) => c.format),
-    ebookCopies: b._count.ebookCopies,
-    audiobookCopies: b._count.audiobookCopies,
+    ebookCopies: b.ebookCopies.length,
+    audiobookCopies: b.audiobookCopies.length,
   }));
 }
 
