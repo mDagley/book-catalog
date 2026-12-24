@@ -451,6 +451,38 @@ describe("findDuplicateBookGroups", () => {
     expect(group?.books.map((book) => book.id).sort()).toEqual([a.id, b.id].sort());
   });
 
+  it("does not group two short titles one letter apart behind the same article (issue #103)", async () => {
+    // These titles have to open with "The", so they can't carry the usual
+    // "Test Duplicates" prefix; the absItemIds mark them for cleanup.
+    const created: string[] = [];
+    try {
+      const seep = await prisma.book.create({
+        data: {
+          title: "The Seep",
+          hasEbook: true,
+          ebookCopies: { create: { absItemId: "dup-test-issue-103-seep" } },
+        },
+      });
+      created.push(seep.id);
+      const deep = await prisma.book.create({
+        data: {
+          title: "The Deep",
+          hasAudiobook: true,
+          audiobookCopies: { create: { absItemId: "dup-test-issue-103-deep" } },
+        },
+      });
+      created.push(deep.id);
+
+      const { groups } = await findDuplicateBookGroups();
+
+      expect(groups.some((g) => g.books.some((book) => book.id === seep.id))).toBe(false);
+    } finally {
+      await prisma.ebookCopy.deleteMany({ where: { bookId: { in: created } } });
+      await prisma.audiobookCopy.deleteMany({ where: { bookId: { in: created } } });
+      await prisma.book.deleteMany({ where: { id: { in: created } } });
+    }
+  });
+
   it("stops attempting further fuzzy comparisons once the cap is hit, and reports truncated", async () => {
     // Four digitally-owned books, each sharing enough letters with the
     // others (same word pool, shuffled) that scoreUpperBound() -- the

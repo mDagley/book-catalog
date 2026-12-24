@@ -6,6 +6,7 @@ import {
   charCounts,
   scoreUpperBound,
   sequenceMatcherRatio,
+  areFormsComparable,
   volumeNumber,
   isAdaptation,
   DEFAULT_MATCH_THRESHOLD,
@@ -381,6 +382,7 @@ export async function findDuplicateBookGroups(
       // (Copilot review finding on PR #44).
       formPair: for (const fa of entriesA) {
         for (const fb of entriesB) {
+          if (!areFormsComparable(fa.form, fb.form)) continue;
           const bound = scoreUpperBound(fa.form, fa.counts, fb.form, fb.counts);
           if (bound < DEFAULT_MATCH_THRESHOLD || bound <= best) continue;
           if (fuzzyCalls >= fuzzyCap) {
