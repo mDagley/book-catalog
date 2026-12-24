@@ -192,6 +192,23 @@ describe("addManualTbrItem", () => {
     expect(row.owned).toBe(true);
     expect(await getTbrGap("Test Manual TBR Owned Already")).toHaveLength(0);
   });
+
+  it("adds The Seep as not owned when only The Deep is in the catalog (issue #103)", async () => {
+    // The titles have to open with "The", so they can't carry the usual
+    // "Test Manual TBR" prefix; this test cleans up its own rows.
+    const book = await prisma.book.create({ data: { title: "The Deep" } });
+    let tbrId: string | null = null;
+    try {
+      const result = await addManualTbrItem({ title: "The Seep", author: "Chana Porter", isbn: "" });
+      tbrId = "id" in result ? result.id : null;
+      expect(result).toEqual({ id: expect.any(String), alreadyOwnedAs: null });
+      const gap = await getTbrGap("The Seep");
+      expect(gap.map((item) => item.title)).toEqual(["The Seep"]);
+    } finally {
+      if (tbrId) await prisma.goodreadsTbrItem.deleteMany({ where: { id: tbrId } });
+      await prisma.book.deleteMany({ where: { id: book.id } });
+    }
+  });
 });
 
 describe("removeTbrItemById", () => {
