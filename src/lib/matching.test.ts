@@ -16,6 +16,7 @@ import {
   volumeNumber,
   haveDifferentVolumes,
   isAdaptation,
+  areFormsComparable,
 } from "@/lib/matching";
 
 describe("normalizeTitle", () => {
@@ -112,10 +113,51 @@ describe("titleMatchScore / isTitleMatch", () => {
     expect(isTitleMatch("The Way of Kings", "Pride and Prejudice")).toBe(false);
   });
 
+  // Issue #103: "The Seep" was taken for "The Deep", because the shared
+  // "the " lifted a one-letter difference over the threshold.
+  it("does not match two short titles one letter apart behind the same article", () => {
+    expect(isTitleMatch("The Seep", "The Deep")).toBe(false);
+    expect(isTitleMatch("The Seep", "The Deep: A Novel")).toBe(false);
+    expect(isTitleMatch("A Seep", "A Deep")).toBe(false);
+    expect(isTitleMatch("The Stand", "The Hand")).toBe(false);
+  });
+
+  it("still matches titles with an article on one side, both sides, or neither", () => {
+    expect(isTitleMatch("The Deep", "The Deep")).toBe(true);
+    expect(isTitleMatch("The Deep", "Deep")).toBe(true);
+    expect(isTitleMatch("The Deep", "The Deep (Rifter, #1)")).toBe(true);
+    expect(isTitleMatch("The Martian", "The Martian: A Novel")).toBe(true);
+    expect(isTitleMatch("The Name of the Wind", "The Name of the Wind (The Kingkiller Chronicle, #1)")).toBe(true);
+  });
+
+  it("still forgives a small spelling difference in a longer title behind an article", () => {
+    expect(isTitleMatch("The Color Purple", "The Colour Purple")).toBe(true);
+    expect(isTitleMatch("The Girl with the Dragon Tattoo", "The Girl With The Dragon Tatoo")).toBe(true);
+    expect(isTitleMatch("The Hobbit", "The Hobit")).toBe(true);
+  });
+
   it("respects a custom threshold", () => {
     const score = titleMatchScore("The Hobbit", "The Hobbitt");
     expect(isTitleMatch("The Hobbit", "The Hobbitt", 100)).toBe(false);
     expect(isTitleMatch("The Hobbit", "The Hobbitt", Math.floor(score))).toBe(true);
+  });
+});
+
+describe("areFormsComparable", () => {
+  it("skips a pair only when both forms open with an article", () => {
+    expect(areFormsComparable("the seep", "the deep")).toBe(false);
+    expect(areFormsComparable("the seep", "a deep")).toBe(false);
+    expect(areFormsComparable("the seep", "deep")).toBe(true);
+    expect(areFormsComparable("seep", "deep")).toBe(true);
+    expect(areFormsComparable("theseus", "the deep")).toBe(true);
+  });
+
+  it("always leaves the article-free forms of both titles to compare", () => {
+    const formsA = titleForms("The Seep");
+    const formsB = titleForms("The Deep: A Novel");
+    expect(formsA).toContain("seep");
+    expect(formsB).toContain("deep");
+    expect(areFormsComparable("seep", "deep")).toBe(true);
   });
 });
 
@@ -252,6 +294,7 @@ describe("createTitleIndex", () => {
     { id: "5", title: "Café Society" },
     { id: "6", title: "Dune" },
     { id: "7", title: "The Empire of Shadow (Shadow Cycle, #1)" },
+    { id: "8", title: "The Deep" },
   ];
 
   const probes = [
@@ -266,6 +309,8 @@ describe("createTitleIndex", () => {
     "Dune Messiah",
     "The Empire of Shadow",
     "Something Entirely Unrelated",
+    "The Seep",
+    "Deep",
     "",
   ];
 
@@ -326,6 +371,13 @@ describe("createTitleIndex", () => {
     const index = createTitleIndex(candidates);
     for (const probe of probes) index.findBest(probe);
     expect(JSON.stringify(candidates)).toBe(snapshot);
+  });
+
+  it("does not offer The Deep for The Seep (issue #103)", () => {
+    const index = createTitleIndex(candidates);
+    expect(index.findBest("The Seep")).toBeNull();
+    expect(index.findAll("The Seep")).toEqual([]);
+    expect(index.findBest("The Deep")?.id).toBe("8");
   });
 
   it("handles an empty candidate list", () => {

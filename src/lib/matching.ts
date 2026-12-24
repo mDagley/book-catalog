@@ -110,10 +110,25 @@ export function titleForms(title: string): string[] {
   }
 
   for (const form of Array.from(forms)) {
-    forms.add(form.replace(/^(the|a|an)\s+/, ""));
+    forms.add(form.replace(LEADING_ARTICLE, ""));
   }
 
   return Array.from(forms);
+}
+
+// A leading "the", "a" or "an", as titleForms() strips it.
+const LEADING_ARTICLE = /^(the|a|an)\s+/;
+
+// False when both forms open with an article (issue #103). Two such forms
+// are never compared as they stand: the shared article is padding that
+// lifts the score of two different short titles over the threshold ("the
+// seep" vs "the deep" scores 87.5, though "seep" vs "deep" scores 75).
+// titleForms() always also gives each form without its article, so the
+// titles are still compared, just on the words after the article. Titles
+// long enough to match on their own are unaffected ("the colour purple" and
+// "the color purple" still match as "colour purple" vs "color purple").
+export function areFormsComparable(formA: string, formB: string): boolean {
+  return !(LEADING_ARTICLE.test(formA) && LEADING_ARTICLE.test(formB));
 }
 
 interface MatchBlock {
@@ -275,6 +290,7 @@ export function titleMatchScore(titleA: string, titleB: string): number {
   let best = 0;
   for (const fa of formsA) {
     for (const fb of formsB) {
+      if (!areFormsComparable(fa, fb)) continue;
       const score = sequenceMatcherRatio(fa, fb) * 100;
       if (score > best) best = score;
     }
@@ -325,6 +341,7 @@ export function createTitleIndex<T extends { title: string }>(candidates: T[]): 
     let score = 0;
     for (let i = 0; i < entry.forms.length; i++) {
       for (let j = 0; j < probeForms.length; j++) {
+        if (!areFormsComparable(entry.forms[i], probeForms[j])) continue;
         const bound = scoreUpperBound(entry.forms[i], entry.counts[i], probeForms[j], probeCounts[j]);
         if (bound < threshold || bound <= score) continue;
         const candidateScore = sequenceMatcherRatio(entry.forms[i], probeForms[j]) * 100;
@@ -355,6 +372,7 @@ export function createTitleIndex<T extends { title: string }>(candidates: T[]): 
         let score = 0;
         for (let i = 0; i < entry.forms.length; i++) {
           for (let j = 0; j < probeForms.length; j++) {
+            if (!areFormsComparable(entry.forms[i], probeForms[j])) continue;
             // Skip the expensive ratio when it provably cannot beat what we
             // already have, or cannot reach the threshold at all.
             const bound = scoreUpperBound(
