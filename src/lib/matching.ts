@@ -111,13 +111,18 @@ export function titleForms(title: string): string[] {
 
   for (const form of Array.from(forms)) {
     forms.add(form.replace(LEADING_ARTICLE, ""));
+    // Every leading article, so a title opening with two ("The A List")
+    // still has a form with none, which areFormsComparable relies on.
+    forms.add(form.replace(LEADING_ARTICLES, ""));
   }
 
   return Array.from(forms);
 }
 
-// A leading "the", "a" or "an", as titleForms() strips it.
+// A leading "the", "a" or "an", as titleForms() strips it, and a run of
+// them ("the a to z ...").
 const LEADING_ARTICLE = /^(the|a|an)\s+/;
+const LEADING_ARTICLES = /^(?:(?:the|a|an)\s+)+/;
 
 // False when both forms open with an article (issue #103). Two such forms
 // are never compared as they stand: the shared article is padding that
@@ -127,8 +132,9 @@ const LEADING_ARTICLE = /^(the|a|an)\s+/;
 // titles are still compared, just on the words after the article. Titles
 // long enough to match on their own are unaffected ("the colour purple" and
 // "the color purple" still match as "colour purple" vs "color purple").
-// Identical forms always compare: titleForms() strips one article only, so
-// "The A List" has no article-free form, and must still match itself.
+// titleForms() also strips a run of articles, so "The A to Z of Everything"
+// is compared as "to z of everything". Identical forms always compare, so a
+// title that is nothing but articles and one word still matches itself.
 export function areFormsComparable(formA: string, formB: string): boolean {
   return formA === formB || !(LEADING_ARTICLE.test(formA) && LEADING_ARTICLE.test(formB));
 }

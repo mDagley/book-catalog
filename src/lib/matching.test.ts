@@ -160,6 +160,14 @@ describe("areFormsComparable", () => {
     expect(createTitleIndex([{ title: "The A List" }]).findBest("The A List")).not.toBeNull();
   });
 
+  it("still forgives a typo in a longer title that opens with two articles", () => {
+    expect(titleForms("The A to Z of Everything")).toContain("to z of everything");
+    expect(isTitleMatch("The A to Z of Everything", "The A to Z of Everythng")).toBe(true);
+    expect(
+      createTitleIndex([{ title: "The A to Z of Everything" }]).findBest("The A to Z of Everythng"),
+    ).not.toBeNull();
+  });
+
   it("always leaves the article-free forms of both titles to compare", () => {
     const formsA = titleForms("The Seep");
     const formsB = titleForms("The Deep: A Novel");
