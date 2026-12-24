@@ -127,8 +127,10 @@ const LEADING_ARTICLE = /^(the|a|an)\s+/;
 // titles are still compared, just on the words after the article. Titles
 // long enough to match on their own are unaffected ("the colour purple" and
 // "the color purple" still match as "colour purple" vs "color purple").
+// Identical forms always compare: titleForms() strips one article only, so
+// "The A List" has no article-free form, and must still match itself.
 export function areFormsComparable(formA: string, formB: string): boolean {
-  return !(LEADING_ARTICLE.test(formA) && LEADING_ARTICLE.test(formB));
+  return formA === formB || !(LEADING_ARTICLE.test(formA) && LEADING_ARTICLE.test(formB));
 }
 
 interface MatchBlock {

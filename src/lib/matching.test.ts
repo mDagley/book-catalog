@@ -150,6 +150,14 @@ describe("areFormsComparable", () => {
     expect(areFormsComparable("the seep", "deep")).toBe(true);
     expect(areFormsComparable("seep", "deep")).toBe(true);
     expect(areFormsComparable("theseus", "the deep")).toBe(true);
+    expect(areFormsComparable("a list", "a list")).toBe(true);
+  });
+
+  it("still matches a title that keeps an article after the first is stripped", () => {
+    expect(titleMatchScore("The A List", "The A List")).toBe(100);
+    expect(isTitleMatch("The A List", "A List")).toBe(true);
+    expect(isTitleMatch("The A List", "The A List (Series, #1)")).toBe(true);
+    expect(createTitleIndex([{ title: "The A List" }]).findBest("The A List")).not.toBeNull();
   });
 
   it("always leaves the article-free forms of both titles to compare", () => {
