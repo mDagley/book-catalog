@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { searchBooks, type BookSuggestion } from "@/lib/bookLookup";
-import { createTitleIndex, haveDifferentVolumes } from "@/lib/matching";
+import { createTitleIndex, haveDifferentVolumes, normalizeTitle } from "@/lib/matching";
 import { authorsMatch, nameWords, sameFullTitle } from "@/lib/nameMatch";
 import { prisma } from "@/lib/prisma";
 
@@ -275,6 +275,9 @@ function subtitleOf(title: string): string | null {
 // because "Mistborn: The Final Empire" is.
 function couldBeSameBook(catalogTitle: string, title: string): boolean {
   if (nameWords(catalogTitle).length === 0 || nameWords(title).length === 0) return false;
+  // The fuzzy index compares ASCII forms, which are empty for titles in
+  // other scripts; compare those as whole Unicode titles instead.
+  if (!normalizeTitle(catalogTitle) || !normalizeTitle(title)) return sameFullTitle(catalogTitle, title);
   if (haveDifferentVolumes(catalogTitle, title)) return false;
   const a = subtitleOf(catalogTitle);
   const b = subtitleOf(title);

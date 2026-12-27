@@ -141,6 +141,9 @@ export async function createBookWithCopyData(
         !lookupAuthor || authorsMatch(bookAuthor, input.author) === true
       : !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
 
+  // Set when a shelf pick could be more than one existing book, so no later
+  // step guesses between them.
+  let ambiguous = false;
   if (input.matchExistingTitle) {
     const sameTitle = await prisma.book.findMany({
       where: { title: { equals: title, mode: "insensitive" } },
@@ -150,7 +153,8 @@ export async function createBookWithCopyData(
     const compatible = sameTitle.filter((book) => authorCompatible(book.author));
     // A shelf pick with no author can't tell two same-titled books apart, so
     // it joins one only when there's just one; otherwise it's a new record.
-    const existing = input.strictMatch && !lookupAuthor && compatible.length > 1 ? undefined : compatible[0];
+    ambiguous = Boolean(input.strictMatch && !lookupAuthor && compatible.length > 1);
+    const existing = ambiguous ? undefined : compatible[0];
     if (existing) {
       await prisma.physicalCopy.create({
         data: { ...copyData, bookId: existing.id },
@@ -191,10 +195,10 @@ export async function createBookWithCopyData(
   const pool = candidates.filter(
     (book) => authorCompatible(book.author) && (!input.strictMatch || sameShelfTitle(book.title, title)),
   );
-  // Same rule for the shelf scan as above: with no author, only an
-  // unambiguous match is joined.
+  // For the shelf scan, only an unambiguous match is joined: one book that
+  // passes the strict checks, and no ambiguity carried from above.
   const titleMatch =
-    input.strictMatch && !lookupAuthor && pool.length > 1 ? null : findBestTitleMatch(pool, title);
+    input.strictMatch && (ambiguous || pool.length > 1) ? null : findBestTitleMatch(pool, title);
   if (titleMatch) {
     await prisma.physicalCopy.create({
       data: { ...copyData, bookId: titleMatch.id },

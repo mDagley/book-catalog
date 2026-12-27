@@ -139,6 +139,24 @@ describe("addShelfBooks", () => {
     }
   });
 
+  it("doesn't fall back to the ebook when an authorless pick matches two books", async () => {
+    await prisma.book.create({ data: { title: `${PREFIX} River`, author: "Ann Print" } });
+    const ebook = await prisma.book.create({ data: { title: `${PREFIX} River`, author: "Bo Ebook", hasEbook: true } });
+
+    const state = await submit([item(`${PREFIX} River`, { author: "" })]);
+
+    expect(state.results?.[0].bookId).not.toBe(ebook.id);
+  });
+
+  it("doesn't pick a volume when a pick matches two owned volumes", async () => {
+    const one = await prisma.book.create({ data: { title: `${PREFIX} Saga (Saga, #1)`, author: "Pat Writer", hasEbook: true } });
+    const two = await prisma.book.create({ data: { title: `${PREFIX} Saga (Saga, #2)`, author: "Pat Writer", hasEbook: true } });
+
+    const state = await submit([item(`${PREFIX} Saga`, { fromLookup: false })]);
+
+    expect([one.id, two.id]).not.toContain(state.results?.[0].bookId);
+  });
+
   it("still joins the same title's ebook with a series ending", async () => {
     const ebook = await prisma.book.create({
       data: { title: `${PREFIX} Quiet Harbor (Harbor, #1)`, author: "Pat Writer", hasEbook: true },

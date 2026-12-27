@@ -47,12 +47,11 @@ export function sameFullTitle(a: string, b: string): boolean {
 // Goodreads and Audiobookshelf often carry and spines never do.
 const SERIES_NOTE = /\s*\([^()]*#\s*(\d+(?:\.\d+)?)\s*\)\s*$/;
 
-// sameFullTitle, with a numbered series note ignored on either side, unless
-// both titles carry one and the numbers differ ("Saga (Saga, #1)" and
-// "Saga (Saga, #2)" are different books). Other parentheses count.
+// sameFullTitle, with a numbered series note ignored when only one title
+// carries one. When both do, the notes must agree too (series and number),
+// so "Saga (Saga, #1)" and "Saga (Saga, #2)" stay apart. Other parentheses
+// always count.
 export function sameShelfTitle(a: string, b: string): boolean {
-  const noteA = SERIES_NOTE.exec(a);
-  const noteB = SERIES_NOTE.exec(b);
-  if (noteA && noteB && Number(noteA[1]) !== Number(noteB[1])) return false;
+  if (SERIES_NOTE.test(a) && SERIES_NOTE.test(b)) return sameFullTitle(a, b);
   return sameFullTitle(a.replace(SERIES_NOTE, ""), b.replace(SERIES_NOTE, ""));
 }

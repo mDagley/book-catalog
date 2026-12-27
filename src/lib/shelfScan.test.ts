@@ -199,6 +199,7 @@ describe("sameShelfTitle", () => {
     expect(sameShelfTitle("Quiet Harbor (Harbor, #1)", "Quiet Harbor")).toBe(true);
     expect(sameShelfTitle("Saga (Saga, #1)", "Saga (Saga, #2)")).toBe(false);
     expect(sameShelfTitle("Hamlet (Annotated)", "Hamlet")).toBe(false);
+    expect(sameShelfTitle("Gambit (Series A, #1)", "Gambit (Series B, #1)")).toBe(false);
   });
 });
 
@@ -268,6 +269,16 @@ describe("matchShelfCandidates", () => {
       async () => [],
     );
     expect(matches[0].inCatalog).toBeNull();
+  });
+
+  it("doesn't flag a different title in another script as owned", async () => {
+    await prisma.book.create({ data: { title: "三体", author: "刘慈欣" } });
+    try {
+      const matches = await matchShelfCandidates([{ title: "球状闪电", author: "刘慈欣", confidence: "high" }], async () => []);
+      expect(matches[0].inCatalog).toBeNull();
+    } finally {
+      await prisma.book.deleteMany({ where: { title: "三体" } });
+    }
   });
 
   it("marks a top result with another title as not the same book", async () => {
