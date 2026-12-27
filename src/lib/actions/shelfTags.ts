@@ -67,6 +67,14 @@ export async function bulkShelfTags(list: ShelfTagList, formData: FormData): Pro
   revalidatePath(LIST_PATHS[list]);
   if (list === "catalog") revalidatePath("/");
   const saved =
-    result.changed === 0 ? "bulk-tags-unchanged" : mode === "add" ? "bulk-tags-added" : "bulk-tags-removed";
+    result.atLimit > 0
+      ? result.changed === 0
+        ? "bulk-tags-at-limit"
+        : "bulk-tags-some-at-limit"
+      : result.changed === 0
+        ? "bulk-tags-unchanged"
+        : mode === "add"
+          ? "bulk-tags-added"
+          : "bulk-tags-removed";
   redirect(withSaved(LIST_PATHS[list], saved));
 }

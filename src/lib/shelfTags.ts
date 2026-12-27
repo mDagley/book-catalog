@@ -122,13 +122,21 @@ export async function setTbrShelfTagsById(id: string, raw: string): Promise<{ ok
 // list the catalog shows on one page.
 export const MAX_BULK_SHELF_TAG_ROWS = 500;
 
-export type BulkShelfTagResult = { changed: number; unchanged: number; tag: string } | { error: string };
+// `atLimit` counts the books left alone because they already have
+// MAX_SHELF_TAGS tags, so the page can say so; `unchanged` counts the rest
+// left alone (they had the tag already, or didn't have it to take off, or no
+// longer exist).
+export type BulkShelfTagResult =
+  | { changed: number; unchanged: number; atLimit: number; tag: string }
+  | { error: string };
 
 // Adds one tag to, or removes it from, each of the chosen rows (issue #116:
 // "select all Star Wars titles, tag Jonathan's"). Adding takes the stored
 // spelling; removing takes away every spelling of the tag. A row that
 // already has the tag (or doesn't, for removing) is left alone, and so is
-// an id that no longer exists. Adding never takes a row past MAX_SHELF_TAGS.
+// an id that no longer exists. Adding never takes a row past MAX_SHELF_TAGS;
+// removing always works, even on a row over it (a merge can join two books'
+// tags).
 export async function bulkChangeShelfTag(
   list: ShelfTagList,
   rawIds: readonly string[],
@@ -149,10 +157,14 @@ export async function bulkChangeShelfTag(
       : await prisma.goodreadsTbrItem.findMany({ where: { id: { in: ids } }, select: { id: true, shelfTags: true } });
 
   const updates: { id: string; shelfTags: string[] }[] = [];
+  let atLimit = 0;
   for (const row of rows) {
     const next = applyShelfTagChange(row.shelfTags, tag, mode);
     if (next.length === row.shelfTags.length) continue;
-    if (next.length > MAX_SHELF_TAGS) continue;
+    if (mode === "add" && next.length > MAX_SHELF_TAGS) {
+      atLimit += 1;
+      continue;
+    }
     updates.push({ id: row.id, shelfTags: next });
   }
   if (updates.length > 0) {
@@ -164,5 +176,5 @@ export async function bulkChangeShelfTag(
       ),
     );
   }
-  return { changed: updates.length, unchanged: ids.length - updates.length, tag };
+  return { changed: updates.length, unchanged: ids.length - updates.length - atLimit, atLimit, tag };
 }

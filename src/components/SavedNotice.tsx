@@ -46,6 +46,10 @@ export const SAVED_MESSAGES = {
   "bulk-tags-removed": "Saved. The tag was taken off the books you ticked.",
   "bulk-tags-unchanged":
     "Nothing was changed. The books you ticked already had that tag, or didn't have it to take off.",
+  "bulk-tags-some-at-limit":
+    "Saved for most of the books you ticked. Some already have 20 tags, the most a book can have, so the tag wasn't added to them.",
+  "bulk-tags-at-limit":
+    "Nothing was changed. The books you ticked that didn't have the tag already have 20 tags, the most a book can have.",
   "bulk-tags-invalid":
     "Nothing was saved. Tick at least one book and type or pick one tag of up to 50 characters, with no commas.",
   "tbr-priority": "Saved. The TBR priority was updated.",

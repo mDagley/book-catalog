@@ -119,7 +119,7 @@ describe("bulkChangeShelfTag", () => {
     const b = await book("Wars Two", [`${T} Jonathan's`]);
     const c = await book("Not chosen");
     const result = await bulkChangeShelfTag("catalog", [a.id, b.id, "gone-id"], `${T.toLowerCase()} JONATHANS`, "add");
-    expect(result).toEqual({ changed: 1, unchanged: 2, tag: `${T} Jonathan's` });
+    expect(result).toEqual({ changed: 1, unchanged: 2, atLimit: 0, tag: `${T} Jonathan's` });
     const rows = await prisma.book.findMany({ where: { id: { in: [a.id, b.id, c.id] } }, orderBy: { title: "asc" } });
     expect(rows.map((r) => [r.title.replace(`${PREFIX} `, ""), r.shelfTags])).toEqual([
       ["Not chosen", []],
@@ -135,10 +135,26 @@ describe("bulkChangeShelfTag", () => {
     expect(await bulkChangeShelfTag("tbr", [a.id, b.id, c.id], `${T} Jonathan's`, "remove")).toEqual({
       changed: 2,
       unchanged: 1,
+      atLimit: 0,
       tag: `${T} Jonathan's`,
     });
     const rows = await prisma.goodreadsTbrItem.findMany({ where: { id: { in: [a.id, b.id, c.id] } }, orderBy: { title: "asc" } });
     expect(rows.map((r) => r.shelfTags)).toEqual([[`${T} Mine`], [`${T} Mine`], []]);
+  });
+
+  it("counts books already at 20 tags instead of adding, but always lets a tag come off", async () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => `${T} L${i}`);
+    const full = await book("Full", twenty);
+    const over = await book("Over", [...twenty, `${T} Extra`]);
+    const roomy = await book("Roomy");
+    expect(await bulkChangeShelfTag("catalog", [full.id, roomy.id], `${T} Add`, "add")).toEqual({
+      changed: 1,
+      unchanged: 0,
+      atLimit: 1,
+      tag: `${T} Add`,
+    });
+    expect(await bulkChangeShelfTag("catalog", [over.id], `${T} Extra`, "remove")).toMatchObject({ changed: 1, atLimit: 0 });
+    expect((await prisma.book.findUniqueOrThrow({ where: { id: over.id } })).shelfTags).toEqual(twenty);
   });
 
   it("refuses an empty selection or too many books", async () => {
