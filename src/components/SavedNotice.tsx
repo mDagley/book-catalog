@@ -47,7 +47,7 @@ export const SAVED_MESSAGES = {
   "bulk-tags-unchanged":
     "Nothing was changed. The books you ticked already had that tag, or didn't have it to take off.",
   "bulk-tags-some-at-limit":
-    "Saved for most of the books you ticked. Some already have 20 tags, the most a book can have, so the tag wasn't added to them.",
+    "Saved for some of the books you ticked. The others already have 20 tags, the most a book can have, so the tag wasn't added to them.",
   "bulk-tags-at-limit":
     "Nothing was changed. The books you ticked that didn't have the tag already have 20 tags, the most a book can have.",
   "bulk-tags-invalid":

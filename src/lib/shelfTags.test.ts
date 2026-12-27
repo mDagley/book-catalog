@@ -157,6 +157,22 @@ describe("bulkChangeShelfTag", () => {
     expect((await prisma.book.findUniqueOrThrow({ where: { id: over.id } })).shelfTags).toEqual(twenty);
   });
 
+  it("runs saves one at a time, so a new tag gets one spelling and bulk additions don't overwrite each other", async () => {
+    const a = await book("Queue A");
+    const b = await book("Queue B");
+    await Promise.all([
+      setBookShelfTags(a.id, `${T} Queued`),
+      setBookShelfTags(b.id, `${T.toLowerCase()} QUEUED`),
+      bulkChangeShelfTag("catalog", [a.id, b.id], `${T} First`, "add"),
+      bulkChangeShelfTag("catalog", [a.id, b.id], `${T} Second`, "add"),
+    ]);
+    const rows = await prisma.book.findMany({ where: { id: { in: [a.id, b.id] } }, orderBy: { title: "asc" } });
+    expect(rows.map((r) => r.shelfTags)).toEqual([
+      [`${T} Queued`, `${T} First`, `${T} Second`],
+      [`${T} Queued`, `${T} First`, `${T} Second`],
+    ]);
+  });
+
   it("refuses an empty selection or too many books", async () => {
     expect(await bulkChangeShelfTag("catalog", [], `${T} Mine`, "add")).toEqual({ error: "Tick at least one book" });
     const many = Array.from({ length: 501 }, (_, i) => `id-${i}`);

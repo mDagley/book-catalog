@@ -180,6 +180,8 @@ export default async function BooksPage({
   const loadMoreParams = buildBaseParams();
   const tagViewParams = buildBaseParams();
   if (activeLetter) tagViewParams.set("startsWith", activeLetter);
+  // Kept so saving or cancelling returns to as many rows as were loaded.
+  if (limit !== DEFAULT_PAGE_SIZE) tagViewParams.set("limit", String(limit));
   if (activeLetter) loadMoreParams.set("startsWith", activeLetter);
   loadMoreParams.set("limit", String(Math.min(limit + DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)));
 

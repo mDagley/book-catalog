@@ -20,6 +20,21 @@ export * from "@/lib/shelfTagFields";
 // saved, not when a list is read, matching this project's data freshness
 // model.
 
+// Every write of tags runs one at a time, so two saves close together can't
+// each read the vocabulary before the other stores a new tag (and save two
+// spellings of it), and two bulk changes can't each read a book's tags and
+// overwrite the other's addition. An in-process queue is enough because the
+// app runs as a single Node process, the same assumption src/lib/tbrManual.ts
+// and src/lib/priceTrackingLock.ts make.
+let writeQueue: Promise<unknown> = Promise.resolve();
+
+function queued<T>(write: () => Promise<T>): Promise<T> {
+  const run = writeQueue.then(write);
+  // A failed write must not stop the writes queued behind it.
+  writeQueue = run.catch(() => undefined);
+  return run;
+}
+
 // Every tag already stored, across the catalog and the TBR: tag key -> the
 // stored spelling. Where one tag is stored with two spellings, the first in
 // sort order wins.
@@ -103,7 +118,11 @@ export function shelfTagFilterWhere(filter: ShelfTagFilter): Prisma.BookWhereInp
 }
 
 // Replaces a catalog book's tags with the ones typed. "" clears them.
-export async function setBookShelfTags(bookId: string, raw: string): Promise<{ ok: true } | { error: string }> {
+export function setBookShelfTags(bookId: string, raw: string): Promise<{ ok: true } | { error: string }> {
+  return queued(() => setBookShelfTagsNow(bookId, raw));
+}
+
+async function setBookShelfTagsNow(bookId: string, raw: string): Promise<{ ok: true } | { error: string }> {
   const prepared = await prepareShelfTags(raw);
   if ("error" in prepared) return prepared;
   const { count } = await prisma.book.updateMany({ where: { id: bookId }, data: { shelfTags: prepared.tags } });
@@ -111,7 +130,11 @@ export async function setBookShelfTags(bookId: string, raw: string): Promise<{ o
 }
 
 // Replaces a TBR row's tags with the ones typed. "" clears them.
-export async function setTbrShelfTagsById(id: string, raw: string): Promise<{ ok: true } | { error: string }> {
+export function setTbrShelfTagsById(id: string, raw: string): Promise<{ ok: true } | { error: string }> {
+  return queued(() => setTbrShelfTagsByIdNow(id, raw));
+}
+
+async function setTbrShelfTagsByIdNow(id: string, raw: string): Promise<{ ok: true } | { error: string }> {
   const prepared = await prepareShelfTags(raw);
   if ("error" in prepared) return prepared;
   const { count } = await prisma.goodreadsTbrItem.updateMany({ where: { id }, data: { shelfTags: prepared.tags } });
@@ -137,7 +160,16 @@ export type BulkShelfTagResult =
 // an id that no longer exists. Adding never takes a row past MAX_SHELF_TAGS;
 // removing always works, even on a row over it (a merge can join two books'
 // tags).
-export async function bulkChangeShelfTag(
+export function bulkChangeShelfTag(
+  list: ShelfTagList,
+  rawIds: readonly string[],
+  rawTag: string,
+  mode: "add" | "remove",
+): Promise<BulkShelfTagResult> {
+  return queued(() => bulkChangeShelfTagNow(list, rawIds, rawTag, mode));
+}
+
+async function bulkChangeShelfTagNow(
   list: ShelfTagList,
   rawIds: readonly string[],
   rawTag: string,

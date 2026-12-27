@@ -37,6 +37,13 @@ describe("splitShelfTags and parseShelfTagInput", () => {
   });
 });
 
+describe("the reserved 'no tags yet' value", () => {
+  it("can't be saved as a tag", () => {
+    expect(parseShelfTagInput(`Mine, ${NO_TAG}`)).toEqual({ error: `"${NO_TAG}" can't be used as a tag` });
+    expect(parseSingleShelfTag(` ${NO_TAG.toUpperCase()} `)).toEqual({ error: `"${NO_TAG}" can't be used as a tag` });
+  });
+});
+
 describe("parseSingleShelfTag", () => {
   it("takes one tag and refuses blanks and lists", () => {
     expect(parseSingleShelfTag("  Jonathan's ")).toEqual({ tag: "Jonathan's" });
@@ -96,6 +103,7 @@ describe("listViewQuery", () => {
     expect(
       listViewQuery("catalog", { q: "Star Wars", tag: "Mine", saved: "x", pending: "1", types: ["ebook", "audiobook"] }),
     ).toBe("q=Star+Wars&types=ebook%2Caudiobook&tag=Mine");
+    expect(listViewQuery("catalog", { q: "Dune", limit: "200" })).toBe("q=Dune&limit=200");
     expect(listViewQuery("tbr", { q: "Dune", pending: "1", sort: "author", notTag: "Jonathan's" })).toBe(
       "q=Dune&pending=1&notTag=Jonathan%27s",
     );

@@ -50,9 +50,17 @@ export function splitShelfTags(raw: string): string[] {
   return tags;
 }
 
+// NO_TAG means "no tags yet" in a filter, so it can't be saved as a tag.
+function isReservedShelfTag(tag: string): boolean {
+  return shelfTagKey(tag) === shelfTagKey(NO_TAG);
+}
+
+const RESERVED_TAG_ERROR = `"${NO_TAG}" can't be used as a tag`;
+
 // The tags field of a form. "" clears every tag.
 export function parseShelfTagInput(raw: string): { tags: string[] } | { error: string } {
   const tags = splitShelfTags(raw);
+  if (tags.some(isReservedShelfTag)) return { error: RESERVED_TAG_ERROR };
   if (tags.length > MAX_SHELF_TAGS) return { error: `Use ${MAX_SHELF_TAGS} tags or fewer` };
   if (tags.some((tag) => tag.length > MAX_SHELF_TAG_LENGTH)) {
     return { error: `Each tag must be ${MAX_SHELF_TAG_LENGTH} characters or fewer` };
@@ -66,6 +74,7 @@ export function parseSingleShelfTag(raw: string): { tag: string } | { error: str
   const tag = cleanShelfTag(raw);
   if (!shelfTagKey(tag)) return { error: "Type or pick a tag" };
   if (/[,;\n]/.test(tag)) return { error: "Add or remove one tag at a time" };
+  if (isReservedShelfTag(tag)) return { error: RESERVED_TAG_ERROR };
   if (tag.length > MAX_SHELF_TAG_LENGTH) {
     return { error: `A tag must be ${MAX_SHELF_TAG_LENGTH} characters or fewer` };
   }
@@ -156,7 +165,7 @@ export function shelfTagChoices(inUse: readonly string[]): string[] {
 // The params the bulk-tag pages carry back to their list (and the list
 // passes to them), so the person returns to the view they were on.
 export const BULK_TAG_PARAM_NAMES = {
-  catalog: ["q", "types", "format", "status", "statusMode", "genre", "theme", "tag", "notTag", "sort", "startsWith"],
+  catalog: ["q", "types", "format", "status", "statusMode", "genre", "theme", "tag", "notTag", "sort", "startsWith", "limit"],
   tbr: ["q", "pending", "genre", "theme", "tag", "notTag", "group"],
 } as const satisfies Record<ShelfTagList, readonly string[]>;
 
