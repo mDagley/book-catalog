@@ -70,6 +70,17 @@ function isOpen(status: PreorderStatus): boolean {
   return (OPEN_STATUSES as readonly string[]).includes(status);
 }
 
+// The title key for matching an unlinked preorder to a TBR book.
+// normalizeTitle drops letters outside plain ASCII, so a title written
+// entirely in another script (三体) would come out empty and match every
+// other such title; those fall back to the title itself, lowercased with
+// its spaces collapsed.
+function titleKey(title: string): string {
+  const normalized = normalizeTitle(title);
+  if (normalized) return normalized;
+  return `raw:${title.toLowerCase().replace(/\s+/g, " ").trim()}`;
+}
+
 // Earliest release first, then by title, so the order never wobbles.
 function byReleaseThenTitle(a: ComingSoonEntry, b: ComingSoonEntry): number {
   const diff = a.releaseDate.getTime() - b.releaseDate.getTime();
@@ -102,7 +113,7 @@ export function buildComingSoon(
   const unlinkedByTitle = new Map<string, ComingSoonPreorderRow[]>();
   for (const p of openPreorders) {
     if (p.tbrItemId) continue;
-    const key = normalizeTitle(p.title);
+    const key = titleKey(p.title);
     unlinkedByTitle.set(key, [...(unlinkedByTitle.get(key) ?? []), p]);
   }
 
@@ -112,7 +123,7 @@ export function buildComingSoon(
   const usedPreorderIds = new Set<string>();
   for (const row of tbrRows) {
     if (!row.releaseDate || row.releaseDate.getTime() < today) continue;
-    const titleMatches = unlinkedByTitle.get(normalizeTitle(row.title)) ?? [];
+    const titleMatches = unlinkedByTitle.get(titleKey(row.title)) ?? [];
     const preorder =
       preorderByTbr.get(row.id) ?? titleMatches.find((p) => !usedPreorderIds.has(p.id));
     // Every unlinked preorder with this title belongs to this book, so none

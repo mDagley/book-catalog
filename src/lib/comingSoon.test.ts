@@ -130,6 +130,19 @@ describe("buildComingSoon", () => {
     expect(entries[1].preorder).toBeNull();
   });
 
+  it("doesn't match titles written entirely outside plain ASCII to each other", () => {
+    const entries = buildComingSoon(
+      [tbr("t1", "三体", "2027-01-10")],
+      [
+        preorder({ id: "other", title: "黑暗森林", releaseDate: day("2027-01-12") }),
+        preorder({ id: "same", title: "三体", releaseDate: day("2027-01-11"), createdAt: new Date("2026-12-20T00:00:00Z") }),
+      ],
+      NOW,
+    );
+    expect(entries.map((e) => e.key)).toEqual(["tbr-t1", "preorder-other"]);
+    expect(entries[0].preorder).toEqual({ id: "same", status: "ORDERED" });
+  });
+
   it("prefers a TBR book's own linked preorder over a title match", () => {
     const entries = buildComingSoon(
       [tbr("t1", "Same Title", "2027-01-10")],
