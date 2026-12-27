@@ -260,19 +260,6 @@ export async function findDuplicateBookGroups(
     const key = authorKey(c.author);
     authorsByRoot.set(c.id, new Map(key === null ? [] : [[authorKeyId(key), key]]));
   }
-  // Author pairs already compared, so the same two authors are only
-  // compared once per run.
-  const compatibleAuthors = new Map<string, boolean>();
-  function authorsCompatible(idA: string, a: AuthorKey, idB: string, b: AuthorKey): boolean {
-    if (idA === idB) return true;
-    const pairId = idA < idB ? `${idA}\u0000${idB}` : `${idB}\u0000${idA}`;
-    let result = compatibleAuthors.get(pairId);
-    if (result === undefined) {
-      result = authorKeysCompatible(a, b);
-      compatibleAuthors.set(pairId, result);
-    }
-    return result;
-  }
   // The cheap title checks: an adaptation and its novel, or different
   // volumes, never join.
   function titlesCanJoin(rootA: string, rootB: string): boolean {
@@ -288,7 +275,7 @@ export async function findDuplicateBookGroups(
   function authorsCanJoin(rootA: string, rootB: string): boolean {
     for (const [idA, a] of authorsByRoot.get(rootA)!) {
       for (const [idB, b] of authorsByRoot.get(rootB)!) {
-        if (!authorsCompatible(idA, a, idB, b)) return false;
+        if (idA !== idB && !authorKeysCompatible(a, b)) return false;
       }
     }
     return true;
@@ -410,8 +397,8 @@ export async function findDuplicateBookGroups(
       if (find(a.id) === find(b.id)) continue;
       // Different volumes, an adaptation and its novel, or books by
       // different authors never group (see union()), so don't spend a
-      // fuzzy comparison on them. Groups hold each distinct author once and
-      // author pairs are compared once per run, so this stays cheap.
+      // fuzzy comparison on them. Groups hold each distinct author once, so
+      // this is usually one quick comparison, and nothing is kept per pair.
       if (!titlesCanJoin(find(a.id), find(b.id)) || !authorsCanJoin(find(a.id), find(b.id))) continue;
 
       const entriesA = formEntriesFor(a);
