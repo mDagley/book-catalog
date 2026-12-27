@@ -211,6 +211,17 @@ export default function HelpPage() {
           that came from the owner&apos;s Goodreads to-read shelf stay there too; the Goodreads sync
           ended in October 2026, when Goodreads retired its shelf feeds.
         </p>
+        <p>
+          <strong>Release dates and Coming Soon.</strong> Each TBR book has a{" "}
+          <strong>Release date</strong> box (name=&quot;releaseDate&quot;, a YYYY-MM-DD date) with its
+          own Save button, and /tbr/new has the same optional field. Leave it empty to clear a date.{" "}
+          <Link href="/tbr/coming-soon" className="text-link underline">/tbr/coming-soon</Link> lists
+          every not-yet-owned TBR book whose release date is today or later, earliest first and grouped
+          by month, with how many days until each comes out. Open preorders with a future release date
+          are listed too; a TBR book with a preorder shows once, with its preorder status. A book drops
+          off the list the day after its release date. The page also says how many TBR books have no
+          release date yet.
+        </p>
       </section>
 
       <section className={sectionClass} aria-labelledby="preorders">
