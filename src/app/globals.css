@@ -391,6 +391,13 @@
 /* The owner's own decor pictures: kept whole, never taller than the
    drawings, with a soft shadow so a sticker-style cutout sits on the
    board. */
+/* Bookends (issue #128) stand right against the books they hold up. */
+.shelf-bookend-left {
+  padding-right: 0;
+}
+.shelf-bookend-right {
+  padding-left: 0;
+}
 .shelf-decor .decor-picture {
   max-height: 6.5rem;
   max-width: 6rem;

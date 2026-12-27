@@ -210,7 +210,12 @@ export default async function BookshelfPage({
                       );
                     case "decor":
                       return (
-                        <li key={item.key} aria-hidden="true" title={item.decor.label} className="shelf-slot shelf-decor">
+                        <li
+                          key={item.key}
+                          aria-hidden="true"
+                          title={item.decor.label}
+                          className={`shelf-slot shelf-decor${item.bookend ? ` shelf-bookend shelf-bookend-${item.bookend}` : ""}`}
+                        >
                           <DecorPicture decor={item.decor} />
                         </li>
                       );
@@ -250,7 +255,9 @@ export default async function BookshelfPage({
                 assets.some((asset) => asset.onShelf) ? ", including your own" : ""
               }. `}
           Decor is scattered between the books, and a piece tagged with a theme (like fantasy or
-          cozy) goes to the sections whose books carry that genre or theme. Add your own pictures,
+          cozy) goes to the sections whose books carry that genre or theme. Bookends (pieces tagged
+          bookend) hold up the two ends of a section instead: name them with left or right, like
+          &quot;Hand bookend left&quot; and &quot;Hand bookend right&quot;, and they stand as a pair. Add your own pictures,
           or pick which pieces are on the shelf, in your{" "}
           <Link href="/bookshelf/decor" className="text-link underline">
             decor collection

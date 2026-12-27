@@ -599,6 +599,187 @@ export function pickDecor(
   return null;
 }
 
+// ---------- Bookends (issue #128) ----------
+
+// A bookend holds up the end of a run of books, so it doesn't go into a
+// gap like other decor: it stands at the start or end of a shelf section.
+// A piece is a bookend when it is tagged bookend (or bookends, book end,
+// bookend-left, left bookend and the like) or its name says bookend.
+// Bookends are stored as two separate pictures, a left one and a right one
+// ("Hand bookend left" and "Hand bookend right"), and the word left or
+// right in the name or in a tag like bookend-left says which end each one
+// holds. A left piece is drawn facing right, into the books after it, so
+// placing it on the left keeps it facing the books, and a right piece the
+// other way.
+
+export type BookendSide = "left" | "right";
+
+// Lower case, with dashes, underscores, brackets and commas as spaces:
+// "Hand_bookend-Left" -> "hand bookend left".
+function bookendWords(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[_\-()[\],.:;\/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const BOOKEND_WORD = /\bbook ?ends?\b/;
+const BOOKEND_TAG = /^(?:(?:left|right) )?book ?ends?(?: (?:left|right))?$/;
+
+function sideIn(words: string): BookendSide | null {
+  const left = /\bleft\b/.test(words);
+  const right = /\bright\b/.test(words);
+  if (left === right) return null;
+  return left ? "left" : "right";
+}
+
+function isBookendTag(tag: string): boolean {
+  return BOOKEND_TAG.test(bookendWords(tag));
+}
+
+// Whether a piece is a bookend, and which end it holds: "left", "right",
+// or "either" for a bookend whose name and tags say neither (or both).
+// null for any other piece. A side in a tag wins over one in the name.
+export function bookendSide(decor: Pick<ShelfDecor, "label" | "tags">): BookendSide | "either" | null {
+  const tags = decor.tags.filter(isBookendTag).map(bookendWords);
+  const label = bookendWords(decor.label);
+  if (tags.length === 0 && !BOOKEND_WORD.test(label)) return null;
+  for (const tag of tags) {
+    const side = sideIn(tag);
+    if (side) return side;
+  }
+  return sideIn(label) ?? "either";
+}
+
+// The name a left and right piece share once the words bookend, left and
+// right are taken out: "Hand bookend left" and "Hand bookend right" are
+// both "hand", so they pair up.
+export function bookendPairKey(label: string): string {
+  return bookendWords(label)
+    .replace(/\bbook ?ends?\b|\bleft\b|\bright\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// One set of bookends that holds up one section: a matching left and
+// right pair, a left or right piece on its own, or a single piece that can
+// stand at either end.
+export interface BookendSet {
+  // Stable, for a fixed order whatever order the pool came in.
+  id: string;
+  left: ShelfDecor | null;
+  right: ShelfDecor | null;
+  either: ShelfDecor | null;
+  // The pieces' theme tags (not the bookend or side tags), matched against
+  // a section's books like other decor.
+  tags: string[];
+}
+
+function themeTags(pieces: readonly (ShelfDecor | null)[]): string[] {
+  const tags = new Set<string>();
+  for (const piece of pieces) {
+    for (const tag of piece?.tags ?? []) {
+      if (isBookendTag(tag) || /^(left|right)$/.test(bookendWords(tag))) continue;
+      tags.add(tag);
+    }
+  }
+  return [...tags];
+}
+
+function byId(a: ShelfDecor, b: ShelfDecor): number {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+// The pool's bookends gathered into sets. Left and right pieces with the
+// same pair key pair up, in id order; one left over stands alone at its
+// own end. A bookend with no side stands alone too: two unrelated pieces
+// (a skull and an ampersand) make an odd pair.
+export function bookendSets(pool: readonly ShelfDecor[]): BookendSet[] {
+  const lefts = new Map<string, ShelfDecor[]>();
+  const rights = new Map<string, ShelfDecor[]>();
+  const sets: BookendSet[] = [];
+  for (const decor of [...pool].sort(byId)) {
+    const side = bookendSide(decor);
+    if (side === null) continue;
+    if (side === "either") {
+      sets.push({ id: decor.id, left: null, right: null, either: decor, tags: themeTags([decor]) });
+      continue;
+    }
+    const sideMap = side === "left" ? lefts : rights;
+    const key = bookendPairKey(decor.label);
+    sideMap.set(key, [...(sideMap.get(key) ?? []), decor]);
+  }
+  const keys = [...new Set([...lefts.keys(), ...rights.keys()])].sort();
+  for (const key of keys) {
+    const l = lefts.get(key) ?? [];
+    const r = rights.get(key) ?? [];
+    for (let i = 0; i < Math.max(l.length, r.length); i++) {
+      const left = l[i] ?? null;
+      const right = r[i] ?? null;
+      sets.push({
+        id: left?.id ?? right?.id ?? key,
+        left,
+        right,
+        either: null,
+        tags: themeTags([left, right]),
+      });
+    }
+  }
+  return sets.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+// A section needs this many books before bookends hold it up.
+export const MIN_BOOKEND_SECTION = 3;
+
+// The pieces standing at each end of a section.
+export interface SectionBookends {
+  left: ShelfDecor | null;
+  right: ShelfDecor | null;
+}
+
+// Gives each set of bookends one section of the page to hold up, by
+// section index. A set stands at most once on a page, like a real pair of
+// bookends, so sections beyond the number of sets have none. A set whose
+// theme tags fit a section's books goes there first (the T-rex skull to
+// the dinosaur books); otherwise it holds up any section of at least
+// MIN_BOOKEND_SECTION books, picked by the seed. A single piece with no
+// side stands at the start or the end, also by the seed.
+export function assignBookends(
+  sections: readonly ShelfSection<ShelfBook>[],
+  sets: readonly BookendSet[],
+  sort: ShelfSort,
+  random: () => number,
+): Map<number, SectionBookends> {
+  const assigned = new Map<number, SectionBookends>();
+  const eligible = sections.flatMap((section, index) =>
+    section.books.length >= MIN_BOOKEND_SECTION ? [index] : [],
+  );
+  if (eligible.length === 0 || sets.length === 0) return assigned;
+  const tagsOf = new Map(eligible.map((index) => [index, sectionTags(sections[index], sort)]));
+  const fits = (set: BookendSet, index: number) =>
+    set.tags.some((tag) => decorTagMatches(tag, tagsOf.get(index) ?? new Set<string>()));
+  const order = shuffleInPlace([...sets], random);
+  // Sets with a fitting section pick first, so a themed set isn't left
+  // without its books because a general set took them.
+  const themed = order.filter((set) => eligible.some((index) => fits(set, index)));
+  const rest = order.filter((set) => !themed.includes(set));
+  for (const set of [...themed, ...rest]) {
+    const free = eligible.filter((index) => !assigned.has(index));
+    if (free.length === 0) break;
+    const fitting = free.filter((index) => fits(set, index));
+    const choices = fitting.length > 0 ? fitting : free;
+    const index = choices[Math.floor(random() * choices.length)];
+    if (set.either) {
+      const atStart = random() < 0.5;
+      assigned.set(index, { left: atStart ? set.either : null, right: atStart ? null : set.either });
+    } else {
+      assigned.set(index, { left: set.left, right: set.right });
+    }
+  }
+  return assigned;
+}
+
 // ---------- Laying out the shelf ----------
 
 // mulberry32: a small seeded random number generator, so one seed always
@@ -618,7 +799,9 @@ export type ShelfItem<T> =
   | { kind: "label"; key: string; name: string }
   | { kind: "book"; book: T }
   | { kind: "stack"; key: string; books: T[] }
-  | { kind: "decor"; key: string; decor: ShelfDecor };
+  // bookend is set for a piece holding up the start ("left") or end
+  // ("right") of a section.
+  | { kind: "decor"; key: string; decor: ShelfDecor; bookend?: BookendSide };
 
 export interface ShelfLayoutOptions {
   sort: ShelfSort;
@@ -675,12 +858,27 @@ export function layOutShelf<T extends ShelfBook>(
   const used = new Set<string>();
   const every = booksPerPiece(options.density);
   // A fixed order, so the same seed picks the same pieces however the pool
-  // was listed.
-  const sortedPool = [...pool].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // was listed. Bookends hold up the ends of sections instead of going
+  // into gaps (issue #128).
+  const sortedPool = [...pool]
+    .filter((decor) => bookendSide(decor) === null)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const sections = sectionsFor(books, options.sort);
+  const bookends =
+    every > 0
+      ? assignBookends(
+          sections,
+          bookendSets(pool),
+          options.sort,
+          seededRandom(hashString(`${options.seed}:${options.page}:bookends`)),
+        )
+      : new Map<number, SectionBookends>();
 
-  sectionsFor(books, options.sort).forEach((section, index) => {
+  sections.forEach((section, index) => {
     const random = seededRandom(hashString(`${options.seed}:${options.page}:${index}:${section.key}`));
     if (options.labels && section.name) items.push({ kind: "label", key: `label-${index}`, name: section.name });
+    const ends = bookends.get(index);
+    if (ends?.left) items.push({ kind: "decor", key: `bookend-${index}-left`, decor: ends.left, bookend: "left" });
 
     const units =
       options.stacks && section.books.length >= STACK_MIN_SECTION
@@ -695,7 +893,11 @@ export function layOutShelf<T extends ShelfBook>(
     // Gaps between books first, so decor sits among the books; the ends
     // only when a short section has more pieces than gaps.
     const inner = Array.from({ length: Math.max(0, units.length - 1) }, (_, i) => i + 1);
-    const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)];
+    // A section held up by bookends keeps other decor off its ends, so the
+    // bookends stand right against the books.
+    const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)].filter(
+      (gap) => !(gap === 0 && ends?.left) && !(gap === units.length && ends?.right),
+    );
     const decorAt = new Set(gaps.slice(0, Math.min(pieces, gaps.length)));
     const bookTags = sectionTags(section, options.sort);
 
@@ -712,6 +914,7 @@ export function layOutShelf<T extends ShelfBook>(
       if (Array.isArray(unit)) items.push({ kind: "stack", key: `stack-${index}-${i}`, books: unit });
       else items.push({ kind: "book", book: unit });
     }
+    if (ends?.right) items.push({ kind: "decor", key: `bookend-${index}-right`, decor: ends.right, bookend: "right" });
   });
   return items;
 }

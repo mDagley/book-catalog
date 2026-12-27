@@ -1,7 +1,11 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { prisma } from "@/lib/prisma";
 import {
+  assignBookends,
   authorSortKey,
+  bookendPairKey,
+  bookendSets,
+  bookendSide,
   BOOKS_PER_PAGE,
   builtInDecor,
   DECOR_PIECES,
@@ -9,6 +13,7 @@ import {
   DEFAULT_DECOR,
   getBookshelfDecor,
   layOutShelf,
+  MIN_BOOKEND_SECTION,
   MIN_NAMED_SECTION,
   newSeed,
   normalizeDecor,
@@ -53,8 +58,8 @@ function book(overrides: Partial<ShelfBook> & { id: string; title: string }): Sh
 
 const BUILT_IN = DECOR_PIECES.map(builtInDecor);
 
-function custom(id: string, tags: string[]): ShelfDecor {
-  return { id: `custom:${id}`, label: id, tags, image: `${id}.png` };
+function custom(id: string, tags: string[], label = id): ShelfDecor {
+  return { id: `custom:${id}`, label, tags, image: `${id}.png` };
 }
 
 const OPTIONS: ShelfLayoutOptions = {
@@ -397,6 +402,163 @@ describe("layOutShelf", () => {
       expect(roll).toBeGreaterThanOrEqual(0);
       expect(roll).toBeLessThan(1);
     }
+  });
+});
+
+describe("bookends", () => {
+  const authors = ["Ann Able", "Bo Bell", "Cy Cole", "Dee Dunn"];
+  const shelf = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      book({ id: `b${String(i).padStart(3, "0")}`, title: `Book ${i}`, author: authors[Math.floor(i / 10) % 4] }),
+    );
+  const handLeft = custom("hand-l", ["bookend"], "Hand bookend left");
+  const handRight = custom("hand-r", ["bookend"], "Hand bookend right");
+  const trex = custom("trex", ["bookend", "dinosaurs"], "Bronze T-Rex skull bookend");
+  const ampersand = custom("amp", ["bookend"], "Brass ampersand");
+
+  // Each section's items between its plaques, as kinds and ids.
+  function sectionRuns(items: ShelfItem<ShelfBook>[]): ShelfItem<ShelfBook>[][] {
+    const runs: ShelfItem<ShelfBook>[][] = [];
+    for (const item of items) {
+      if (item.kind === "label") runs.push([]);
+      else runs[runs.length - 1]?.push(item);
+    }
+    return runs;
+  }
+
+  it("tells a bookend and its side from its tags and name", () => {
+    expect(bookendSide(handLeft)).toBe("left");
+    expect(bookendSide(handRight)).toBe("right");
+    expect(bookendSide(trex)).toBe("either");
+    expect(bookendSide(ampersand)).toBe("either");
+    expect(bookendSide(custom("owl", ["bookend-right"], "Owl"))).toBe("right");
+    expect(bookendSide(custom("owl2", ["Left Bookend"], "Owl"))).toBe("left");
+    expect(bookendSide(custom("owl3", ["book end"], "Owl_left"))).toBe("left");
+    // No tag, but the name says bookend.
+    expect(bookendSide(custom("cat", [], "Cat bookend (right)"))).toBe("right");
+    // A side in a tag wins over the name.
+    expect(bookendSide(custom("odd", ["bookend-left"], "Odd bookend right"))).toBe("left");
+    // Both sides in a combined picture's name: either end.
+    expect(bookendSide(custom("both", ["bookend"], "Left and right bookends"))).toBe("either");
+    // Not bookends.
+    expect(bookendSide(custom("fern", ["cozy"], "Fern on the left"))).toBeNull();
+    expect(bookendSide(custom("bright", ["bright"], "Bright lamp"))).toBeNull();
+    expect(bookendSide(builtInDecor(DECOR_PIECES[0]))).toBeNull();
+  });
+
+  it("pairs a left and right piece with the same name", () => {
+    expect(bookendPairKey("Hand bookend left")).toBe("hand");
+    expect(bookendPairKey("Hand bookend right")).toBe("hand");
+    expect(bookendPairKey("hand_bookend-RIGHT")).toBe("hand");
+    const owlLeft = custom("owl-l", ["bookend-left"], "Owl");
+    const sets = bookendSets([trex, handRight, custom("fern", ["cozy"]), owlLeft, handLeft, ampersand]);
+    expect(sets.map((set) => [set.left?.id ?? null, set.right?.id ?? null, set.either?.id ?? null])).toEqual([
+      [null, null, "custom:amp"],
+      ["custom:hand-l", "custom:hand-r", null],
+      ["custom:owl-l", null, null],
+      [null, null, "custom:trex"],
+    ]);
+    expect(sets.find((set) => set.either?.id === "custom:trex")?.tags).toEqual(["dinosaurs"]);
+    // Two lefts and one right of one name: one pair and a lone left.
+    const extra = custom("hand-l2", ["bookend"], "Hand bookend left");
+    const handSets = bookendSets([handLeft, handRight, extra]);
+    expect(handSets).toHaveLength(2);
+    expect(handSets.filter((set) => set.left && set.right)).toHaveLength(1);
+  });
+
+  it("flanks a section with a pair, right against the books, and never puts bookends in gaps", () => {
+    const pool = [...DECOR_PIECES.map(builtInDecor), handLeft, handRight];
+    for (let seed = 1; seed <= 20; seed++) {
+      const items = layOutShelf(shelf(40), pool, { ...OPTIONS, density: "lots", seed });
+      const runs = sectionRuns(items);
+      const held = runs.filter((run) => run.some((item) => item.kind === "decor" && item.bookend));
+      expect(held).toHaveLength(1);
+      const run = held[0];
+      const first = run[0];
+      const last = run[run.length - 1];
+      expect(first.kind === "decor" && first.bookend === "left" && first.decor.id).toBe("custom:hand-l");
+      expect(last.kind === "decor" && last.bookend === "right" && last.decor.id).toBe("custom:hand-r");
+      // The books stand right inside the bookends.
+      expect(["book", "stack"]).toContain(run[1].kind);
+      expect(["book", "stack"]).toContain(run[run.length - 2].kind);
+      // Bookends appear nowhere else.
+      const bookendIds = items.flatMap((item) =>
+        item.kind === "decor" && item.decor.id.startsWith("custom:hand") ? [item] : [],
+      );
+      expect(bookendIds).toHaveLength(2);
+      expect(bookendIds.every((item) => item.kind === "decor" && item.bookend)).toBe(true);
+      // The plaque still comes first.
+      expect(items[items.indexOf(first) - 1].kind).toBe("label");
+    }
+  });
+
+  it("keeps every book, in order, with bookends on the shelf", () => {
+    const books = shelf(BOOKS_PER_PAGE);
+    const items = layOutShelf(books, [handLeft, handRight, trex, ampersand], OPTIONS);
+    expect(booksOf(items).map((b) => b.id)).toEqual(books.map((b) => b.id));
+  });
+
+  it("stands a single bookend at one end, and each set once a page", () => {
+    const starts = new Set<string>();
+    for (let seed = 1; seed <= 20; seed++) {
+      const items = layOutShelf(shelf(40), [ampersand], { ...OPTIONS, seed });
+      const bookends = items.filter((item) => item.kind === "decor" && item.bookend);
+      expect(bookends).toHaveLength(1);
+      const run = sectionRuns(items).find((r) => r.some((item) => item.kind === "decor" && item.bookend)) ?? [];
+      const item = bookends[0];
+      if (item.kind !== "decor") continue;
+      starts.add(item.bookend ?? "");
+      expect(item.bookend === "left" ? run[0] : run[run.length - 1]).toBe(item);
+    }
+    // Over many seeds it stands at both ends.
+    expect(starts).toEqual(new Set(["left", "right"]));
+    // Four sections, two sets: two sections held up, the others not.
+    const items = layOutShelf(shelf(40), [handLeft, handRight, ampersand], OPTIONS);
+    const held = sectionRuns(items).filter((run) => run.some((item) => item.kind === "decor" && item.bookend));
+    expect(held).toHaveLength(2);
+  });
+
+  it("is the same for the same seed whatever order the pool came in", () => {
+    const pool = [handLeft, handRight, trex, ampersand, ...DECOR_PIECES.map(builtInDecor)];
+    const a = layOutShelf(shelf(60), pool, OPTIONS);
+    expect(layOutShelf(shelf(60), [...pool].reverse(), OPTIONS)).toEqual(a);
+  });
+
+  it("sends a themed bookend to the books it fits", () => {
+    const romance = Array.from({ length: 10 }, (_, i) =>
+      book({ id: `r${i}`, title: `R${i}`, author: "Rae Rose", genre: "Romance" }),
+    );
+    const dinos = Array.from({ length: 10 }, (_, i) =>
+      book({ id: `d${i}`, title: `D${i}`, author: "Dan Dino", genre: "Science fiction", themes: ["dinosaurs"] }),
+    );
+    for (let seed = 1; seed <= 10; seed++) {
+      const items = layOutShelf([...romance, ...dinos], [trex, ampersand], { ...OPTIONS, sort: "genre", seed });
+      let section = "";
+      for (const item of items) {
+        if (item.kind === "label") section = item.name;
+        if (item.kind === "decor" && item.decor.id === "custom:trex") expect(section).toBe("Science fiction");
+      }
+    }
+  });
+
+  it("leaves short sections alone, and shows no bookends when the amount is none", () => {
+    expect(layOutShelf(shelf(40), [handLeft, handRight], { ...OPTIONS, density: "none" })).toEqual(
+      layOutShelf(shelf(40), [], { ...OPTIONS, density: "none" }),
+    );
+    const sections = [
+      { key: "a", name: "A", books: shelf(MIN_BOOKEND_SECTION - 1) },
+      { key: "b", name: "B", books: shelf(MIN_BOOKEND_SECTION) },
+    ];
+    for (let seed = 1; seed <= 10; seed++) {
+      const assigned = assignBookends(sections, bookendSets([ampersand, handLeft, handRight]), "author", seededRandom(seed));
+      expect([...assigned.keys()]).toEqual([1]);
+    }
+  });
+
+  it("leaves a shelf with no bookends as it was", () => {
+    const pool = DECOR_PIECES.map(builtInDecor);
+    const items = layOutShelf(shelf(60), pool, OPTIONS);
+    expect(items.some((item) => item.kind === "decor" && item.bookend)).toBe(false);
   });
 });
 
