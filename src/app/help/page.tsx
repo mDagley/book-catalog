@@ -16,6 +16,13 @@ import {
 } from "@/lib/readingTrackerFields";
 import { BULK_DATE_MIN, DIVERSITY_FIELD_HINTS } from "@/lib/diversityFields";
 import { EXPORT_DESCRIPTIONS, EXPORT_LISTS } from "@/lib/csvExport";
+import {
+  PROGRESS_FIELD_HINTS,
+  PROGRESS_FORMAT_LABELS,
+  PROGRESS_FORMAT_OPTIONS,
+  PROGRESS_UNIT_LABELS,
+  PROGRESS_UNITS_BY_FORMAT,
+} from "@/lib/formatProgressFields";
 
 export const metadata: Metadata = {
   title: "How to use this site · Book Catalog",
@@ -327,6 +334,42 @@ export default function HelpPage() {
           rating sent with To Read is not saved. Source is a dropdown with these choices:{" "}
           {READING_SOURCE_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}. Finished on
           is a date field (YYYY-MM-DD).
+        </p>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="reading-progress">
+        <h2 id="reading-progress" className={h2Class}>
+          Track how far you are in a book (progress)
+        </h2>
+        <p>
+          Open the book&apos;s page from <code>/reading</code>. Under <strong>Progress</strong>, pick the
+          format, pick what to count by, fill in how far you are, and press{" "}
+          <strong>Save progress</strong>. Each format keeps its own progress, so a book read partly in
+          print and partly as an audiobook keeps both. Saving a format replaces only that format&apos;s
+          progress. <strong>Clear</strong> under a format removes it. The book&apos;s card on{" "}
+          <code>/reading</code> shows the format updated last, except for Read books. Progress never
+          changes the book&apos;s status or anything in the catalog.
+        </p>
+        <FieldList
+          fields={[
+            { name: "format", label: "Format", hint: PROGRESS_FIELD_HINTS.format },
+            { name: "unit", label: "Count by", hint: PROGRESS_FIELD_HINTS.unit },
+            { name: "position", label: "Page, Percent or Time listened", hint: PROGRESS_FIELD_HINTS.position },
+            { name: "total", label: "Page count or Length", hint: PROGRESS_FIELD_HINTS.total },
+          ]}
+        />
+        <p>
+          Format is a dropdown: {PROGRESS_FORMAT_OPTIONS.map((opt) => `${opt.label} (${opt.value})`).join(", ")}.
+          Count by is a set of radio buttons, and each format takes these:{" "}
+          {PROGRESS_FORMAT_OPTIONS.map(
+            (opt) =>
+              `${PROGRESS_FORMAT_LABELS[opt.value]}: ${PROGRESS_UNITS_BY_FORMAT[opt.value]
+                .map((u) => PROGRESS_UNIT_LABELS[u].toLowerCase())
+                .join(" or ")}`,
+          ).join("; ")}
+          . Pages are whole numbers. Percent is a number from 0 to 100 and has no total. Time is typed
+          as 5:30, 5h 30m, 45m, or a bare number of hours (5.5 is 5h 30m), and is kept to the minute.
+          The page or time can&apos;t be past the total.
         </p>
       </section>
 
