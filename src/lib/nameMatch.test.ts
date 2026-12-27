@@ -35,6 +35,8 @@ describe("couldBeSameAuthor", () => {
     // Review of PR 132's last version.
     expect(couldBeSameAuthor("JRR Tolkien", "J.R.S. Tolkien")).toBe(false);
     expect(couldBeSameAuthor("JRR Tolkien", "J. Alice Tolkien")).toBe(false);
+    // Review of PR 133.
+    expect(couldBeSameAuthor("JR Ward", "Alice Ward")).toBe(false);
   });
 
   it("matches the same author written differently", () => {
@@ -61,6 +63,10 @@ describe("couldBeSameAuthor", () => {
     expect(couldBeSameAuthor("John S.", "John Smith")).toBe(true);
     expect(couldBeSameAuthor("Liu Cixin", "C. Liu")).toBe(true);
     expect(couldBeSameAuthor("JK Rowling", "J. K. Rowling")).toBe(true);
+    expect(couldBeSameAuthor("JR Ward", "J. R. Ward")).toBe(true);
+    expect(couldBeSameAuthor("Le Guin Ursula K.", "Ursula K. Le Guin")).toBe(true);
+    expect(couldBeSameAuthor("Tolkien JRR", "Tolkien J. R. R.")).toBe(true);
+    expect(couldBeSameAuthor("Tolkien John Ronald Reuel", "Tolkien J.")).toBe(true);
     expect(couldBeSameAuthor("John Smith", "J. Smith")).toBe(true);
     expect(couldBeSameAuthor("John Romita Jr.", "John Romita")).toBe(true);
     expect(couldBeSameAuthor("Neil Gaiman (ed.)", "Neil Gaiman")).toBe(true);
