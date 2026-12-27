@@ -66,14 +66,20 @@ describe("seriesBookRating", () => {
 });
 
 describe("seriesSlug", () => {
-  it("keeps letters and digits only", () => {
-    expect(seriesSlug("  The Daevabad Trilogy ")).toBe("series-the-daevabad-trilogy");
-    expect(seriesSlug("Spy×Family")).toBe("series-spy-family");
-    expect(seriesSlug("Les Misérables")).toBe("series-les-miserables");
+  it("starts with the name in letters and digits only", () => {
+    expect(seriesSlug("  The Daevabad Trilogy ")).toMatch(/^series-the-daevabad-trilogy-[0-9a-f]{8}$/);
+    expect(seriesSlug("Spy×Family")).toMatch(/^series-spy-family-[0-9a-f]{8}$/);
+    expect(seriesSlug("Les Misérables")).toMatch(/^series-les-miserables-[0-9a-f]{8}$/);
+    expect(seriesSlug("!!!")).toMatch(/^series-untitled-[0-9a-f]{8}$/);
   });
 
-  it("never returns an empty anchor", () => {
-    expect(seriesSlug("!!!")).toBe("series-untitled");
+  it("is the same for names that group together", () => {
+    expect(seriesSlug("The Expanse")).toBe(seriesSlug(" the expanse "));
+  });
+
+  it("differs for names that differ only in punctuation", () => {
+    const slugs = ["Wings & Fire", "Wings Fire", "Wings-Fire", "Wings Fire 2"].map(seriesSlug);
+    expect(new Set(slugs).size).toBe(4);
   });
 });
 
@@ -125,6 +131,21 @@ describe("buildSeriesProgress", () => {
     ]);
     expect(progress.skipped).toEqual([]);
     expect(progress.next?.title).toBe("Three");
+  });
+
+  it("never calls a book sharing a number with a read book skipped or next", () => {
+    for (const [readTitle, unreadTitle] of [
+      ["Zebra", "Apple"],
+      ["Apple", "Zebra"],
+    ]) {
+      const progress = buildSeriesProgress("Series", [
+        book({ title: readTitle, seriesPosition: 1, readStatus: "READ" }),
+        book({ title: unreadTitle, seriesPosition: 1 }),
+        book({ title: "Two", seriesPosition: 2 }),
+      ]);
+      expect(progress.skipped).toEqual([]);
+      expect(progress.next?.title).toBe("Two");
+    }
   });
 
   it("starts an untouched series at its first book", () => {
@@ -213,11 +234,12 @@ describe("groupSeries", () => {
     ]);
   });
 
-  it("gives series whose names share an anchor different ids", () => {
+  it("gives series whose names differ only in punctuation different ids, matching seriesSlug", () => {
     const series = groupSeries([
       book({ seriesName: "Wings & Fire" }),
       book({ seriesName: "Wings Fire" }),
     ]);
     expect(new Set(series.map((s) => s.slug)).size).toBe(2);
+    expect(series.map((s) => s.slug).sort()).toEqual([seriesSlug("Wings & Fire"), seriesSlug("Wings Fire")].sort());
   });
 });

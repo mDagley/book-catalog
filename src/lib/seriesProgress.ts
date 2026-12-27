@@ -108,15 +108,28 @@ export function seriesKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
-// Anchor id for a series on /series. Letters and digits only, so the id is
-// safe in a URL fragment whatever the series name holds.
+// Anchor id for a series on /series, also built by the book page's link.
+// Readable letters and digits, then a short hash of the whole grouping key,
+// so two names that differ only in punctuation ("Wings & Fire", "Wings Fire")
+// still get different ids and every link opens its own series.
 export function seriesSlug(name: string): string {
-  const slug = seriesKey(name)
+  const key = seriesKey(name);
+  const readable = key
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `series-${slug || "untitled"}`;
+  return `series-${readable || "untitled"}-${hashKey(key)}`;
+}
+
+// FNV-1a, 32 bits, as 8 hex digits: stable across runs and machines.
+function hashKey(key: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of key) {
+    hash ^= char.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
 }
 
 // Books the owner has got to: read, reading, paused or given up on.
@@ -140,24 +153,25 @@ export function buildSeriesProgress(name: string, inputs: SeriesBookInput[]): Se
     })),
   );
 
-  // The furthest numbered book the owner got to. Un-numbered books sort
-  // last, so they never make earlier books count as skipped.
-  let furthest = -1;
-  ordered.forEach((book, index) => {
-    if (book.seriesPosition !== null && isTouched(book.state)) furthest = index;
-  });
-
-  let nextIndex = -1;
-  for (let i = furthest + 1; i < ordered.length; i++) {
-    if (ordered[i].state === "unread") {
-      nextIndex = i;
-      break;
+  // The highest number the owner got to. Un-numbered books sort last, so
+  // they never make earlier books count as skipped. Positions are compared
+  // as numbers, so two books sharing a number (two editions of #1, say)
+  // never count one as before the other.
+  let furthest = Number.NEGATIVE_INFINITY;
+  for (const book of ordered) {
+    if (book.seriesPosition !== null && isTouched(book.state)) {
+      furthest = Math.max(furthest, book.seriesPosition);
     }
   }
 
+  // The first unread book numbered past that point, or un-numbered.
+  const nextIndex = ordered.findIndex(
+    (book) => book.state === "unread" && (book.seriesPosition === null || book.seriesPosition > furthest),
+  );
+
   const books: SeriesBook[] = ordered.map((book, index) => ({
     ...book,
-    skipped: book.state === "unread" && book.seriesPosition !== null && index < furthest,
+    skipped: book.state === "unread" && book.seriesPosition !== null && book.seriesPosition < furthest,
     isNext: index === nextIndex,
   }));
 
@@ -212,16 +226,5 @@ export function groupSeries(inputs: SeriesBookInput[]): SeriesProgress[] {
     const [name] = [...spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     series.push(buildSeriesProgress(name, group));
   }
-  series.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
-
-  // Two names that differ only in punctuation ("Wings & Fire", "Wings Fire")
-  // would share an anchor; the later one gets a number so every id on the
-  // page stays unique.
-  const usedSlugs = new Map<string, number>();
-  for (const s of series) {
-    const seen = usedSlugs.get(s.slug) ?? 0;
-    usedSlugs.set(s.slug, seen + 1);
-    if (seen > 0) s.slug = `${s.slug}-${seen + 1}`;
-  }
-  return series;
+  return series.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }
