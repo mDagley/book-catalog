@@ -97,7 +97,8 @@ export function seriesBookState(
   return "unread";
 }
 
-// The book's own rating, else the first linked tracker entry's.
+// The book's own rating, else the first rated linked tracker entry's. The
+// caller passes entries newest first (see src/app/series/page.tsx).
 export function seriesBookRating(input: Pick<SeriesBookInput, "rating" | "readingEntries">): number | null {
   if (input.rating !== null) return input.rating;
   const rated = input.readingEntries.find((e) => e.rating !== null);

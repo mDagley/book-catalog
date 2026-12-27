@@ -129,7 +129,12 @@ export default async function SeriesPage() {
       seriesPosition: true,
       readStatus: true,
       rating: true,
-      readingEntries: { select: { status: true, rating: true } },
+      // Newest first, like the book page, so a book with no rating of its
+      // own takes its most recently updated entry's rating.
+      readingEntries: {
+        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+        select: { status: true, rating: true },
+      },
     },
   });
   const series = groupSeries(books);
