@@ -5,6 +5,7 @@ import { createBookWithCopy } from "@/lib/actions/books";
 import type { BookFormState } from "@/lib/books";
 import { CopyFormFields } from "@/components/CopyFormFields";
 import { BookFormFields } from "@/components/BookFormFields";
+import { BookTagFields } from "@/components/BookTagFields";
 import { BookLookup, type BookPrefill } from "@/components/BookLookup";
 import { Button } from "@/components/ui/Button";
 
@@ -16,14 +17,22 @@ export default function NewBookPage() {
   // Bumped on every lookup pick so the uncontrolled fields below remount
   // with the picked book's details as their defaults.
   const [prefillVersion, setPrefillVersion] = useState(0);
-  // Special notes aren't something a lookup knows, so carry over whatever
-  // was already typed there across the remount a pick causes.
+  // Special notes and themes aren't something a lookup knows, so carry over
+  // whatever was already typed there across the remount a pick causes. A
+  // genre typed by hand is kept too; the lookup's genre only fills an empty
+  // box.
   const [notes, setNotes] = useState("");
+  const [typedGenre, setTypedGenre] = useState("");
+  const [themes, setThemes] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
 
   function handlePick(next: BookPrefill) {
     const notesField = formRef.current?.elements.namedItem("specialNotes");
     setNotes(notesField instanceof HTMLTextAreaElement ? notesField.value : "");
+    const genreField = formRef.current?.elements.namedItem("genre");
+    const themesField = formRef.current?.elements.namedItem("themes");
+    setTypedGenre(genreField instanceof HTMLInputElement ? genreField.value.trim() : "");
+    setThemes(themesField instanceof HTMLInputElement ? themesField.value : "");
     setPrefill(next);
     setPrefillVersion((n) => n + 1);
   }
@@ -49,6 +58,13 @@ export default function NewBookPage() {
           defaultPublisher={prefill?.publisher}
           defaultPublishYear={prefill?.publishYear}
           defaultSpecialNotes={notes}
+        />
+
+        <BookTagFields
+          key={`tags-${prefillVersion}`}
+          defaultGenre={typedGenre || prefill?.genre}
+          defaultThemes={themes}
+          genreNote={!typedGenre && prefill?.genre ? "Suggested by the lookup; change or clear it." : null}
         />
 
         {prefill?.coverUrl && (

@@ -9,6 +9,7 @@
 // through this module rather than calling the services directly.
 
 import { normalizeIsbn, isValidIsbn } from "@/lib/isbn";
+import { suggestGenre } from "@/lib/tagFields";
 
 export type PhysicalFormat = "HARDCOVER" | "PAPERBACK" | "MASS_MARKET" | "OTHER";
 
@@ -39,6 +40,9 @@ export interface BookSuggestion {
   // Set for Google Books results, which are single editions with no work
   // grouping; null for Open Library works (fetch editions separately).
   edition: EditionDetails | null;
+  // A genre suggested from the work's subjects (Open Library) or categories
+  // (Google Books), or null (issue #112). See suggestGenre in tagFields.ts.
+  genre: string | null;
 }
 
 export const MIN_SEARCH_LENGTH = 2;
@@ -116,10 +120,15 @@ interface OpenLibraryDoc {
   first_publish_year?: unknown;
   cover_i?: unknown;
   edition_count?: unknown;
+  subject?: unknown;
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
 async function searchOpenLibrary(query: string): Promise<BookSuggestion[] | null> {
-  const fields = "key,title,author_name,first_publish_year,cover_i,edition_count";
+  const fields = "key,title,author_name,first_publish_year,cover_i,edition_count,subject";
   const url = `${OPEN_LIBRARY}/search.json?q=${encodeURIComponent(query)}&fields=${fields}&limit=${SEARCH_LIMIT}`;
   const data = (await getJson(url)) as { docs?: OpenLibraryDoc[] } | null;
   if (!data || !Array.isArray(data.docs)) return null;
@@ -138,6 +147,7 @@ async function searchOpenLibrary(query: string): Promise<BookSuggestion[] | null
       coverUrl: openLibraryCoverUrl(doc.cover_i),
       editionCount: typeof doc.edition_count === "number" ? doc.edition_count : null,
       edition: null,
+      genre: suggestGenre(stringList(doc.subject)),
     });
   }
   return results;
@@ -151,6 +161,7 @@ interface GoogleVolume {
     publisher?: unknown;
     publishedDate?: unknown;
     printType?: unknown;
+    categories?: unknown;
     industryIdentifiers?: { type?: unknown; identifier?: unknown }[];
   };
 }
@@ -198,6 +209,7 @@ async function searchGoogleBooks(query: string): Promise<BookSuggestion[] | null
         formatLabel: null,
         coverUrl: null,
       },
+      genre: suggestGenre(stringList(info.categories)),
     });
   }
   return results;

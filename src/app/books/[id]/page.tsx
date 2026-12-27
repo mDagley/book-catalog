@@ -135,10 +135,11 @@ export default async function BookDetailPage({
                 "Not rated"
               )}
             </p>
-            {(book.genre || book.language || readDate) && (
+            {(book.genre || book.themes.length > 0 || book.language || readDate) && (
               <p className="text-sm text-foreground-muted">
                 {[
                   book.genre ? `Genre: ${book.genre}` : null,
+                  book.themes.length > 0 ? `Themes: ${book.themes.join(", ")}` : null,
                   book.language ? `Language: ${book.language}` : null,
                   readDate
                     ? `Read: ${formatDay(readDate.source === "manual" ? readDate.date.toISOString().slice(0, 10) : readDate.date)}${readDate.source === "abs" ? " (from Audiobookshelf)" : ""}`

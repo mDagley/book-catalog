@@ -7,6 +7,7 @@ import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { CoverCamera } from "@/components/CoverCamera";
 import { CoverPicker } from "@/components/CoverPicker";
 import { CopyFormFields } from "@/components/CopyFormFields";
+import { BookTagFields } from "@/components/BookTagFields";
 import { Button } from "@/components/ui/Button";
 // Safe to import in a client component: src/lib/isbn.ts is deliberately
 // Prisma-free (unlike src/lib/books.ts, which this used to duplicate).
@@ -21,6 +22,8 @@ interface LookupData {
   publisher: string;
   publishYear: string;
   coverUrl: string | null;
+  // A genre suggested from the lookup's subjects (issue #112), or "".
+  genre?: string;
 }
 
 interface ScanBookFormProps {
@@ -99,6 +102,12 @@ function ScanBookForm({ isbn, capturedImage, lookup, lookupNotice, onRetake }: S
         defaultPublishYear={state.values?.publishYear ?? lookup?.publishYear}
         defaultSpecialNotes={state.values?.specialNotes}
       />
+      <BookTagFields
+        key={`tags-${JSON.stringify(state.values)}`}
+        defaultGenre={state.values?.genre ?? lookup?.genre}
+        defaultThemes={state.values?.themes}
+        genreNote={!state.values && lookup?.genre ? "Suggested by the lookup; change or clear it." : null}
+      />
       {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
       <div className="flex gap-3">
         <Button type="submit" disabled={isPending} className="flex-1">
@@ -164,6 +173,7 @@ export function ScanAddForm() {
         publisher: data.publisher ?? "",
         publishYear: data.publishYear?.toString() ?? "",
         coverUrl: data.coverUrl ?? null,
+        genre: typeof data.genre === "string" ? data.genre : "",
       });
       // Only when EVERY field came back empty -- lookupIsbn's real-world
       // shape means a genuinely partial result (e.g. title present but no

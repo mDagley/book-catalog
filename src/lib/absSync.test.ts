@@ -99,8 +99,8 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Book One", author: "Author One", isbn: "111", narrator: null, duration: null, series: null },
-      { absItemId: "item-2", title: "Book Two", author: "Author Two", isbn: null, narrator: null, duration: null, series: null },
+      { absItemId: "item-1", title: "Book One", author: "Author One", isbn: "111", narrator: null, duration: null, series: null, genres: [] },
+      { absItemId: "item-2", title: "Book Two", author: "Author Two", isbn: null, narrator: null, duration: null, series: null, genres: [] },
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -135,7 +135,7 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "043965548X", narrator: null, duration: null, series: null },
+      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "043965548X", narrator: null, duration: null, series: null, genres: [] },
     ]);
   });
 
@@ -158,7 +158,7 @@ describe("fetchAbsLibraryItems", () => {
     const items = await fetchAbsLibraryItems("https://abs.example.com", "token", "lib1");
 
     expect(items).toEqual([
-      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "9780765326355", narrator: null, duration: null, series: null },
+      { absItemId: "item-1", title: "Some Book", author: "Some Author", isbn: "9780765326355", narrator: null, duration: null, series: null, genres: [] },
     ]);
   });
 
@@ -455,6 +455,61 @@ describe("syncAbsCache", () => {
     expect(byId.get(empty.id)).toMatchObject({ seriesName: "Test Abs Sync Saga", seriesPosition: 2.5 });
     expect(byId.get(cleared.id)).toMatchObject({ seriesName: null, seriesPosition: null });
     expect(byId.get(kept.id)).toMatchObject({ seriesName: "Typed Series", seriesPosition: 3 });
+  });
+
+  it("fills an empty genre and themes from Audiobookshelf's genres, but never hand-set tags (issue #112)", async () => {
+    const empty = await prisma.book.create({
+      data: {
+        title: "Test Abs Sync Untagged",
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "test-abs-tags-empty" } },
+      },
+    });
+    const manual = await prisma.book.create({
+      data: {
+        title: "Test Abs Sync Hand Cleared Tags",
+        tagsManual: true,
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "test-abs-tags-manual" } },
+      },
+    });
+    const kept = await prisma.book.create({
+      data: {
+        title: "Test Abs Sync Kept Genre",
+        genre: "Typed Genre",
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "test-abs-tags-kept" } },
+      },
+    });
+
+    mockLibrariesAndItems(
+      {
+        "audio-lib": [
+          {
+            id: "test-abs-tags-empty",
+            media: { metadata: { title: "Empty", genres: [" Test Abs Sync Fantasy ", "Test Abs Sync Dragons", 7] } },
+          },
+          { id: "test-abs-tags-manual", media: { metadata: { title: "Manual", genres: ["Should Not Apply"] } } },
+          { id: "test-abs-tags-kept", media: { metadata: { title: "Kept", genres: ["Other Genre", "Extra"] } } },
+        ],
+      },
+      [{ id: "audio-lib", name: "Panda Audiobooks" }],
+    );
+
+    await syncAbsCache("https://abs.example.com", "token");
+
+    const after = await prisma.book.findMany({
+      where: { id: { in: [empty.id, manual.id, kept.id] } },
+      select: { id: true, genre: true, themes: true, tagsManual: true },
+    });
+    const byId = new Map(after.map((b) => [b.id, b]));
+    expect(byId.get(empty.id)).toMatchObject({
+      genre: "Test Abs Sync Fantasy",
+      themes: ["Test Abs Sync Dragons"],
+      tagsManual: false,
+    });
+    expect(byId.get(manual.id)).toMatchObject({ genre: null, themes: [] });
+    expect(byId.get(kept.id)).toMatchObject({ genre: "Typed Genre", themes: [] });
   });
 
   it("marks a matching TBR item owned when a new Book is created from an ABS item", async () => {

@@ -65,6 +65,14 @@ export interface CatalogExportBook {
   physicalFormats: string[];
   ebookCopies: number;
   audiobookCopies: number;
+  genre: string | null;
+  themes: string[];
+}
+
+// Themes in one cell, separated by "; " (issue #112). The tag import reads
+// them back, splitting on semicolons or commas.
+export function themesCell(themes: readonly string[]): string {
+  return themes.join("; ");
 }
 
 export const CATALOG_HEADER = [
@@ -80,6 +88,8 @@ export const CATALOG_HEADER = [
   "audiobook_copies",
   "total_copies",
   "isbn",
+  "genre",
+  "themes",
 ] as const;
 
 // The formats a book is owned in, print first (in the copy form's order),
@@ -113,6 +123,8 @@ export function catalogCsv(books: readonly CatalogExportBook[]): string {
         b.audiobookCopies,
         print + b.ebookCopies + b.audiobookCopies,
         b.isbn,
+        b.genre,
+        themesCell(b.themes),
       ];
     }),
   );
@@ -126,6 +138,8 @@ export interface TbrExportItem {
   priority: string | null;
   releaseDate: Date | null;
   source: string;
+  genre: string | null;
+  themes: string[];
 }
 
 export const TBR_HEADER = [
@@ -136,6 +150,8 @@ export const TBR_HEADER = [
   "release_date",
   "added_in_app",
   "isbn",
+  "genre",
+  "themes",
 ] as const;
 
 export function tbrCsv(items: readonly TbrExportItem[]): string {
@@ -149,6 +165,8 @@ export function tbrCsv(items: readonly TbrExportItem[]): string {
       dateOnly(t.releaseDate),
       t.source === "MANUAL" ? "yes" : "no",
       t.isbn,
+      t.genre,
+      themesCell(t.themes),
     ]),
   );
 }
@@ -162,6 +180,8 @@ export interface ReadingExportEntry {
   finishedOn: Date | null;
   source: string | null;
   bookId: string | null;
+  genre: string | null;
+  themes: string[];
 }
 
 export const READING_HEADER = [
@@ -173,6 +193,8 @@ export const READING_HEADER = [
   "finished_date",
   "source",
   "catalog_book_id",
+  "genre",
+  "themes",
 ] as const;
 
 export function readingCsv(entries: readonly ReadingExportEntry[]): string {
@@ -187,6 +209,8 @@ export function readingCsv(entries: readonly ReadingExportEntry[]): string {
       dateOnly(e.finishedOn),
       e.source ? (READING_SOURCE_LABELS[e.source] ?? e.source) : "",
       e.bookId,
+      e.genre,
+      themesCell(e.themes),
     ]),
   );
 }
@@ -204,17 +228,17 @@ export const EXPORT_DESCRIPTIONS: Record<
 > = {
   catalog: {
     label: "Catalog",
-    what: "Every book you own, with its read status, rating, formats and copy counts.",
+    what: "Every book you own, with its read status, rating, formats, copy counts, genre and themes.",
     columns: CATALOG_HEADER,
   },
   tbr: {
     label: "TBR (not owned yet)",
-    what: "Every book on the TBR list that you don't own yet, as the TBR page shows it.",
+    what: "Every book on the TBR list that you don't own yet, as the TBR page shows it, with its genre and themes.",
     columns: TBR_HEADER,
   },
   reading: {
     label: "Reading tracker",
-    what: "Every reading tracker entry, with its status, rating (half stars as .5) and finished date.",
+    what: "Every reading tracker entry, with its status, rating (half stars as .5), finished date, genre and themes.",
     columns: READING_HEADER,
   },
 };

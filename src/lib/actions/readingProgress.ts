@@ -9,7 +9,7 @@ import {
   updateFinishedOnData,
   updateGenreLanguageData,
 } from "@/lib/readingProgress";
-import { stringField } from "@/lib/formData";
+import { optionalStringField, stringField } from "@/lib/formData";
 
 export async function updateReadStatus(bookId: string, formData: FormData): Promise<void> {
   const result = await updateReadStatusData(bookId, stringField(formData, "readStatus"));
@@ -57,6 +57,7 @@ export async function updateGenreLanguage(bookId: string, formData: FormData): P
     bookId,
     stringField(formData, "genre"),
     stringField(formData, "language"),
+    optionalStringField(formData, "themes"),
   );
   if ("error" in result) {
     redirect(`/books/${bookId}/edit?saved=genre-invalid`);
@@ -64,5 +65,6 @@ export async function updateGenreLanguage(bookId: string, formData: FormData): P
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
   revalidatePath("/stats");
+  revalidatePath("/books");
   redirect(`/books/${bookId}/edit?saved=genre-language`);
 }

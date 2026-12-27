@@ -13,7 +13,7 @@ import {
   type PreorderInput,
 } from "@/lib/preorders";
 import { stringField } from "@/lib/formData";
-import { tbrReturnUrl } from "@/lib/tbrReturnUrl";
+import { tbrReturnUrl, tbrViewFromForm } from "@/lib/tbrReturnUrl";
 
 export interface PreorderFormState {
   error?: string;
@@ -101,8 +101,7 @@ export async function toggleTbrCandidate(
   revalidatePreorderPages();
   redirect(
     tbrReturnUrl({
-      q: stringField(formData, "q"),
-      pending: stringField(formData, "pending"),
+      ...tbrViewFromForm(formData),
       saved,
     }),
   );

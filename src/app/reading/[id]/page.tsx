@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatThemes } from "@/lib/tagFields";
 import { notFound } from "next/navigation";
 import { Sticker, READING_STATUS_TONE } from "@/components/Kawaii";
 import { prisma } from "@/lib/prisma";
@@ -129,6 +130,8 @@ export default async function ReadingEntryPage({
             source: entry.source ?? "",
             finishedOn: dateInputValue(entry.finishedOn),
             notes: entry.notes ?? "",
+            genre: entry.genre ?? "",
+            themes: formatThemes(entry.themes),
           }}
         />
       </section>

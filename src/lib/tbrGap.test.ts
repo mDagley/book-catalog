@@ -8,6 +8,8 @@ import {
   recheckOwnedTbrItems,
   recomputeAllTbrOwnership,
   type TbrGapItem,
+  groupByGenre,
+  NO_GENRE_GROUP,
 } from "@/lib/tbrGap";
 
 afterEach(async () => {
@@ -268,9 +270,29 @@ describe("getTbrGap retailer matches", () => {
   });
 });
 
+describe("groupByGenre (issue #112)", () => {
+  function item(title: string, genre: string | null): TbrGapItem {
+    return { id: title, title, author: null, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, onListTwice: false, genre, themes: [], retailerMatches: [] };
+  }
+
+  it("groups by genre A to Z ignoring case, books with none last, keeping each group's order", () => {
+    const groups = groupByGenre([
+      item("B", "romance"),
+      item("A", null),
+      item("C", "Fantasy"),
+      item("D", "Romance"),
+    ]);
+    expect(groups.map((g) => [g.letter, g.items.map((i) => i.title)])).toEqual([
+      ["Fantasy", ["C"]],
+      ["romance", ["B", "D"]],
+      [NO_GENRE_GROUP, ["A"]],
+    ]);
+  });
+});
+
 describe("groupByInitial", () => {
   function item(title: string, author: string | null): TbrGapItem {
-    return { id: title, title, author, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, onListTwice: false, retailerMatches: [] };
+    return { id: title, title, author, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, onListTwice: false, genre: null, themes: [], retailerMatches: [] };
   }
 
   it("groups items by the uppercased first character of their sort key", () => {

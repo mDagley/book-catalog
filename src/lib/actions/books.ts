@@ -43,6 +43,8 @@ export async function createBookWithCopy(
       publisher: stringField(formData, "publisher"),
       publishYear: stringField(formData, "publishYear"),
       specialNotes: stringField(formData, "specialNotes"),
+      genre: stringField(formData, "genre"),
+      themes: stringField(formData, "themes"),
       coverImagePath,
       matchExistingTitle: stringField(formData, "fromLookup") === "1",
     });
@@ -91,6 +93,8 @@ export interface ScanFormState extends BookFormState {
     publisher: string;
     publishYear: string;
     specialNotes: string;
+    genre: string;
+    themes: string;
   };
 }
 
@@ -105,6 +109,8 @@ export async function createBookFromScan(
     publisher: stringField(formData, "publisher"),
     publishYear: stringField(formData, "publishYear"),
     specialNotes: stringField(formData, "specialNotes"),
+    genre: stringField(formData, "genre"),
+    themes: stringField(formData, "themes"),
   };
 
   const selectedCoverDataUrl = stringField(formData, "selectedCoverDataUrl");
@@ -137,6 +143,8 @@ export async function createBookFromScan(
     publisher: values.publisher,
     publishYear: values.publishYear,
     specialNotes: values.specialNotes,
+    genre: values.genre,
+    themes: values.themes,
     coverImagePath,
   });
 

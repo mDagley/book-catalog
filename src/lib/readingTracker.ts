@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import type { ReadingEntry } from "@prisma/client";
+import type { Prisma, ReadingEntry } from "@prisma/client";
+import { prepareTags, tagFilterWhere, type TagFilter } from "@/lib/tags";
 import { isTitleMatch, titleMatchScore } from "@/lib/matching";
 import { parseDateOnly } from "@/lib/preorderFields";
 import {
@@ -29,6 +30,24 @@ export interface ReadingEntryInput {
   source: string;
   finishedOn: string;
   notes: string;
+  // Genre and comma-separated themes (issue #112). Left out (as the imports
+  // do), an entry's tags stay as they are.
+  genre?: string;
+  themes?: string;
+}
+
+// The tag fields of an input, with the spelling already stored (see
+// src/lib/tags.ts), or {} when the input has none.
+async function readingTagData(
+  input: ReadingEntryInput,
+): Promise<{ genre?: string | null; themes?: string[] } | { error: string }> {
+  if (input.genre === undefined && input.themes === undefined) return {};
+  const tags = await prepareTags(input.genre ?? "", input.themes ?? "");
+  if ("error" in tags) return tags;
+  return {
+    ...(input.genre !== undefined ? { genre: tags.genre } : {}),
+    ...(input.themes !== undefined ? { themes: tags.themes } : {}),
+  };
 }
 
 interface ParsedReadingEntry {
@@ -97,9 +116,11 @@ export async function createReadingEntry(
 ): Promise<{ id: string; linked: boolean } | { error: string }> {
   const parsed = parseReadingEntryInput(input);
   if ("error" in parsed) return parsed;
+  const tags = await readingTagData(input);
+  if ("error" in tags) return tags;
   const book = findBook ? await findBook(parsed.title, parsed.author) : null;
   const created = await prisma.readingEntry.create({
-    data: { ...parsed, bookId: book?.id ?? null },
+    data: { ...parsed, ...tags, bookId: book?.id ?? null },
     select: { id: true },
   });
   return { id: created.id, linked: book !== null };
@@ -117,6 +138,8 @@ export async function updateReadingEntry(
 ): Promise<{ id: string; linked: boolean } | { error: string }> {
   const parsed = parseReadingEntryInput(input);
   if ("error" in parsed) return parsed;
+  const tags = await readingTagData(input);
+  if ("error" in tags) return tags;
   let bookId: string | undefined;
   if (findBook) {
     const current = await prisma.readingEntry.findUnique({
@@ -131,7 +154,7 @@ export async function updateReadingEntry(
       bookId = (await findBook(parsed.title, parsed.author))?.id;
     }
   }
-  const { count } = await prisma.readingEntry.updateMany({ where: { id }, data: parsed });
+  const { count } = await prisma.readingEntry.updateMany({ where: { id }, data: { ...parsed, ...tags } });
   if (count === 0) return { error: "That book is no longer in your reading tracker" };
   let linked = false;
   if (bookId) {
@@ -160,24 +183,41 @@ export type ReadingEntryWithBook = ReadingEntry & {
 // Reading, To Read and Did Not Finish books never show there.
 const NEEDS_RATING_WHERE = { status: "READ", rating: null } as const;
 
+// The reading tracker's sort choices: the view's own order (below), or by
+// genre A to Z with entries that have none last (issue #112).
+export const READING_SORT_VALUES = ["default", "genre"] as const;
+export type ReadingSort = (typeof READING_SORT_VALUES)[number];
+
+export function parseReadingSortParam(value: string | string[] | undefined): ReadingSort {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw === "genre" ? "genre" : "default";
+}
+
 // One status view, the Needs rating queue, or every status, most recently
 // changed first. Read books (and the Needs rating queue) come newest
-// finished first instead.
+// finished first instead. `options` narrows to a genre and/or theme (NO_TAG
+// for none yet) and can sort by genre instead (issue #112).
 export async function listReadingEntries(
   view: ReadingListView | null,
+  options: TagFilter & { sort?: ReadingSort } = {},
 ): Promise<ReadingEntryWithBook[]> {
-  const where =
+  const viewWhere: Prisma.ReadingEntryWhereInput =
     view === NEEDS_RATING_VIEW
       ? NEEDS_RATING_WHERE
       : view
         ? { status: view }
         : { status: { in: [...READING_STATUS_VALUES] } };
+  const tagWhere = tagFilterWhere(options) as Prisma.ReadingEntryWhereInput[];
+  const viewOrder: Prisma.ReadingEntryOrderByWithRelationInput[] =
+    view === "READ" || view === NEEDS_RATING_VIEW
+      ? [{ finishedOn: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }]
+      : [{ updatedAt: "desc" }];
   return prisma.readingEntry.findMany({
-    where,
+    where: tagWhere.length > 0 ? { AND: [viewWhere, ...tagWhere] } : viewWhere,
     orderBy:
-      view === "READ" || view === NEEDS_RATING_VIEW
-        ? [{ finishedOn: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }]
-        : [{ updatedAt: "desc" }],
+      options.sort === "genre"
+        ? [{ genre: { sort: "asc", nulls: "last" } }, { title: "asc" }, { id: "asc" }]
+        : viewOrder,
     include: { book: { select: { id: true, title: true } } },
   });
 }

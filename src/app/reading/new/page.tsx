@@ -36,6 +36,8 @@ export default async function NewReadingEntryPage({
           source: "",
           finishedOn: "",
           notes: "",
+          genre: "",
+          themes: "",
         }}
       />
     </main>
