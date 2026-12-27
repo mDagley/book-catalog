@@ -14,6 +14,7 @@ import {
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { resolveListingCover } from "@/lib/listingCover";
 import { mergeShelfTagsInto } from "@/lib/shelfTags";
+import { authorKey, authorKeysCompatible, type AuthorKey } from "@/lib/nameMatch";
 
 export interface DuplicateCandidate {
   id: string;
@@ -237,15 +238,31 @@ export async function findDuplicateBookGroups(
   // "Dungeon Crawler Carl" matches both "...The Graphic Novel Vol. 1" and
   // "...Volume Two", and a pair-only check let it pull both volumes into
   // one group.
+  //
+  // Each group also remembers the authors its books name, and two groups
+  // never join when any author on one side is plainly someone else than an
+  // author on the other: "Blood Song" by Anthony Ryan and "Blood Scion" by
+  // Deborah Falaye have close titles but are different books. Whole groups
+  // matter here too: a book with no author entered could otherwise bridge
+  // two books by different authors into one group. Slight differences in
+  // how one author is written (word order, initials, a co-author, a
+  // one-letter slip) still count as the same author -- see
+  // authorKeysCompatible in nameMatch.ts.
   const volumesByRoot = new Map<string, Set<string>>();
   const adaptationByRoot = new Map<string, boolean>();
+  const authorsByRoot = new Map<string, AuthorKey[]>();
   for (const c of candidates) {
     const volume = volumeNumber(c.title);
     volumesByRoot.set(c.id, new Set(volume === null ? [] : [volume]));
     adaptationByRoot.set(c.id, isAdaptation(c.title));
+    const key = authorKey(c.author);
+    authorsByRoot.set(c.id, key === null ? [] : [key]);
   }
   function canJoin(rootA: string, rootB: string): boolean {
     if (adaptationByRoot.get(rootA) !== adaptationByRoot.get(rootB)) return false;
+    const authorsA = authorsByRoot.get(rootA)!;
+    const authorsB = authorsByRoot.get(rootB)!;
+    if (!authorsA.every((a) => authorsB.every((b) => authorKeysCompatible(a, b)))) return false;
     const volumesA = volumesByRoot.get(rootA)!;
     const volumesB = volumesByRoot.get(rootB)!;
     if (volumesA.size === 0 || volumesB.size === 0) return true;
@@ -258,6 +275,7 @@ export async function findDuplicateBookGroups(
     if (rootA === rootB || !canJoin(rootA, rootB)) return;
     parent.set(rootA, rootB);
     for (const v of volumesByRoot.get(rootA)!) volumesByRoot.get(rootB)!.add(v);
+    authorsByRoot.get(rootB)!.push(...authorsByRoot.get(rootA)!);
   }
 
   // Tier 1: bucket every candidate under each of its titleForms() variants.
@@ -365,8 +383,9 @@ export async function findDuplicateBookGroups(
       // Already grouped by tier 1 (or a prior tier-2 match) -- no need to
       // spend a fuzzy comparison confirming what's already known.
       if (find(a.id) === find(b.id)) continue;
-      // Different volumes, or an adaptation and its novel, never group
-      // (see union()), so don't spend a fuzzy comparison on them.
+      // Different volumes, an adaptation and its novel, or books by
+      // different authors never group (see union()), so don't spend a
+      // fuzzy comparison on them.
       if (!canJoin(find(a.id), find(b.id))) continue;
 
       const entriesA = formEntriesFor(a);
