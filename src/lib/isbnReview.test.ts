@@ -126,13 +126,13 @@ describe("with the database", () => {
 
   // The shelf case from issue #137: a hardcover whose print copy was given
   // the audiobook's ISBN.
-  async function beartown(suffix = "Beartown", printIsbn: string | null = AUDIO) {
+  async function beartown(suffix = "Beartown", printIsbn: string | null = AUDIO, audio = AUDIO) {
     return prisma.book.create({
       data: {
         title: `${PREFIX} ${suffix}`,
-        isbn: AUDIO,
+        isbn: audio,
         copies: { create: { format: "HARDCOVER", isbn: printIsbn } },
-        audiobookCopies: { create: { absItemId: `test-isbn-review-${suffix}`, isbn: AUDIO } },
+        audiobookCopies: { create: { absItemId: `test-isbn-review-${suffix}`, isbn: audio } },
       },
       include: { copies: true },
     });
@@ -177,9 +177,10 @@ describe("with the database", () => {
 
   it("the ISBN upload replaces a wrong print ISBN and refuses the audiobook's", async () => {
     const b = await beartown("Upload");
-    const other = await beartown("Upload Other", null);
+    const otherAudio = "9780000000217";
+    const other = await beartown("Upload Other", null, otherAudio);
     const parsed = parseIsbnImportText(
-      `id,title,isbn\n${b.copies[0].id},Beartown,${HARDCOVER}\n${other.copies[0].id},Beartown,${AUDIO}\n`,
+      `id,title,isbn\n${b.copies[0].id},Beartown,${HARDCOVER}\n${other.copies[0].id},Us Against You,${otherAudio}\n`,
     );
     if ("error" in parsed) throw new Error(parsed.error);
 
