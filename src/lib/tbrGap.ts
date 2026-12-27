@@ -76,6 +76,13 @@ function reorderTokensByLastName(tokens: string[]): string {
   return rest ? `${lastName} ${rest}` : lastName;
 }
 
+// One person's "First [Middle] Last [Suffix]" name with the last name first
+// ("Ursula K. Le Guin" -> "Le Guin Ursula K."). Also used by the bookshelf's
+// author order (src/lib/bookshelf.ts).
+export function lastNameFirst(name: string): string {
+  return reorderTokensByLastName(name.trim().split(/\s+/).filter(Boolean));
+}
+
 // Reorders a "First [Middle] Last [Suffix]" author name to lead with the last
 // name (e.g. "Brandon Sanderson" -> "Sanderson Brandon"), so alphabetizing by
 // this string groups and sorts authors by last name -- the way a library

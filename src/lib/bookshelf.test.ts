@@ -181,6 +181,17 @@ describe("sorting the shelf", () => {
     expect(authorSortKey(null)).toBe("\uffff");
   });
 
+  it("gives equivalent ways of writing a name the same key", () => {
+    expect(authorSortKey("Le Guin, Ursula K.")).toBe(authorSortKey("Ursula K. Le Guin"));
+    expect(authorSortKey("Ursula K. Le Guin")).toBe("le guin ursula k.");
+    expect(authorSortKey("John Smith, Jr.")).toBe(authorSortKey("John Smith Jr."));
+    expect(authorSortKey("John Smith Jr.")).toBe("smith john jr.");
+    expect(authorSortKey("John Smith, Jr., Ph.D.")).toBe("smith john jr. ph.d.");
+    expect(authorSortKey("Neil Gaiman, Terry Pratchett")).toBe(authorSortKey("Neil Gaiman & Terry Pratchett"));
+    expect(authorSortKey("Jimenez, Abby")).toBe("jimenez abby");
+    expect(authorSortKey("Smith, Vanessa")).toBe("smith vanessa");
+  });
+
   it("ignores a leading article in titles", () => {
     expect(titleSortKey("The Hobbit")).toBe("hobbit");
     expect(titleSortKey("An Ember in the Ashes")).toBe("ember in the ashes");

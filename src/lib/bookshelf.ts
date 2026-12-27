@@ -2,6 +2,8 @@ import type { ReadStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { stringField } from "@/lib/formData";
 import { seriesKey } from "@/lib/seriesProgress";
+import { authorPeople } from "@/lib/readingTracker";
+import { lastNameFirst } from "@/lib/tbrGap";
 
 // The decoratable bookshelf view (/bookshelf, issue #107): every catalog
 // book as a spine on a cozy shelf, with decor the owner can swap whenever
@@ -228,23 +230,20 @@ export function showWhere(show: ShelfShow) {
   }
 }
 
-// "Mary Shelley" -> "shelley mary"; "Shelley, Mary" stays in that order, so
-// a shelf sorted by author groups each author's books by last name, the way
-// a real bookshelf is arranged. Books with no author go last.
+// The first author's name, last name first, lower case: "Mary Shelley" ->
+// "shelley mary", so a shelf sorted by author groups each author's books by
+// last name, the way a real bookshelf is arranged. Equivalent ways of
+// writing a name get the same key: "Le Guin, Ursula K." and "Ursula K. Le
+// Guin" (people split as in the reading tracker), "John Smith, Jr." and
+// "John Smith Jr." (suffixes and particles as on /tbr), and co-authors
+// joined by "&", "and", ";" or a comma. Books with no author go last.
+const SUFFIX_AFTER_COMMA =
+  /,\s*(?=(?:jr|sr|ii|iii|iv|v|ph\.?\s?d|md|esq)\.?\s*(?:[,;&]|\band\b|$))/gi;
+
 export function authorSortKey(author: string | null): string {
-  // The first of several authors ("A & B", "A and B", "A; B").
-  const name = (author ?? "").split(/\s*(?:&|;|\band\b)\s*/i)[0]?.trim() ?? "";
-  if (!name) return "\uffff";
-  if (name.includes(",")) {
-    return name
-      .split(",")
-      .map((part) => part.trim())
-      .join(" ")
-      .toLowerCase();
-  }
-  const parts = name.split(/\s+/);
-  const last = parts.pop() ?? "";
-  return [last, ...parts].join(" ").toLowerCase();
+  const first = authorPeople((author ?? "").replace(SUFFIX_AFTER_COMMA, " "))[0];
+  if (!first) return "\uffff";
+  return lastNameFirst(first).toLowerCase();
 }
 
 // Titles sort without a leading "The", "A" or "An", like a library.
