@@ -151,11 +151,18 @@ async function findSourceBook(
   tx: Prisma.TransactionClient,
   source: ShelfItemSource,
   sourceId: string,
-): Promise<{ title: string; author: string | null } | null> {
+): Promise<{ title: string; author: string | null; catalogBookId: string | null } | null> {
   const select = { title: true, author: true } as const;
-  if (source === "book") return tx.book.findUnique({ where: { id: sourceId }, select });
-  if (source === "tbr") return tx.goodreadsTbrItem.findUnique({ where: { id: sourceId }, select });
-  return tx.readingEntry.findUnique({ where: { id: sourceId }, select });
+  if (source === "book") {
+    const book = await tx.book.findUnique({ where: { id: sourceId }, select });
+    return book && { ...book, catalogBookId: sourceId };
+  }
+  if (source === "tbr") {
+    const row = await tx.goodreadsTbrItem.findUnique({ where: { id: sourceId }, select });
+    return row && { ...row, catalogBookId: null };
+  }
+  const entry = await tx.readingEntry.findUnique({ where: { id: sourceId }, select: { ...select, bookId: true } });
+  return entry && { title: entry.title, author: entry.author, catalogBookId: entry.bookId };
 }
 
 // Locks a shelf's row until the transaction ends, so two Adds or Moves on
@@ -189,8 +196,13 @@ export async function addToShelf(
       if (!book) return { error: "book-not-found" } as const;
 
       const link = sourceLink(source, sourceId);
+      // The same catalog book counts once, whether it was added as the
+      // catalog book or as a reading tracker entry linked to it.
+      const sameCatalogBook = book.catalogBookId
+        ? [{ bookId: book.catalogBookId }, { readingEntry: { bookId: book.catalogBookId } }]
+        : [];
       const existing = await tx.curatedShelfItem.findFirst({
-        where: { shelfId, ...link },
+        where: { shelfId, OR: [link, ...sameCatalogBook] },
         select: { id: true },
       });
       if (existing) return { error: "duplicate" } as const;
@@ -225,14 +237,16 @@ export async function addToShelf(
 
 // Takes a book off a shelf. Returns the shelf it was on, or null when it
 // was already gone.
+// Holds the shelf's lock, so it can't take away a book that a Move on the
+// same shelf is swapping.
 export async function removeShelfItem(itemId: string): Promise<string | null> {
-  const item = await prisma.curatedShelfItem.findUnique({
-    where: { id: itemId },
-    select: { shelfId: true },
+  return prisma.$transaction(async (tx) => {
+    const item = await tx.curatedShelfItem.findUnique({ where: { id: itemId }, select: { shelfId: true } });
+    if (!item) return null;
+    await lockShelf(tx, item.shelfId);
+    const result = await tx.curatedShelfItem.deleteMany({ where: { id: itemId } });
+    return result.count > 0 ? item.shelfId : null;
   });
-  if (!item) return null;
-  const result = await prisma.curatedShelfItem.deleteMany({ where: { id: itemId } });
-  return result.count > 0 ? item.shelfId : null;
 }
 
 // Swaps a book with the one above or below it on its shelf. Returns the
@@ -264,33 +278,6 @@ export async function moveShelfItem(itemId: string, direction: "up" | "down"): P
     }
     return item.shelfId;
   });
-}
-
-// When duplicate catalog books are merged (mergeBooksData in
-// src/lib/duplicates.ts), their places on shelves move to the kept book.
-// A shelf can hold a book once, so where a shelf ends up with the kept book
-// more than once, only one place stays: the kept book's own, or else the
-// one nearest the top of the list. Returns the ids of the places to delete before the rest are
-// moved to the kept book.
-export function shelfPlacesToDropOnMerge(
-  places: { id: string; shelfId: string; bookId: string | null; position: number }[],
-  keepId: string,
-): string[] {
-  const byShelf = new Map<string, typeof places>();
-  for (const place of places) {
-    const list = byShelf.get(place.shelfId) ?? [];
-    list.push(place);
-    byShelf.set(place.shelfId, list);
-  }
-  const drop: string[] = [];
-  for (const list of byShelf.values()) {
-    if (list.length < 2) continue;
-    const keeper =
-      list.find((place) => place.bookId === keepId) ??
-      list.reduce((best, place) => (place.position < best.position ? place : best));
-    for (const place of list) if (place.id !== keeper.id) drop.push(place.id);
-  }
-  return drop;
 }
 
 // One book as a shelf page shows it.
@@ -350,7 +337,11 @@ export function toShelfItemView(item: ItemWithLinks): ShelfItemView {
       ...base,
       coverImagePath: item.tbrItem.coverImagePath,
       source: "tbr",
-      href: `/tbr?q=${encodeURIComponent(item.tbrItem.title)}`,
+      // The TBR page lists only books not owned yet, so an owned one opens
+      // a catalog search instead.
+      href: item.tbrItem.owned
+        ? `/?q=${encodeURIComponent(item.tbrItem.title)}`
+        : `/tbr?q=${encodeURIComponent(item.tbrItem.title)}`,
       status: null,
       owned: item.tbrItem.owned,
       finished: false,
@@ -487,14 +478,18 @@ export async function searchShelfCandidates(shelfId: string, query: string): Pro
       where: match,
       orderBy,
       take: PICK_SEARCH_LIMIT,
-      select: { id: true, title: true, author: true, status: true },
+      select: { id: true, title: true, author: true, status: true, bookId: true },
     }),
     prisma.curatedShelfItem.findMany({
       where: { shelfId },
-      select: { bookId: true, tbrItemId: true, readingEntryId: true },
+      select: { bookId: true, tbrItemId: true, readingEntryId: true, readingEntry: { select: { bookId: true } } },
     }),
   ]);
-  const onBook = new Set(onShelf.map((i) => i.bookId).filter(Boolean));
+  // Catalog books on the shelf, added directly or through a linked reading
+  // tracker entry (see addToShelf).
+  const onBook = new Set(
+    onShelf.flatMap((i) => [i.bookId, i.readingEntry?.bookId]).filter((id): id is string => Boolean(id)),
+  );
   const onTbr = new Set(onShelf.map((i) => i.tbrItemId).filter(Boolean));
   const onReading = new Set(onShelf.map((i) => i.readingEntryId).filter(Boolean));
   return {
@@ -523,7 +518,7 @@ export async function searchShelfCandidates(shelfId: string, query: string): Pro
       author: r.author,
       status: r.status,
       owned: null,
-      alreadyOnShelf: onReading.has(r.id),
+      alreadyOnShelf: onReading.has(r.id) || (r.bookId !== null && onBook.has(r.bookId)),
     })),
   };
 }

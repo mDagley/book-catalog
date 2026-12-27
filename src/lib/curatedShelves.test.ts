@@ -14,7 +14,6 @@ import {
   parseShelfInput,
   removeShelfItem,
   searchShelfCandidates,
-  shelfPlacesToDropOnMerge,
   shelfReturnUrl,
   updateSeasonalShelf,
 } from "@/lib/curatedShelves";
@@ -241,6 +240,32 @@ describe("the short list", () => {
   });
 });
 
+describe("one catalog book, one place", () => {
+  it("counts a reading tracker entry linked to a catalog book as that book", async () => {
+    const shelfId = await makeShelf();
+    const book = await makeBook(`${PREFIX} Piranesi`);
+    const entry = await prisma.readingEntry.create({ data: { title: `${PREFIX} Piranesi`, bookId: book.id } });
+
+    expect(await addToShelf(shelfId, "book", book.id)).toEqual({ ok: true });
+    expect(await addToShelf(shelfId, "reading", entry.id)).toEqual({ error: "duplicate" });
+
+    const other = await makeShelf(`${PREFIX} Other way round`);
+    expect(await addToShelf(other, "reading", entry.id)).toEqual({ ok: true });
+    expect(await addToShelf(other, "book", book.id)).toEqual({ error: "duplicate" });
+
+    const results = await searchShelfCandidates(shelfId, `${PREFIX} Piranesi`);
+    expect(results.books.map((r) => r.alreadyOnShelf)).toEqual([true]);
+    expect(results.reading.map((r) => r.alreadyOnShelf)).toEqual([true]);
+  });
+
+  it("links an owned TBR book to a catalog search, since the TBR page lists only unowned ones", async () => {
+    const shelfId = await makeShelf();
+    const owned = await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Owned One`, owned: true } });
+    await addToShelf(shelfId, "tbr", owned.id);
+    expect((await getShelf(shelfId))!.items[0].href).toBe(`/?q=${encodeURIComponent(`${PREFIX} Owned One`)}`);
+  });
+});
+
 describe("searchShelfCandidates", () => {
   it("finds matches in all three places and marks the ones already on the shelf", async () => {
     const shelfId = await makeShelf();
@@ -299,15 +324,18 @@ describe("shelves and concurrent changes", () => {
 });
 
 describe("merging duplicate catalog books", () => {
-  it("picks which place a shelf keeps", () => {
-    const places = [
-      { id: "p1", shelfId: "s1", bookId: "merge1", position: 1 },
-      { id: "p2", shelfId: "s1", bookId: "keep", position: 4 },
-      { id: "p3", shelfId: "s2", bookId: "merge1", position: 5 },
-      { id: "p4", shelfId: "s2", bookId: "merge2", position: 2 },
-      { id: "p5", shelfId: "s3", bookId: "merge2", position: 1 },
-    ];
-    expect(shelfPlacesToDropOnMerge(places, "keep").sort()).toEqual(["p1", "p3"]);
+  it("keeps the place nearest the top when only merged-away books were on a shelf", async () => {
+    const shelfId = await makeShelf(`${PREFIX} Merge both`);
+    const keep = await makeBook(`${PREFIX} Frankenstein`);
+    const first = await makeBook(`${PREFIX} Frankenstein (1818)`);
+    const other = await makeBook(`${PREFIX} Carmilla`);
+    const second = await makeBook(`${PREFIX} Frankenstein (Norton)`);
+    for (const book of [first, other, second]) await addToShelf(shelfId, "book", book.id);
+
+    expect(await mergeBooksData(keep.id, [first.id, second.id])).toEqual({ ok: true });
+
+    const items = (await getShelf(shelfId))!.items;
+    expect(items.map((i) => i.href)).toEqual([`/books/${keep.id}`, `/books/${other.id}`]);
   });
 
   it("moves shelf places to the kept book and keeps one per shelf", async () => {
