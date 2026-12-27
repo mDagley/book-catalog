@@ -215,6 +215,9 @@ export default async function TbrGapPage({
           <Link href="/preorders" className="text-sm text-link underline">
             Preorders
           </Link>
+          <Link href="/tbr/coming-soon" className="text-sm text-link underline">
+            Coming soon
+          </Link>
           <Link href="/up-next" className="text-sm text-link underline">
             Up next (short list)
           </Link>

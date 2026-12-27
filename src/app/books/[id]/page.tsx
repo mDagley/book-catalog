@@ -19,6 +19,7 @@ import { describeLabelledIsbn, labelledBookIsbns } from "@/lib/editions";
 import { READ_STATUS_LABELS, ratingStars } from "@/components/ReadingProgressFields";
 import { bookReadDate } from "@/lib/readDate";
 import { SavedNotice } from "@/components/SavedNotice";
+import { describeFormatProgress, statusShowsProgress } from "@/lib/formatProgressFields";
 import { toggleBookCandidate } from "@/lib/actions/preorders";
 import { OPEN_STATUSES, PREORDER_STATUS_LABELS, formatDateOnly } from "@/lib/preorderFields";
 import {
@@ -50,7 +51,13 @@ export default async function BookDetailPage({
       preorders: { orderBy: { createdAt: "desc" } },
       readingEntries: {
         orderBy: { updatedAt: "desc" },
-        select: { id: true, status: true, rating: true },
+        select: {
+          id: true,
+          status: true,
+          rating: true,
+          // The format updated last (issue #111).
+          progress: { orderBy: { updatedAt: "desc" }, take: 1 },
+        },
       },
     },
   });
@@ -228,6 +235,9 @@ export default async function BookDetailPage({
                   {entry.rating !== null &&
                     readingStatusTakesRating(entry.status) &&
                     `, ${entry.rating} of 5`}
+                  {entry.progress[0] &&
+                    statusShowsProgress(entry.status) &&
+                    `, ${describeFormatProgress(entry.progress[0])}`}
                 </Link>
               </li>
             ))}
