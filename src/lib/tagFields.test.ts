@@ -39,11 +39,11 @@ describe("parseTagInput", () => {
 });
 
 describe("tagsFromLabels", () => {
-  it("keeps each label whole, the first as the genre", () => {
-    expect(tagsFromLabels([" Fiction ", "Mystery, Thriller & Suspense", "fiction", ""])).toEqual({
-      genre: "Fiction",
-      themes: ["Mystery, Thriller & Suspense"],
-    });
+  it("keeps each label whole, the first as the genre, with separators written as slashes", () => {
+    const tags = tagsFromLabels([" Fiction ", "Mystery, Thriller & Suspense", "fiction", "", "A;B"]);
+    expect(tags).toEqual({ genre: "Fiction", themes: ["Mystery / Thriller & Suspense", "A / B"] });
+    // A theme reads back as itself through a form field.
+    expect(splitThemes(formatThemes(tags.themes))).toEqual(tags.themes);
   });
 
   it("drops labels too long for a tag and caps the themes", () => {

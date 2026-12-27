@@ -110,9 +110,10 @@ export function TagImportForm({
   const [state, formAction, isPending] = useActionState(action, {});
   const [text, setText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
-  // Controlled, so the choice survives the form reset after Preview and
-  // Apply runs with the same setting the preview showed.
+  // Controlled, so both choices survive the form reset after Preview and
+  // Apply runs with the same list and setting the preview showed.
   const [onlyEmpty, setOnlyEmpty] = useState(true);
+  const [list, setList] = useState<string>("catalog");
   const tooBig = new TextEncoder().encode(text).length > MAX_TEXT_BYTES;
 
   async function onFile(event: React.ChangeEvent<HTMLInputElement>) {
@@ -136,7 +137,8 @@ export function TagImportForm({
           <select
             id="tag-import-list"
             name="list"
-            defaultValue={state.list ?? "catalog"}
+            value={list}
+            onChange={(event) => setList(event.target.value)}
             className={fieldClass}
           >
             {LIST_OPTIONS.map((opt) => (

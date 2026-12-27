@@ -510,8 +510,8 @@ describe("syncAbsCache", () => {
     const byId = new Map(after.map((b) => [b.id, b]));
     expect(byId.get(empty.id)).toMatchObject({
       genre: "Test Abs Sync Fantasy",
-      // A label with a comma stays one theme.
-      themes: ["Test Abs Sync Dragons, Wyverns & More"],
+      // A label with a comma stays one theme, its comma written as a slash.
+      themes: ["Test Abs Sync Dragons / Wyverns & More"],
       tagsManual: false,
     });
     expect(byId.get(manual.id)).toMatchObject({ genre: null, themes: [] });

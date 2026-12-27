@@ -67,13 +67,16 @@ export function parseTagInput(rawGenre: string, rawThemes: string): ParsedTags |
 }
 
 // Tags from a list of labels that each stand whole (Audiobookshelf's
-// genres), not from typed text: a label with a comma stays one tag. Labels
-// too long for a tag are dropped, repeats kept once, and themes capped.
+// genres), not from typed text: a label with a comma stays one tag, with its
+// commas and semicolons written as " / " ("Mystery, Thriller & Suspense"
+// becomes "Mystery / Thriller & Suspense"), since forms and CSV files
+// separate themes with them and a theme must read back as itself. Labels too
+// long for a tag are dropped, repeats kept once, and themes capped.
 export function tagsFromLabels(labels: readonly string[]): ParsedTags {
   const seen = new Set<string>();
   const clean: string[] = [];
   for (const label of labels) {
-    const tag = cleanTag(label);
+    const tag = cleanTag(label.replace(/\s*[,;]+\s*/g, " / ").replace(/^\/\s*|\s*\/$/g, ""));
     if (!tag || seen.has(tag.toLowerCase())) continue;
     seen.add(tag.toLowerCase());
     clean.push(tag);
