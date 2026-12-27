@@ -30,13 +30,18 @@ export function ReadingNav({
   current,
   counts,
 }: {
-  current: ReadingListView | "all" | "new" | "import" | "stats" | null;
+  current: ReadingListView | "all" | "new" | "import" | "stats" | "days" | null;
   counts?: Record<ReadingListView, number>;
 }) {
   const startStatus: ReadingStatusValue | null =
     current === NEEDS_RATING_VIEW
       ? "READ"
-      : current && current !== "all" && current !== "new" && current !== "import" && current !== "stats"
+      : current &&
+          current !== "all" &&
+          current !== "new" &&
+          current !== "import" &&
+          current !== "stats" &&
+          current !== "days"
         ? current
         : null;
   const withCount = (label: string, view: ReadingListView) =>
@@ -66,6 +71,7 @@ export function ReadingNav({
       label: "Add a book",
     },
     { key: "import", href: "/reading/import", label: "Import many" },
+    { key: "days", href: "/reading/days", label: "Reading days" },
     { key: "stats", href: "/reading/stats", label: "Diversity stats" },
   ];
   return (

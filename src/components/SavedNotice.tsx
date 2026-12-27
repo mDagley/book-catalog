@@ -59,6 +59,20 @@ export const SAVED_MESSAGES = {
   "reading-progress": "Saved. Your progress was updated.",
   "reading-progress-cleared": "Cleared. That format's progress was removed.",
   "reading-progress-none": "Nothing was changed. That format had no progress saved.",
+  "timer-started": "Started. The reading timer is running for this book.",
+  "timer-already-running":
+    "Nothing was started. The reading timer is already running, so stop it before timing another session.",
+  "timer-not-started": "Nothing was started. Check the format, or the book may no longer be in your reading tracker.",
+  "timer-stopped": "Saved. The timer stopped and the session was added to your reading days.",
+  "timer-stopped-progress":
+    "Saved. The timer stopped, the session was added to your reading days, and your progress was updated.",
+  "timer-stopped-progress-not-saved":
+    "Saved. The timer stopped and the session was added to your reading days, but your progress wasn't updated.",
+  "timer-discarded": "Discarded. The timer stopped and no time was saved.",
+  "timer-not-running": "Nothing was changed. The timer wasn't running.",
+  "session-added": "Saved. The session was added to your reading days.",
+  "session-removed": "Removed. That session is no longer in your reading days.",
+  "session-not-found": "Nothing was removed. That session was already gone.",
   "author-details": "Saved. The author's details were updated.",
   "reading-saved-linked":
     "Saved. The reading tracker entry was updated and is now linked to the same book in your catalog. Your catalog was not changed.",

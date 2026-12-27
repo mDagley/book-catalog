@@ -401,6 +401,38 @@ export default function HelpPage() {
         </p>
       </section>
 
+      <section className={sectionClass} aria-labelledby="reading-timer">
+        <h2 id="reading-timer" className={h2Class}>
+          Time a reading session, and see your reading days
+        </h2>
+        <p>
+          Open the book&apos;s page from <code>/reading</code>. Under <strong>Reading timer</strong>, pick
+          the format and press <strong>Start the timer</strong>. Only one timer runs at a time, across
+          every book, and it keeps running if the page is closed. To stop it, come back to the same
+          book&apos;s page and press <strong>Stop and save</strong>. <strong>Time read</strong> is
+          optional: leave it blank to save the time the timer ran, or type how long you read (such as
+          45m or 1:15) if you stopped a while ago. A timer that ran more than 16 hours needs a time
+          typed in. The page, percent or time listened under it is optional too; when filled in, it
+          updates that format&apos;s progress, as <strong>Save progress</strong> does.{" "}
+          <strong>Discard this timer</strong> stops it without saving any time.
+        </p>
+        <p>
+          To add time read without the timer, open <strong>Read without the timer? Add the time</strong>{" "}
+          on the book&apos;s page, pick the format and day, type the time read, and press{" "}
+          <strong>Add the time</strong>. Each session is listed on the book&apos;s page with{" "}
+          <strong>Remove</strong>. Sessions never change the book&apos;s status or anything in the
+          catalog.
+        </p>
+        <p>
+          <code>/reading/days</code> shows every day with reading: timed and added sessions plus
+          Audiobookshelf listening. It shows days and time read this week and this month, how many days
+          and weeks in a row you&apos;ve read lately, a calendar of the last 12 weeks, your longest runs,
+          and recent sessions. Today not read yet never ends a run. Days, Audiobookshelf listening
+          included, follow the time zone of the browser the timer was last started in. Time timed on a
+          book while Audiobookshelf was also logging that book counts once.
+        </p>
+      </section>
+
       <section className={sectionClass} aria-labelledby="reading-import">
         <h2 id="reading-import" className={h2Class}>
           Add many books to the reading tracker at once (import)
