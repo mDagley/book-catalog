@@ -458,17 +458,17 @@ img.decor-card-picture {
   align-items: center;
   justify-content: flex-end;
 }
-.spine-flat {
+.spine.spine-flat {
   border-bottom: 1.5px solid rgba(74, 63, 69, 0.4);
   border-radius: 2px 4px 4px 2px;
 }
-.spine-flat .spine-title {
+.spine.spine-flat .spine-title {
   writing-mode: horizontal-tb;
   max-height: none;
   max-width: calc(100% - 0.6rem);
   font-size: 0.6rem;
 }
-.spine-flat .spine-ribbon {
+.spine.spine-flat .spine-ribbon {
   top: auto;
   right: -9px;
   bottom: 22%;
@@ -476,8 +476,8 @@ img.decor-card-picture {
   height: 7px;
   clip-path: polygon(0 0, 100% 0, 78% 50%, 100% 100%, 0 100%);
 }
-.spine-flat:hover,
-.spine-flat:focus-visible {
+.spine.spine-flat:hover,
+.spine.spine-flat:focus-visible {
   transform: translateX(4px);
 }
 .spine {
@@ -556,7 +556,9 @@ img.decor-card-picture {
 @media (prefers-reduced-motion: reduce) {
   .spine,
   .spine:hover,
-  .spine:focus-visible {
+  .spine:focus-visible,
+  .spine.spine-flat:hover,
+  .spine.spine-flat:focus-visible {
     transition: none;
     transform: none;
   }

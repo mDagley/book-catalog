@@ -105,7 +105,13 @@ function DecorCard({
           <summary className="cursor-pointer text-link underline">
             Edit<span className="sr-only"> {decor.label}</span>
           </summary>
-          <form action={updateDecorAsset} className="mt-2 space-y-2">
+          {/* Keyed by the saved values, so a bulk on/off or another save
+              resets the fields instead of a later Save undoing it. */}
+          <form
+            key={`${decor.label}:${decor.tags.join(",")}:${entry.onShelf}`}
+            action={updateDecorAsset}
+            className="mt-2 space-y-2"
+          >
             <ViewFields {...view} />
             <input type="hidden" name="asset" value={entry.ref} />
             <label className="flex flex-col gap-1">

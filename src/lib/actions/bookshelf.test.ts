@@ -120,6 +120,8 @@ describe("bookshelf decor actions (database)", () => {
     const saved = await getBookshelfDecor();
     expect(new Set(saved.hiddenPieces)).toEqual(new Set(["cat", "panda", "crystal", "teacup"]));
     expect(saved.finish).toBe("birch");
+    // Shuffle never writes back the amount it read, so the saved "few" stays.
+    expect(saved.density).toBe("few");
   });
 
   it("puts every piece on the shelf or takes every one off", async () => {

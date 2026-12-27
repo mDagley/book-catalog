@@ -148,7 +148,8 @@ export async function importDecorFiles(files: readonly File[], batchTags: string
     }
     const { label, tags } = labelFromFilename(file.name);
     try {
-      await prisma.decorAsset.create({ data: { label, filename, tags: mergeDecorTags(tags, extra) } });
+      // The typed tags first, so they always fit under the limit.
+      await prisma.decorAsset.create({ data: { label, filename, tags: mergeDecorTags(extra, tags) } });
     } catch (e) {
       await deleteDecorImage(filename);
       throw e;

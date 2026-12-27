@@ -149,9 +149,17 @@ describe("decor pictures and the upload route (files and database)", () => {
     expect(result).toEqual({ added: 1, skipped: [{ name: "evil.png", reason: "not a PNG, JPEG or WebP picture" }] });
     const [saved] = await listDecorAssets();
     expect(saved.label).toBe("Lotus candle");
-    expect(saved.tags).toEqual(["cozy", "botanical", "spring"]);
+    expect(saved.tags).toEqual(["spring", "cozy", "botanical"]);
     expect(saved.onShelf).toBe(true);
     expect(await readdir(decorDir())).toEqual([saved.filename]);
+  });
+
+  it("keeps the typed tags when the file name already has ten", async () => {
+    const tags = Array.from({ length: 10 }, (_, i) => `t${i}`).join(", ");
+    await importDecorFiles([new File([PNG], `Jar [${tags}].png`, { type: "image/png" })], "botanical");
+    const [saved] = await listDecorAssets();
+    expect(saved.tags).toHaveLength(MAX_DECOR_TAGS);
+    expect(saved.tags[0]).toBe("botanical");
   });
 
   it("takes a multipart upload, sends the browser back to the collection, and serves the picture", async () => {
@@ -165,7 +173,7 @@ describe("decor pictures and the upload route (files and database)", () => {
 
     const [saved] = await listDecorAssets();
     expect(saved.label).toBe("Ring box");
-    expect(saved.tags).toEqual(["cute", "treasure"]);
+    expect(saved.tags).toEqual(["treasure", "cute"]);
 
     const served = await GET(new Request(`http://localhost/api/decor/${saved.filename}`), {
       params: Promise.resolve({ filename: saved.filename }),

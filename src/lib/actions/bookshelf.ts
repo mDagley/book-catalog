@@ -15,6 +15,7 @@ import {
   setHiddenPieces,
   setPieceHidden,
   shelfHref,
+  shuffleBookshelfDecor,
   updateBookshelfDecor,
 } from "@/lib/bookshelf";
 import {
@@ -65,10 +66,8 @@ export async function saveDecor(formData: FormData): Promise<void> {
 
 // A new random arrangement of the same pieces, stacks and plaques.
 export async function shuffleDecor(formData: FormData): Promise<void> {
-  const current = await getBookshelfDecor();
   // Shuffling an empty shelf brings decor back at the usual amount.
-  const density = current.density === "none" ? "some" : current.density;
-  await updateBookshelfDecor({ density, seed: newSeed(current.seed) });
+  await shuffleBookshelfDecor(newSeed((await getBookshelfDecor()).seed));
   revalidateShelf();
   redirect(backToShelf(formData, "bookshelf-shuffled"));
 }

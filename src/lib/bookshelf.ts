@@ -245,6 +245,20 @@ export async function setPieceHidden(pieceId: string, hidden: boolean): Promise<
     WHERE id = 'main'`;
 }
 
+// Saves a new arrangement seed. An empty shelf (no decor) comes back at the
+// usual amount; any other amount stays as stored, worked out in the same
+// statement so a look saved at the same moment isn't undone.
+export async function shuffleBookshelfDecor(seed: number): Promise<void> {
+  if (!isSeed(seed)) return;
+  await ensureDecorRow();
+  await prisma.$executeRaw`
+    UPDATE "BookshelfDecor"
+    SET "seed" = ${seed},
+        "density" = CASE WHEN "density" = 'none' THEN 'some' ELSE "density" END,
+        "updatedAt" = now()
+    WHERE id = 'main'`;
+}
+
 // Replaces the list of built-in pieces taken off the shelf.
 export async function setHiddenPieces(pieceIds: readonly string[]): Promise<void> {
   const { hiddenPieces } = normalizeDecor({ hiddenPieces: pieceIds });
