@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { describeEdition, findCoverByTitle, isFoundCoverUrl, scoreResult, searchTitle } from "@/lib/coverSearch";
+import { describeEdition, findCoverByTitle, isFoundCoverUrl, scoreResult, searchTitle, surnameLast } from "@/lib/coverSearch";
 
 const originalFetch = global.fetch;
 
@@ -46,15 +46,40 @@ describe("scoreResult", () => {
     ).toBeNull();
   });
 
-  it("is low with no author to compare, or a volume the result doesn't name", () => {
+  it("is low with no author to compare", () => {
     expect(scoreResult({ title: "The Deep", author: null }, { title: "The Deep", authors: ["Rivers Solomon"] })).toMatchObject({
       confidence: "low",
     });
+  });
+});
+
+describe("scoreResult, review fixes", () => {
+  it("refuses another book that shares a series name before the colon", () => {
     expect(
       scoreResult(
-        { title: "Lore Olympus: Volume Two", author: "Rachel Smythe" },
-        { title: "Lore Olympus: Volume", authors: ["Rachel Smythe"] },
+        { title: "Mistborn: The Final Empire", author: "Brandon Sanderson" },
+        { title: "Mistborn: The Well of Ascension", authors: ["Brandon Sanderson"] },
       ),
+    ).toBeNull();
+  });
+
+  it("only starts ticked on the same full title", () => {
+    expect(
+      scoreResult({ title: "Mistborn", author: "Brandon Sanderson" }, { title: "Mistborn: The Final Empire", authors: ["Brandon Sanderson"] }),
+    ).toMatchObject({ confidence: "low" });
+  });
+
+  it("matches a surname-first catalog author", () => {
+    expect(surnameLast("Jemisin, N. K.")).toBe("N. K. Jemisin");
+    expect(surnameLast("Gaiman, Neil and Pratchett, Terry")).toBe("Gaiman, Neil and Pratchett, Terry");
+    expect(
+      scoreResult({ title: "The Fifth Season", author: "Jemisin, N. K." }, { title: "The Fifth Season", authors: ["N. K. Jemisin"] }),
+    ).toMatchObject({ confidence: "high" });
+  });
+
+  it("keeps a real volume marker unticked when the result names none", () => {
+    expect(
+      scoreResult({ title: "Wings of Fire, Book 2", author: "Tui T. Sutherland" }, { title: "Wings of Fire", authors: ["Tui T. Sutherland"] }),
     ).toMatchObject({ confidence: "low" });
   });
 });

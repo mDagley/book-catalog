@@ -15,8 +15,6 @@ const SEARCH_LIMIT = 5;
 
 // Below this title score a result is treated as some other book.
 export const MIN_TITLE_SCORE = 75;
-// At or above this (with a matching author) a find starts ticked.
-export const HIGH_TITLE_SCORE = 92;
 
 export interface FoundEdition {
   title: string | null;
@@ -121,6 +119,29 @@ interface Scored {
   score: number;
 }
 
+// A trailing Goodreads series note, "(Series, #1)": the series position,
+// not a volume of the book itself.
+const SERIES_NOTE = /\s*\([^()]*#\s*\d+(?:\.\d+)?\s*\)\s*$/;
+
+function withoutSeriesNote(title: string): string {
+  return title.replace(SERIES_NOTE, "").trim() || title.trim();
+}
+
+function subtitleOf(title: string): string | null {
+  const index = title.indexOf(":");
+  return index >= 0 ? title.slice(index + 1).trim() || null : null;
+}
+
+// "Jemisin, N. K." as "N. K. Jemisin", so a surname-first catalog author
+// matches Open Library's order. Names with more than one comma, or that
+// list several people, are left as they are.
+export function surnameLast(name: string | null): string | null {
+  if (!name) return name;
+  const match = /^\s*([^,]+?)\s*,\s*([^,]+?)\s*$/.exec(name);
+  if (!match || /\s(?:and|&)\s|;/i.test(name)) return name;
+  return `${match[2]} ${match[1]}`;
+}
+
 // How well one search result fits the book, or null when it's some other
 // book. Pure, so it's tested on its own.
 export function scoreResult(
@@ -128,27 +149,42 @@ export function scoreResult(
   result: { title: string; authors: string[] },
 ): { confidence: "high" | "low"; score: number } | null {
   const wanted = searchTitle(book.title);
+  const own = withoutSeriesNote(book.title);
   // Volume 2's cover on volume 1 would look right at a glance and be wrong.
-  if (haveDifferentVolumes(book.title, result.title) || haveDifferentVolumes(wanted, result.title)) return null;
+  if ([book.title, own, wanted].some((title) => haveDifferentVolumes(title, result.title))) return null;
   // A graphic novel or manga edition is a different book from the novel.
   if (isAdaptation(book.title) !== isAdaptation(result.title)) return null;
-  const exact = sameFullTitle(wanted, result.title) || sameFullTitle(book.title, result.title);
+  // Two different subtitles are two books, however alike the rest:
+  // "Mistborn: The Final Empire" isn't "Mistborn: The Well of Ascension".
+  const theirSubtitle = subtitleOf(result.title);
+  if (
+    theirSubtitle !== null &&
+    [own, wanted].some((title) => {
+      const ours = subtitleOf(title);
+      return ours !== null && !sameFullTitle(ours, theirSubtitle);
+    })
+  ) {
+    return null;
+  }
+  const exact = [book.title, own, wanted].some((title) => sameFullTitle(title, result.title));
   const titleScore = exact ? 100 : titleMatchScore(wanted, result.title);
   if (titleScore < MIN_TITLE_SCORE) return null;
-  const authorFit = book.author
+  const author = surnameLast(book.author);
+  const authorFit = author
     ? result.authors.reduce<boolean | null>((fit, name) => {
-        const match = authorsMatch(book.author, name);
+        const match = authorsMatch(author, surnameLast(name));
         return fit === true || match === true ? true : fit === false || match === false ? false : null;
       }, null)
     : null;
   // A different author named on both sides means a different book, however
   // close the title (many books share a title).
   if (authorFit === false) return null;
-  // A book that names its volume ("Vol. 3") matched to a result that names
-  // none could be any volume, so it's offered unticked. (A series note,
-  // "(Series, #1)", isn't the volume of the book itself.)
-  const volumeUnclear = volumeNumber(wanted) !== null && volumeNumber(result.title) === null;
-  const confidence = authorFit === true && titleScore >= HIGH_TITLE_SCORE && !volumeUnclear ? "high" : "low";
+  // A book that names its volume ("Vol. 3", "Book 2") matched to a result
+  // that names none could be any volume, so it's offered unticked.
+  const volumeUnclear = volumeNumber(own) !== null && volumeNumber(result.title) === null;
+  // Only the same full title and author start ticked; a near title (a
+  // shared series name, a missing subtitle) waits for a tick.
+  const confidence = authorFit === true && exact && !volumeUnclear ? "high" : "low";
   return { confidence, score: titleScore + (authorFit === true ? 10 : 0) };
 }
 
@@ -173,7 +209,8 @@ export async function findCoverByTitle(book: { title: string; author: string | n
   if (!title) return { status: "no_match" };
   const fields = "key,title,author_name,first_publish_year,cover_i,cover_edition_key";
   const params = new URLSearchParams({ title, fields, limit: String(SEARCH_LIMIT) });
-  if (book.author?.trim()) params.set("author", book.author.trim());
+  const author = surnameLast(book.author?.trim() || null);
+  if (author) params.set("author", author);
   const result = await getJson(`${OPEN_LIBRARY}/search.json?${params.toString()}`);
   if (!result.ok) return { status: "failed" };
   const docs = (result.data as { docs?: unknown } | null)?.docs;

@@ -19,6 +19,7 @@ import { catalogLookupIsbn } from "@/lib/catalogCovers";
 import { bookHasIsbnWhere } from "@/lib/editions";
 import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import { toCsv } from "@/lib/csvExport";
+import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import type { BackfillList } from "@/lib/coverBackfill";
 
 export const MAX_ISBN_IMPORT_ROWS = 5000;
@@ -118,34 +119,50 @@ async function loadTargets(list: BackfillList, ids: string[]): Promise<Map<strin
 }
 
 // The catalog book (other than this row's own) that already has this ISBN.
-async function isbnOwner(isbn: string, exceptBookId: string | null): Promise<string | null> {
-  const book = await prisma.book.findFirst({
+async function isbnOwner(
+  db: Pick<typeof prisma, "book">,
+  isbn: string,
+  exceptBookId: string | null,
+): Promise<string | null> {
+  const book = await db.book.findFirst({
     where: { AND: [bookHasIsbnWhere(isbn), ...(exceptBookId ? [{ id: { not: exceptBookId } }] : [])] },
     select: { title: true },
   });
   return book?.title ?? null;
 }
 
-async function saveIsbn(
-  list: BackfillList,
-  target: Target,
-  isbn: string,
-): Promise<"saved" | "gone" | "conflict"> {
-  const where = { id: target.id, isbn: target.isbn };
-  const { count } =
-    list === "catalog"
-      ? await prisma.physicalCopy.updateMany({ where, data: { isbn } })
-      : // A new ISBN gets its own cover lookup.
-        await prisma.goodreadsTbrItem.updateMany({
-          where: { ...where, owned: false },
-          data: { isbn, coverCheckedAt: null, coverFetchFailureReason: null },
-        });
-  if (count > 0) return "saved";
-  const stillThere =
-    list === "catalog"
-      ? await prisma.physicalCopy.count({ where: { id: target.id } })
-      : await prisma.goodreadsTbrItem.count({ where: { id: target.id, owned: false } });
-  return stillThere > 0 ? "conflict" : "gone";
+type SaveResult = "saved" | "gone" | "conflict" | { owner: string };
+
+// The ownership check and the write happen together under a lock on the
+// ISBN, so two imports running at once can't both give it to different
+// books.
+async function saveIsbn(list: BackfillList, target: Target, isbn: string): Promise<SaveResult> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`isbn:${isbn}`}))) AS lock`;
+    const owner = await isbnOwner(tx, isbn, target.bookId);
+    if (owner) return { owner };
+    const where = { id: target.id, isbn: target.isbn };
+    const { count } =
+      list === "catalog"
+        ? await tx.physicalCopy.updateMany({ where, data: { isbn } })
+        : // A new ISBN gets its own cover lookup.
+          await tx.goodreadsTbrItem.updateMany({
+            where: { ...where, owned: false },
+            data: { isbn, coverCheckedAt: null, coverFetchFailureReason: null },
+          });
+    if (count > 0) return "saved";
+    const stillThere =
+      list === "catalog"
+        ? await tx.physicalCopy.count({ where: { id: target.id } })
+        : await tx.goodreadsTbrItem.count({ where: { id: target.id, owned: false } });
+    return stillThere > 0 ? "conflict" : "gone";
+  });
+}
+
+function ownerError(list: BackfillList, owner: string): string {
+  return list === "catalog"
+    ? `This ISBN is already on "${owner}" in the catalog.`
+    : `This ISBN is on "${owner}" in the catalog, so this book may already be owned.`;
 }
 
 // Checks every row; with commit, saves the ones that change something.
@@ -214,16 +231,9 @@ export async function runIsbnImport(
       report.errors.push({ line: row.line, id: row.id, error: `Same ISBN as line ${earlier.line}, a different book.` });
       continue;
     }
-    const owner = await isbnOwner(isbn, target.bookId);
+    const owner = await isbnOwner(prisma, isbn, target.bookId);
     if (owner) {
-      report.errors.push({
-        line: row.line,
-        id: row.id,
-        error:
-          list === "catalog"
-            ? `This ISBN is already on "${owner}" in the catalog.`
-            : `This ISBN is on "${owner}" in the catalog, so this book may already be owned.`,
-      });
+      report.errors.push({ line: row.line, id: row.id, error: ownerError(list, owner) });
       continue;
     }
     takenInFile.set(isbn, { line: row.line, key });
@@ -238,8 +248,18 @@ export async function runIsbnImport(
         report.changedMeanwhile.push({ line: row.line, id: row.id });
         continue;
       }
+      if (typeof result === "object") {
+        report.errors.push({ line: row.line, id: row.id, error: ownerError(list, result.owner) });
+        continue;
+      }
     }
     report.changed.push(change);
+  }
+  // ISBNs decide which books the Duplicates page offers to merge, and its
+  // groups are saved, so they're worked out again after a catalog change
+  // (as editing a copy's ISBN does).
+  if (options.commit && list === "catalog" && report.changed.length > 0) {
+    await refreshDuplicateGroupsCache();
   }
   return report;
 }
@@ -294,11 +314,13 @@ export async function buildIsbnFillCsv(list: BackfillList): Promise<{ csv: strin
     return { csv: toCsv(CATALOG_ISBN_HEADER, rows), rows: rows.length };
   }
   const items = await prisma.goodreadsTbrItem.findMany({
-    where: { owned: false, coverImagePath: null, OR: [{ isbn: null }, { isbn: "" }] },
+    where: { owned: false, coverImagePath: null },
     select: { id: true, title: true, author: true, isbn: true },
     orderBy: [{ title: "asc" }, { id: "asc" }],
   });
-  const rows = items.map((item) => [item.id, item.title, item.author, item.isbn]);
+  // A junk value ("unknown", a cut-off number) counts as no ISBN, as the
+  // import treats it.
+  const rows = items.filter((item) => !item.isbn || !isValidIsbn(item.isbn)).map((item) => [item.id, item.title, item.author, item.isbn]);
   return { csv: toCsv(TBR_ISBN_HEADER, rows), rows: rows.length };
 }
 

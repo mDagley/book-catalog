@@ -112,4 +112,14 @@ describe("buildIsbnFillCsv", () => {
     expect(csv).not.toContain("Has Isbn");
     expect(csv).not.toContain("Has Cover");
   });
+
+  it("lists to-buy rows with no ISBN or a junk one", async () => {
+    const blank = await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} TBR Blank` } });
+    const junk = await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} TBR Junk`, isbn: "unknown" } });
+    await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} TBR Good`, isbn: "9780765326355" } });
+    const { csv } = await buildIsbnFillCsv("tbr");
+    expect(csv).toContain(blank.id);
+    expect(csv).toContain(junk.id);
+    expect(csv).not.toContain("TBR Good");
+  });
 });

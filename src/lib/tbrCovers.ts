@@ -52,7 +52,9 @@ export async function fetchMissingTbrCovers(): Promise<void> {
     // the race, the other run's write stands and the file we just saved is
     // unreferenced, so it's deleted rather than left on disk.
     const { count } = await prisma.goodreadsTbrItem.updateMany({
-      where: { id: item.id, coverCheckedAt: null },
+      // The ISBN too: if it was changed while the lookup ran (the ISBN fill,
+      // issue #125), this result is for the old edition and is dropped.
+      where: { id: item.id, coverCheckedAt: null, isbn: item.isbn },
       data: {
         coverCheckedAt: new Date(),
         coverFetchFailureReason: failureReason,

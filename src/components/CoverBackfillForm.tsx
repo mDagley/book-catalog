@@ -277,8 +277,8 @@ export function CoverBackfillForm({
         </Button>
       </form>
       {state.found && (
-        // A new find starts with fresh ticks.
-        <FindView key={JSON.stringify(state.found.proposals.map((p) => p.targetId))} found={state.found} formAction={formAction} isPending={isPending} />
+        // A new find (or a changed cover or confidence) starts with fresh ticks.
+        <FindView key={JSON.stringify(state.found.proposals.map((p) => [p.targetId, p.cover.coverUrl, p.cover.confidence]))} found={state.found} formAction={formAction} isPending={isPending} />
       )}
       {state.saved && <SaveView saved={state.saved} />}
       <StatusView list={statusList} status={status} />
