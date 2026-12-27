@@ -187,6 +187,9 @@ export function ScanAddForm() {
         <Link href="/books/new" className="mt-4 inline-block text-sm text-link underline">
           Enter manually instead
         </Link>
+        <Link href="/books/shelf-scan" className="mt-4 ml-4 inline-block text-sm text-link underline">
+          Add a whole shelf from a photo
+        </Link>
       </div>
     );
   }
