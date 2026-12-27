@@ -1,0 +1,227 @@
+import { sortSeriesMembers } from "@/lib/series";
+
+// Where the owner stands in each series in the catalog (issue #105): the
+// books in reading order, how many are read, what's next and which books
+// were passed over.
+//
+// Deliberately Prisma-free, like src/lib/series.ts, so every rule here is a
+// pure function with its own tests. src/app/series/page.tsx loads the books
+// and hands them in.
+//
+// Only catalog books count: series name and number live on Book (parsed from
+// Goodreads titles, read from Audiobookshelf, or set by hand on a book's
+// edit page). Reading tracker entries that aren't linked to a catalog book
+// have no series field, so they can't be placed in a series. The catalog may
+// not hold every book of a series, so "3 of 5 read" means 3 of the 5 books
+// of it in the catalog.
+
+type ReadStatusValue = "TO_READ" | "READING" | "READ" | "DID_NOT_FINISH" | "ON_HOLD";
+
+// Where one book of a series stands. "unread" covers To Read and no status.
+export type SeriesBookState = "read" | "reading" | "on_hold" | "dnf" | "unread";
+
+export const SERIES_BOOK_STATE_LABELS: Record<SeriesBookState, string> = {
+  read: "Read",
+  reading: "Reading",
+  on_hold: "On hold",
+  dnf: "Did not finish",
+  unread: "Not read",
+};
+
+export interface SeriesBookInput {
+  id: string;
+  title: string;
+  author: string | null;
+  seriesName: string | null;
+  seriesPosition: number | null;
+  readStatus: ReadStatusValue | null;
+  rating: number | null;
+  // Reading tracker entries linked to this book.
+  readingEntries: { status: ReadStatusValue; rating: number | null }[];
+}
+
+export interface SeriesBook {
+  id: string;
+  title: string;
+  author: string | null;
+  seriesPosition: number | null;
+  state: SeriesBookState;
+  rating: number | null;
+  // Unread, numbered, and earlier in the series than a book the owner has
+  // read, is reading, paused or gave up on.
+  skipped: boolean;
+  // The next unread book after the furthest one the owner got to.
+  isNext: boolean;
+}
+
+// in_progress: started and still has unread books (or one being read).
+// not_started: no book read, being read, paused or given up on.
+// finished: every book is read or given up on, so nothing is left to read.
+export type SeriesStage = "in_progress" | "not_started" | "finished";
+
+export interface SeriesProgress {
+  // Lower-case trimmed name, the grouping key.
+  key: string;
+  // Anchor id on /series, also used by the book page's link.
+  slug: string;
+  name: string;
+  books: SeriesBook[];
+  total: number;
+  read: number;
+  // Books being read right now, in series order.
+  current: SeriesBook[];
+  next: SeriesBook | null;
+  skipped: SeriesBook[];
+  // Average of the ratings the series' books have, null when none do.
+  averageRating: number | null;
+  ratedCount: number;
+  stage: SeriesStage;
+  // True when no book of the series has a number, so order is by title and
+  // nothing can count as skipped.
+  unnumbered: boolean;
+}
+
+// The book's own read status, or a linked reading tracker entry, whichever is
+// furthest along: a book counts as read when either says Read. The tracker
+// keeps its own status and never changes the book's (see ReadingEntry in
+// prisma/schema.prisma), so both are checked here.
+export function seriesBookState(
+  readStatus: ReadStatusValue | null,
+  entryStatuses: ReadStatusValue[],
+): SeriesBookState {
+  const all = [readStatus, ...entryStatuses];
+  if (all.includes("READ")) return "read";
+  if (all.includes("READING")) return "reading";
+  if (all.includes("ON_HOLD")) return "on_hold";
+  if (all.includes("DID_NOT_FINISH")) return "dnf";
+  return "unread";
+}
+
+// The book's own rating, else the first linked tracker entry's.
+export function seriesBookRating(input: Pick<SeriesBookInput, "rating" | "readingEntries">): number | null {
+  if (input.rating !== null) return input.rating;
+  const rated = input.readingEntries.find((e) => e.rating !== null);
+  return rated ? rated.rating : null;
+}
+
+export function seriesKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+// Anchor id for a series on /series. Letters and digits only, so the id is
+// safe in a URL fragment whatever the series name holds.
+export function seriesSlug(name: string): string {
+  const slug = seriesKey(name)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `series-${slug || "untitled"}`;
+}
+
+// Books the owner has got to: read, reading, paused or given up on.
+function isTouched(state: SeriesBookState): boolean {
+  return state !== "unread";
+}
+
+// Works out one series from its books (already known to share a series).
+export function buildSeriesProgress(name: string, inputs: SeriesBookInput[]): SeriesProgress {
+  const ordered = sortSeriesMembers(
+    inputs.map((input) => ({
+      id: input.id,
+      title: input.title,
+      author: input.author,
+      seriesPosition: input.seriesPosition,
+      state: seriesBookState(
+        input.readStatus,
+        input.readingEntries.map((e) => e.status),
+      ),
+      rating: seriesBookRating(input),
+    })),
+  );
+
+  // The furthest numbered book the owner got to. Un-numbered books sort
+  // last, so they never make earlier books count as skipped.
+  let furthest = -1;
+  ordered.forEach((book, index) => {
+    if (book.seriesPosition !== null && isTouched(book.state)) furthest = index;
+  });
+
+  let nextIndex = -1;
+  for (let i = furthest + 1; i < ordered.length; i++) {
+    if (ordered[i].state === "unread") {
+      nextIndex = i;
+      break;
+    }
+  }
+
+  const books: SeriesBook[] = ordered.map((book, index) => ({
+    ...book,
+    skipped: book.state === "unread" && book.seriesPosition !== null && index < furthest,
+    isNext: index === nextIndex,
+  }));
+
+  const read = books.filter((b) => b.state === "read").length;
+  const ratings = books.map((b) => b.rating).filter((r): r is number => r !== null);
+  const averageRating =
+    ratings.length > 0 ? Math.round((ratings.reduce((sum, r) => sum + r, 0) / ratings.length) * 10) / 10 : null;
+
+  const anyTouched = books.some((b) => isTouched(b.state));
+  const allDone = books.every((b) => b.state === "read" || b.state === "dnf");
+  const stage: SeriesStage = !anyTouched ? "not_started" : allDone ? "finished" : "in_progress";
+
+  return {
+    key: seriesKey(name),
+    slug: seriesSlug(name),
+    name,
+    books,
+    total: books.length,
+    read,
+    current: books.filter((b) => b.state === "reading"),
+    next: nextIndex === -1 ? null : books[nextIndex],
+    skipped: books.filter((b) => b.skipped),
+    averageRating,
+    ratedCount: ratings.length,
+    stage,
+    unnumbered: books.every((b) => b.seriesPosition === null),
+  };
+}
+
+// Groups catalog books into series by name, ignoring case and spaces at the
+// ends (like /stats), and works out each one. Books with no series name are
+// left out. The shown name is the spelling most of the series' books use,
+// ties going to the first alphabetically.
+export function groupSeries(inputs: SeriesBookInput[]): SeriesProgress[] {
+  const groups = new Map<string, SeriesBookInput[]>();
+  for (const input of inputs) {
+    const name = input.seriesName?.trim();
+    if (!name) continue;
+    const key = seriesKey(name);
+    const group = groups.get(key);
+    if (group) group.push(input);
+    else groups.set(key, [input]);
+  }
+
+  const series: SeriesProgress[] = [];
+  for (const group of groups.values()) {
+    const spellings = new Map<string, number>();
+    for (const input of group) {
+      const name = input.seriesName!.trim();
+      spellings.set(name, (spellings.get(name) ?? 0) + 1);
+    }
+    const [name] = [...spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    series.push(buildSeriesProgress(name, group));
+  }
+  series.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+
+  // Two names that differ only in punctuation ("Wings & Fire", "Wings Fire")
+  // would share an anchor; the later one gets a number so every id on the
+  // page stays unique.
+  const usedSlugs = new Map<string, number>();
+  for (const s of series) {
+    const seen = usedSlugs.get(s.slug) ?? 0;
+    usedSlugs.set(s.slug, seen + 1);
+    if (seen > 0) s.slug = `${s.slug}-${seen + 1}`;
+  }
+  return series;
+}
