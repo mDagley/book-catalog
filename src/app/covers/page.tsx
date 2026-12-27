@@ -62,7 +62,7 @@ export default async function CoversPage() {
         </Link>
       </div>
       <p className="mb-4 text-sm text-foreground-muted">
-        Counts only. Nothing on this page looks up or changes a cover. Every 30 minutes the app
+        Counts only. Nothing on this page itself looks up or changes a cover. Every 30 minutes the app
         looks up covers on Open Library for up to 25 to-buy books and up to 25 catalog books that
         have an ISBN and no cover.{" "}
         {report.uploadsFolder === "found"
@@ -71,6 +71,24 @@ export default async function CoversPage() {
             ? "The uploads folder wasn't found, so every saved cover file is missing."
             : "The uploads folder couldn't be read, so this page can't tell whether saved cover files are still there."}
       </p>
+      <TicketCard as="div" className="mb-6 p-3 text-sm">
+        <h2 className="font-semibold text-foreground-strong">Fill in missing covers</h2>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          <li>
+            <Link href="/covers/backfill" className="text-link underline">
+              Find covers by title
+            </Link>{" "}
+            for books with no ISBN, or none Open Library has a cover for. You check each cover
+            before it&apos;s saved.
+          </li>
+          <li>
+            <Link href="/covers/isbns" className="text-link underline">
+              Fill in ISBNs from a spreadsheet
+            </Link>
+            , and the lookup above fetches their covers.
+          </li>
+        </ul>
+      </TicketCard>
       <CoverList title="Catalog" report={report.catalog} unit="Books" />
       <CoverList title="To-buy list" report={report.toBuy} unit="Not yet owned" />
       <section className="mb-6">

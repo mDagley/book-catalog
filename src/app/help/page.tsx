@@ -194,7 +194,11 @@ export default function HelpPage() {
             <Link href="/stats" className="text-link underline">Stats page</Link> counts finished
             books by year and month from it. Its{" "}
             <Link href="/covers" className="text-link underline">Missing covers</Link> page counts
-            books and to-buy rows with no cover, grouped by why, and changes nothing. Genre, themes and
+            books and to-buy rows with no cover, grouped by why, and changes nothing. From there,{" "}
+            <Link href="/covers/backfill" className="text-link underline">Find covers by title</Link>{" "}
+            searches Open Library for books with no ISBN and saves only the covers you tick, and{" "}
+            <Link href="/covers/isbns" className="text-link underline">Fill in ISBNs</Link> takes a
+            spreadsheet of ISBNs so the cover lookup can find the rest. Genre, themes and
             language (name=&quot;genre&quot;, name=&quot;themes&quot; and name=&quot;language&quot;)
             are free text, saved together with one Save button. See{" "}
             <a href="#tags" className="text-link underline">Genres and themes</a>.

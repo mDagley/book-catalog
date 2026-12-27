@@ -153,6 +153,13 @@ model PhysicalCopy {
   coverCheckedAt          DateTime?
   coverCheckedIsbn        String?
   coverFetchFailureReason String?
+  // Set on a book's oldest print copy when the title-and-author cover search
+  // (src/lib/coverBackfill.ts, issue #125) has looked at the book. The
+  // result is no_match (nothing found), skipped (a cover was found and left
+  // unticked) or saved, so each "Find covers" run moves on to books it
+  // hasn't looked at yet.
+  coverSearchedAt         DateTime?
+  coverSearchResult       String?
   // This edition's own ISBN (see Book.isbn).
   isbn           String?
   createdAt      DateTime @default(now())
@@ -262,6 +269,9 @@ model GoodreadsTbrItem {
   coverImagePath          String?
   coverCheckedAt          DateTime?
   coverFetchFailureReason String?
+  // The title-and-author cover search (issue #125), as on PhysicalCopy.
+  coverSearchedAt         DateTime?
+  coverSearchResult       String?
   lastSyncedAt            DateTime  @default(now())
   owned                   Boolean   @default(false)
   // See TbrSource. Existing rows all came from Goodreads, hence the default.
