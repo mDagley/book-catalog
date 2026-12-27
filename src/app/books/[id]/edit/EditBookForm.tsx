@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { updateBook, updateSeries } from "@/lib/actions/books";
 import type { BookFormState } from "@/lib/books";
-import { BookFormFields } from "@/components/BookFormFields";
+import { BOOK_LEVEL_ISBN_HINT, BookFormFields } from "@/components/BookFormFields";
 import { Button } from "@/components/ui/Button";
 
 const initialState: BookFormState = {};
@@ -48,6 +48,8 @@ export function EditBookForm({
           defaultTitle={defaultTitle}
           defaultAuthor={defaultAuthor}
           defaultIsbn={defaultIsbn}
+          isbnLabel="Book-level ISBN"
+          isbnHint={BOOK_LEVEL_ISBN_HINT}
         />
         {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
         <Button type="submit" disabled={isPending} className="w-full">

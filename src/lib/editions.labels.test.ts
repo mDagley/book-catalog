@@ -19,9 +19,9 @@ describe("labelledBookIsbns", () => {
     ]);
   });
 
-  it("marks a main ISBN that no copy carries", () => {
+  it("marks a book-level ISBN that no copy carries", () => {
     const [only] = labelledBookIsbns({ isbn: "9780000000009", copies: [{ isbn: null, format: "OTHER" }] });
-    expect(describeLabelledIsbn(only)).toBe("9780000000009 (main ISBN)");
+    expect(describeLabelledIsbn(only)).toBe("9780000000009 (book-level, on no copy)");
   });
 
   it("does not repeat a format for two copies of the same edition", () => {

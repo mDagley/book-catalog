@@ -40,11 +40,22 @@ model Book {
   id        String         @id @default(cuid())
   title     String
   author    String?
-  // The book's main ISBN. Each edition you own keeps its own ISBN on its
-  // copy row (PhysicalCopy/EbookCopy/AudiobookCopy.isbn), so this is no
-  // longer the only ISBN a book can have: every ISBN match checks this AND
-  // the copies' ISBNs (see src/lib/editions.ts).
+  // The book-level ISBN, kept from before each copy had its own (issue
+  // #137). Each copy you own carries its own format's ISBN on its row
+  // (PhysicalCopy/EbookCopy/AudiobookCopy.isbn), and that is the ISBN that
+  // describes the copy: this one is never used as a print copy's ISBN when
+  // it belongs to an ebook or audiobook copy (see catalogLookupIsbn), and
+  // is only moved onto a copy when it's clear which copy it describes (see
+  // placeBookIsbn in src/lib/isbnReview.ts). Every ISBN match still checks
+  // this AND the copies' ISBNs (see src/lib/editions.ts).
   isbn      String?
+  // Why this book's ISBNs need a look, worked out whenever ISBNs change
+  // (refreshIsbnReview in src/lib/isbnReview.ts): "unplaced" (the book-level
+  // ISBN above is on none of its copies), "print_has_audiobook_isbn" or
+  // "print_has_ebook_isbn" (a print copy carries the same ISBN as one of
+  // the book's audiobook or ebook copies, so it's that format's ISBN, not
+  // the print edition's). Empty when nothing needs a look. Listed at /isbns.
+  isbnReview String[]    @default([])
   createdAt DateTime       @default(now())
   copies    PhysicalCopy[]
 

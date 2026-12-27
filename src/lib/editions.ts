@@ -101,8 +101,8 @@ export function labelledBookIsbns(book: BookWithFormatIsbns): LabelledIsbn[] {
   return bookIsbns(book).map((isbn) => ({ isbn, formats: formatsByIsbn.get(isbn) ?? [] }));
 }
 
-// "978... (Hardcover, Ebook)"; an ISBN no copy carries is the book's main
-// ISBN and says so.
+// "978... (Hardcover, Ebook)"; an ISBN no copy carries is the book-level
+// ISBN, which describes no copy (issue #137), and says so.
 export function describeLabelledIsbn({ isbn, formats }: LabelledIsbn): string {
-  return `${isbn} (${formats.length > 0 ? formats.join(", ") : "main ISBN"})`;
+  return `${isbn} (${formats.length > 0 ? formats.join(", ") : "book-level, on no copy"})`;
 }

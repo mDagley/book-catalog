@@ -243,6 +243,35 @@ describe("duplicates with editions", () => {
     expect(await mergeBooksData(keep.id, [gone.id])).toEqual({ ok: true });
     expect((await prisma.book.findUniqueOrThrow({ where: { id: keep.id } })).isbn).toBe("9780000000295");
   });
+
+  // Issue #137: the old merge put the ISBN on every blank copy of every
+  // format, which is how print copies ended up with audiobook ISBNs.
+  it("never puts a merged-away book's ISBN on a print and an audiobook copy at once", async () => {
+    const keep = await prisma.book.create({
+      data: { title: `${PREFIX} Merge Keep Fmt`, copies: { create: { format: "HARDCOVER", isbn: "9780000000325" } } },
+    });
+    const gone = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Merge Gone Fmt`,
+        isbn: "9780000000332",
+        copies: { create: { format: "PAPERBACK" } },
+        audiobookCopies: { create: { absItemId: "test-editions-merge-fmt-audio" } },
+      },
+    });
+
+    expect(await mergeBooksData(keep.id, [gone.id])).toEqual({ ok: true });
+
+    const book = await prisma.book.findUniqueOrThrow({
+      where: { id: keep.id },
+      include: { copies: true, audiobookCopies: true },
+    });
+    // Not clear which copy it describes, so it stays a book-level ISBN,
+    // listed for a look.
+    expect(book.isbn).toBe("9780000000332");
+    expect(book.copies.map((c) => c.isbn).sort((a, b) => (a ?? "").localeCompare(b ?? ""))).toEqual([null, "9780000000325"]);
+    expect(book.audiobookCopies.map((c) => c.isbn)).toEqual([null]);
+    expect(book.isbnReview).toEqual(["unplaced"]);
+  });
 });
 
 function mockAbs(

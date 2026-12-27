@@ -9,6 +9,7 @@ import { parseAbsSeriesName, parseSeriesFromTitle, type AbsSeries } from "@/lib/
 import { canonicalizeTags, getTagVocabulary, tagsFromLabels } from "@/lib/tags";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { BOOK_ISBNS_SELECT, bookIsbns } from "@/lib/editions";
+import { refreshIsbnReview } from "@/lib/isbnReview";
 import { applyAbsHistory, fetchAbsHistory, type AbsHistory } from "@/lib/absHistory";
 
 // Per-request limit for calls to the Audiobookshelf server. Generous for a
@@ -694,6 +695,12 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
   if (history) {
     await applyAbsHistory(history);
   }
+
+  // Ebook and audiobook ISBNs may have been filled in or corrected above,
+  // which changes which books' ISBNs need a look (issue #137). The
+  // scheduled sync doesn't refresh the duplicate groups, so this is done
+  // here rather than left to refreshDuplicateGroupsCache.
+  await refreshIsbnReview();
 
   return { synced };
 }

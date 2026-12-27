@@ -5,6 +5,7 @@ import { deleteCoverImage } from "@/lib/coverStorage";
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
+import { printIsbnProblem } from "@/lib/isbnReview";
 
 export interface CopyFormState {
   error?: string;
@@ -43,6 +44,10 @@ export async function addCopyData(
   if (isbn && typeof isbn === "object") {
     return isbn;
   }
+  // A print copy can't take one of this book's ebook or audiobook ISBNs
+  // (issue #137).
+  const clash = isbn ? await printIsbnProblem(bookId, isbn) : null;
+  if (clash) return { error: clash };
 
   const copy = await prisma.physicalCopy.create({
     data: { bookId, ...parsed, isbn: isbn ?? null },
@@ -72,8 +77,13 @@ export async function updateCopyData(
 
   const existing = await prisma.physicalCopy.findUniqueOrThrow({
     where: { id: copyId },
-    select: { coverImagePath: true, isbn: true },
+    select: { bookId: true, coverImagePath: true, isbn: true },
   });
+  // Only a new ISBN is checked, so a copy already carrying an audiobook's
+  // ISBN can still be saved for its other fields while it waits for the
+  // right one (it's listed on the Copy ISBNs page).
+  const clash = isbn && isbn !== existing.isbn ? await printIsbnProblem(existing.bookId, isbn) : null;
+  if (clash) return { error: clash };
 
   const coverResult = await resolveCoverUpdate(input, existing.coverImagePath);
   if ("error" in coverResult) {

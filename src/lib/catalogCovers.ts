@@ -27,21 +27,39 @@ const ONE_LOOKUP_MS = 60 * 1000;
 interface LookupBook {
   isbn: string | null;
   copies: { id: string; isbn: string | null }[];
+  // The book's ebook and audiobook ISBNs, which are never used for a print
+  // cover (issue #137). Leave out only where a book has none.
+  ebookCopies?: { isbn: string | null }[];
+  audiobookCopies?: { isbn: string | null }[];
 }
 
 // The ISBN the catalog cover lookup uses for a book, normalized: the oldest
-// print copy's own edition first, then the book's main ISBN, then any other
-// copy's. Malformed ISBNs are skipped, so a bad main ISBN can't hide a good
-// one on a copy. null when the book has no print copy or no valid ISBN.
-// Copies must be ordered oldest first (createdAt, then id).
+// print copy's own edition first, then any other print copy's, then the
+// book-level ISBN. An ISBN that is also one of the book's ebook or
+// audiobook ISBNs is skipped wherever it sits, since it names that format,
+// not a print edition (issue #137: an audiobook ISBN found an audiobook's
+// square cover for a hardcover). Malformed ISBNs are skipped too, so a bad
+// one can't hide a good one. null when the book has no print copy or no
+// usable ISBN. Copies must be ordered oldest first (createdAt, then id).
 export function catalogLookupIsbn(book: LookupBook): string | null {
-  const target = book.copies[0];
-  if (!target) return null;
-  const raw = [target.isbn, book.isbn, ...book.copies.map((c) => c.isbn)].find(
-    (isbn): isbn is string => Boolean(isbn && isValidIsbn(isbn)),
+  if (book.copies.length === 0) return null;
+  const otherFormats = new Set(
+    [...(book.ebookCopies ?? []), ...(book.audiobookCopies ?? [])].flatMap((c) =>
+      c.isbn ? [normalizeIsbn(c.isbn)] : [],
+    ),
+  );
+  const raw = [...book.copies.map((c) => c.isbn), book.isbn].find(
+    (isbn): isbn is string => Boolean(isbn && isValidIsbn(isbn) && !otherFormats.has(normalizeIsbn(isbn))),
   );
   return raw ? normalizeIsbn(raw) : null;
 }
+
+// Prisma `select` fragment for the ebook and audiobook ISBNs
+// catalogLookupIsbn leaves out.
+export const OTHER_FORMAT_ISBNS_SELECT = {
+  ebookCopies: { select: { isbn: true } },
+  audiobookCopies: { select: { isbn: true } },
+} as const;
 
 const noCover = { coverImagePath: { not: null } };
 const copyOrder = [{ createdAt: "asc" as const }, { id: "asc" as const }];
@@ -79,6 +97,7 @@ export async function fetchMissingCatalogCovers(
       id: true,
       isbn: true,
       copies: { select: { id: true, isbn: true, coverCheckedIsbn: true }, orderBy: copyOrder },
+      ...OTHER_FORMAT_ISBNS_SELECT,
     },
     orderBy: { id: "asc" },
   });
@@ -132,16 +151,16 @@ export async function fetchMissingCatalogCovers(
               select: { id: true, isbn: true, coverImagePath: true, coverCheckedIsbn: true },
               orderBy: copyOrder,
             },
-            ebookCopies: { where: noCover, select: { id: true }, take: 1 },
-            audiobookCopies: { where: noCover, select: { id: true }, take: 1 },
+            ...OTHER_FORMAT_ISBNS_SELECT,
+            _count: { select: { ebookCopies: { where: noCover }, audiobookCopies: { where: noCover } } },
           },
         });
         if (
           !fresh ||
           fresh.copies[0]?.id !== target.id ||
           fresh.copies.some((c) => c.coverImagePath !== null) ||
-          fresh.ebookCopies.length > 0 ||
-          fresh.audiobookCopies.length > 0 ||
+          fresh._count.ebookCopies > 0 ||
+          fresh._count.audiobookCopies > 0 ||
           catalogLookupIsbn(fresh) !== isbn ||
           fresh.copies[0].coverCheckedIsbn === isbn
         ) {

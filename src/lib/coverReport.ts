@@ -146,11 +146,11 @@ export async function getCoverReport(): Promise<CoverReport> {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       },
       ebookCopies: {
-        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true },
+        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true, isbn: true },
         orderBy: { createdAt: "asc" },
       },
       audiobookCopies: {
-        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true },
+        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true, isbn: true },
         orderBy: { createdAt: "asc" },
       },
     },

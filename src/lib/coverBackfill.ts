@@ -79,8 +79,8 @@ async function catalogCandidates(): Promise<Candidate[]> {
         select: { id: true, isbn: true, coverCheckedIsbn: true, coverSearchedAt: true, coverSearchResult: true },
         orderBy: copyOrder,
       },
-      ebookCopies: { select: { coverCheckedAt: true } },
-      audiobookCopies: { select: { coverCheckedAt: true } },
+      ebookCopies: { select: { coverCheckedAt: true, isbn: true } },
+      audiobookCopies: { select: { coverCheckedAt: true, isbn: true } },
     },
     orderBy: [{ title: "asc" }, { id: "asc" }],
   });

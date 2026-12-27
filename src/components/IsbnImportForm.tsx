@@ -72,15 +72,25 @@ function ReportView({ mode, report }: { mode: "preview" | "apply"; report: IsbnI
 
 // Paste or upload many ISBNs at once. Preview runs every check and saves
 // nothing; Apply saves what passed.
+//
+// The Copy ISBNs page (/isbns, issue #137) uses it for corrections: rows
+// are always print copies (fixedList), "Only fill blanks" starts unticked
+// so a wrong ISBN can be replaced, and the back link goes to that page.
 export function IsbnImportForm({
   action,
+  fixedList,
+  defaultOnlyEmpty = true,
+  back = { href: "/covers", label: "Back to missing covers" },
 }: {
   action: (state: IsbnImportState, formData: FormData) => Promise<IsbnImportState>;
+  fixedList?: "catalog";
+  defaultOnlyEmpty?: boolean;
+  back?: { href: string; label: string };
 }) {
   const [state, formAction, isPending] = useActionState(action, {});
   const [text, setText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
-  const [onlyEmpty, setOnlyEmpty] = useState(true);
+  const [onlyEmpty, setOnlyEmpty] = useState(defaultOnlyEmpty);
   const [list, setList] = useState("catalog");
   const tooBig = new TextEncoder().encode(text).length > MAX_TEXT_BYTES;
 
@@ -98,21 +108,25 @@ export function IsbnImportForm({
   return (
     <>
       <form action={formAction} className="space-y-4">
-        <div>
-          <label htmlFor="isbn-import-list" className="block text-sm font-medium text-foreground">
-            Which list the rows are from
-          </label>
-          <select
-            id="isbn-import-list"
-            name="list"
-            value={list}
-            onChange={(event) => setList(event.target.value)}
-            className={fieldClass}
-          >
-            <option value="catalog">Catalog</option>
-            <option value="tbr">To-buy list</option>
-          </select>
-        </div>
+        {fixedList ? (
+          <input type="hidden" name="list" value={fixedList} />
+        ) : (
+          <div>
+            <label htmlFor="isbn-import-list" className="block text-sm font-medium text-foreground">
+              Which list the rows are from
+            </label>
+            <select
+              id="isbn-import-list"
+              name="list"
+              value={list}
+              onChange={(event) => setList(event.target.value)}
+              className={fieldClass}
+            >
+              <option value="catalog">Catalog</option>
+              <option value="tbr">To-buy list</option>
+            </select>
+          </div>
+        )}
         <div>
           <label htmlFor="isbn-import-file" className="block text-sm font-medium text-foreground">
             Choose a file
@@ -165,8 +179,8 @@ export function IsbnImportForm({
       </form>
       {state.report && state.mode && <ReportView mode={state.mode} report={state.report} />}
       <p className="mt-6 text-sm text-foreground-muted">
-        <Link href="/covers" className="text-link underline">
-          Back to missing covers
+        <Link href={back.href} className="text-link underline">
+          {back.label}
         </Link>
       </p>
     </>
