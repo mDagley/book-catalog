@@ -14,9 +14,11 @@ import {
   parseShelfInput,
   removeShelfItem,
   searchShelfCandidates,
+  shelfPlacesToDropOnMerge,
   shelfReturnUrl,
   updateSeasonalShelf,
 } from "@/lib/curatedShelves";
+import { mergeBooksData } from "@/lib/duplicates";
 
 const PREFIX = "Test Curated Shelf";
 
@@ -258,5 +260,70 @@ describe("searchShelfCandidates", () => {
   it("returns nothing for an empty search", async () => {
     const shelfId = await makeShelf();
     expect(await searchShelfCandidates(shelfId, "  ")).toEqual({ books: [], tbr: [], reading: [] });
+  });
+});
+
+describe("shelves and concurrent changes", () => {
+  it("lets only one of two Adds at once fill the short list's last place", async () => {
+    await prisma.curatedShelfItem.deleteMany({ where: { shelfId: SHORT_LIST_ID } });
+    const rows = await Promise.all(
+      Array.from({ length: SHORT_LIST_LIMIT + 1 }, (_, i) =>
+        prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Race ${i}` } }),
+      ),
+    );
+    for (const row of rows.slice(0, SHORT_LIST_LIMIT - 1)) await addToShelf(SHORT_LIST_ID, "tbr", row.id);
+    const results = await Promise.all([
+      addToShelf(SHORT_LIST_ID, "tbr", rows[SHORT_LIST_LIMIT - 1].id),
+      addToShelf(SHORT_LIST_ID, "tbr", rows[SHORT_LIST_LIMIT].id),
+    ]);
+    expect(results.filter((r) => "ok" in r)).toHaveLength(1);
+    expect(results.filter((r) => "error" in r && r.error === "short-list-full")).toHaveLength(1);
+    const positions = (
+      await prisma.curatedShelfItem.findMany({ where: { shelfId: SHORT_LIST_ID }, select: { position: true } })
+    ).map((i) => i.position);
+    expect(positions).toHaveLength(SHORT_LIST_LIMIT);
+    expect(new Set(positions).size).toBe(SHORT_LIST_LIMIT);
+  });
+
+  it("keeps every position distinct when two Moves overlap", async () => {
+    const shelfId = await makeShelf();
+    const books = await Promise.all(["A", "B", "C"].map((t) => makeBook(`${PREFIX} ${t}`)));
+    for (const book of books) await addToShelf(shelfId, "book", book.id);
+    const items = (await getShelf(shelfId))!.items;
+    await Promise.all([moveShelfItem(items[0].id, "down"), moveShelfItem(items[2].id, "up")]);
+    const positions = (
+      await prisma.curatedShelfItem.findMany({ where: { shelfId }, select: { position: true } })
+    ).map((i) => i.position);
+    expect(new Set(positions).size).toBe(3);
+  });
+});
+
+describe("merging duplicate catalog books", () => {
+  it("picks which place a shelf keeps", () => {
+    const places = [
+      { id: "p1", shelfId: "s1", bookId: "merge1", position: 1 },
+      { id: "p2", shelfId: "s1", bookId: "keep", position: 4 },
+      { id: "p3", shelfId: "s2", bookId: "merge1", position: 5 },
+      { id: "p4", shelfId: "s2", bookId: "merge2", position: 2 },
+      { id: "p5", shelfId: "s3", bookId: "merge2", position: 1 },
+    ];
+    expect(shelfPlacesToDropOnMerge(places, "keep").sort()).toEqual(["p1", "p3"]);
+  });
+
+  it("moves shelf places to the kept book and keeps one per shelf", async () => {
+    const spooky = await makeShelf(`${PREFIX} Merge spooky`);
+    const winter = await makeShelf(`${PREFIX} Merge winter`, "WINTER");
+    const keep = await makeBook(`${PREFIX} Dracula`);
+    const merge = await makeBook(`${PREFIX} Dracula (Penguin)`);
+    await addToShelf(spooky, "book", keep.id);
+    await addToShelf(spooky, "book", merge.id);
+    await addToShelf(winter, "book", merge.id);
+
+    await mergeBooksData(keep.id, [merge.id]);
+
+    const spookyItems = (await getShelf(spooky))!.items;
+    expect(spookyItems.map((i) => [i.source, i.href])).toEqual([["book", `/books/${keep.id}`]]);
+    const winterItems = (await getShelf(winter))!.items;
+    expect(winterItems.map((i) => [i.source, i.href])).toEqual([["book", `/books/${keep.id}`]]);
   });
 });

@@ -158,6 +158,16 @@ async function findSourceBook(
   return tx.readingEntry.findUnique({ where: { id: sourceId }, select });
 }
 
+// Locks a shelf's row until the transaction ends, so two Adds or Moves on
+// the same shelf run one after the other. Without it, two Adds at once
+// could both see nine books on the short list (or the same last position)
+// and both go through, and two Moves could swap from stale positions.
+async function lockShelf(tx: Prisma.TransactionClient, shelfId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "CuratedShelf" WHERE "id" = ${shelfId} FOR UPDATE`;
+  return rows.length > 0;
+}
+
 // Puts a book at the end of a shelf. Refuses a book already on that shelf
 // and, on the short list, a book past SHORT_LIST_LIMIT.
 export async function addToShelf(
@@ -168,6 +178,7 @@ export async function addToShelf(
   if (shelfId === SHORT_LIST_ID) await getShortList();
   try {
     return await prisma.$transaction(async (tx) => {
+      if (!(await lockShelf(tx, shelfId))) return { error: "shelf-not-found" } as const;
       const shelf = await tx.curatedShelf.findUnique({
         where: { id: shelfId },
         select: { kind: true, _count: { select: { items: true } } },
@@ -229,6 +240,11 @@ export async function removeShelfItem(itemId: string): Promise<string | null> {
 // last one down leaves the order as it was.
 export async function moveShelfItem(itemId: string, direction: "up" | "down"): Promise<string | null> {
   return prisma.$transaction(async (tx) => {
+    const found = await tx.curatedShelfItem.findUnique({ where: { id: itemId }, select: { shelfId: true } });
+    if (!found) return null;
+    await lockShelf(tx, found.shelfId);
+    // Read the position again now that no other Move or Add on this shelf
+    // can change it.
     const item = await tx.curatedShelfItem.findUnique({
       where: { id: itemId },
       select: { id: true, shelfId: true, position: true },
@@ -248,6 +264,33 @@ export async function moveShelfItem(itemId: string, direction: "up" | "down"): P
     }
     return item.shelfId;
   });
+}
+
+// When duplicate catalog books are merged (mergeBooksData in
+// src/lib/duplicates.ts), their places on shelves move to the kept book.
+// A shelf can hold a book once, so where a shelf ends up with the kept book
+// more than once, only one place stays: the kept book's own, or else the
+// one nearest the top of the list. Returns the ids of the places to delete before the rest are
+// moved to the kept book.
+export function shelfPlacesToDropOnMerge(
+  places: { id: string; shelfId: string; bookId: string | null; position: number }[],
+  keepId: string,
+): string[] {
+  const byShelf = new Map<string, typeof places>();
+  for (const place of places) {
+    const list = byShelf.get(place.shelfId) ?? [];
+    list.push(place);
+    byShelf.set(place.shelfId, list);
+  }
+  const drop: string[] = [];
+  for (const list of byShelf.values()) {
+    if (list.length < 2) continue;
+    const keeper =
+      list.find((place) => place.bookId === keepId) ??
+      list.reduce((best, place) => (place.position < best.position ? place : best));
+    for (const place of list) if (place.id !== keeper.id) drop.push(place.id);
+  }
+  return drop;
 }
 
 // One book as a shelf page shows it.

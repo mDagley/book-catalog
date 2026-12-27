@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { shelfPlacesToDropOnMerge } from "@/lib/curatedShelves";
 import { Prisma } from "@prisma/client";
 import {
   titleForms,
@@ -680,8 +681,22 @@ export async function mergeBooksData(
     }
   }
 
+  // Seasonal shelf and short list places follow the merged-away books to
+  // the kept one; a shelf that would then hold the kept book twice keeps
+  // one place (see shelfPlacesToDropOnMerge).
+  const shelfPlaces = await prisma.curatedShelfItem.findMany({
+    where: { bookId: { in: [keepId, ...mergeIds] } },
+    select: { id: true, shelfId: true, bookId: true, position: true },
+  });
+  const dropShelfPlaces = shelfPlacesToDropOnMerge(shelfPlaces, keepId);
+
   await prisma.$transaction([
     ...carryIsbns,
+    prisma.curatedShelfItem.deleteMany({ where: { id: { in: dropShelfPlaces } } }),
+    prisma.curatedShelfItem.updateMany({
+      where: { bookId: { in: mergeIds } },
+      data: { bookId: keepId },
+    }),
     prisma.physicalCopy.updateMany({
       where: { bookId: { in: mergeIds } },
       data: { bookId: keepId },
