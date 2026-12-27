@@ -108,6 +108,9 @@ function SeriesCard({ series }: { series: SeriesProgress }) {
               <Sticker tone={STATE_TONE[book.state]} className="text-xs">
                 {SERIES_BOOK_STATE_LABELS[book.state]}
               </Sticker>
+              {book.readingNow && book.state === "read" && (
+                <Sticker tone="aqua" className="text-xs">Rereading</Sticker>
+              )}
               {book.skipped && <Sticker tone="pink" className="text-xs">Skipped</Sticker>}
               {book.isNext && <Sticker tone="aqua" className="text-xs">Next up</Sticker>}
             </li>

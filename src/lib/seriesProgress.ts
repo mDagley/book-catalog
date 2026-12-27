@@ -52,9 +52,13 @@ export interface SeriesBook {
   skipped: boolean;
   // The next unread book after the furthest one the owner got to.
   isNext: boolean;
+  // The book or a linked entry says Reading, including a reread of a book
+  // that already counts as read.
+  readingNow: boolean;
 }
 
-// in_progress: started and still has unread books (or one being read).
+// in_progress: started and still has unread books, or a book being read
+// (a reread included).
 // not_started: no book read, being read, paused or given up on.
 // finished: every book is read or given up on, so nothing is left to read.
 export type SeriesStage = "in_progress" | "not_started" | "finished";
@@ -68,7 +72,7 @@ export interface SeriesProgress {
   books: SeriesBook[];
   total: number;
   read: number;
-  // Books being read right now, in series order.
+  // Books being read right now, rereads included, in series order.
   current: SeriesBook[];
   next: SeriesBook | null;
   skipped: SeriesBook[];
@@ -151,6 +155,7 @@ export function buildSeriesProgress(name: string, inputs: SeriesBookInput[]): Se
         input.readingEntries.map((e) => e.status),
       ),
       rating: seriesBookRating(input),
+      readingNow: [input.readStatus, ...input.readingEntries.map((e) => e.status)].includes("READING"),
     })),
   );
 
@@ -182,7 +187,7 @@ export function buildSeriesProgress(name: string, inputs: SeriesBookInput[]): Se
     ratings.length > 0 ? Math.round((ratings.reduce((sum, r) => sum + r, 0) / ratings.length) * 10) / 10 : null;
 
   const anyTouched = books.some((b) => isTouched(b.state));
-  const allDone = books.every((b) => b.state === "read" || b.state === "dnf");
+  const allDone = books.every((b) => (b.state === "read" || b.state === "dnf") && !b.readingNow);
   const stage: SeriesStage = !anyTouched ? "not_started" : allDone ? "finished" : "in_progress";
 
   return {
@@ -192,7 +197,7 @@ export function buildSeriesProgress(name: string, inputs: SeriesBookInput[]): Se
     books,
     total: books.length,
     read,
-    current: books.filter((b) => b.state === "reading"),
+    current: books.filter((b) => b.readingNow),
     next: nextIndex === -1 ? null : books[nextIndex],
     skipped: books.filter((b) => b.skipped),
     averageRating,

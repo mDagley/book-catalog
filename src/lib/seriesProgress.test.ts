@@ -148,6 +148,16 @@ describe("buildSeriesProgress", () => {
     }
   });
 
+  it("lists a reread as reading now and keeps the series in progress", () => {
+    const progress = buildSeriesProgress("Series", [
+      book({ title: "One", seriesPosition: 1, readStatus: "READ" }),
+      book({ title: "Two", seriesPosition: 2, readStatus: "READ", readingEntries: [{ status: "READING", rating: null }] }),
+    ]);
+    expect(progress.read).toBe(2);
+    expect(progress.current.map((b) => b.title)).toEqual(["Two"]);
+    expect(progress.stage).toBe("in_progress");
+  });
+
   it("starts an untouched series at its first book", () => {
     const progress = buildSeriesProgress("Series", [
       book({ title: "Two", seriesPosition: 2 }),
