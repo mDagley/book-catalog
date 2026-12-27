@@ -3,6 +3,7 @@ import {
   isPhotoReadingEnabled,
   matchShelfCandidates,
   parseTypedList,
+  countTypedBooks,
   readShelfPhoto,
   isShelfScanError,
   SHELF_SCAN_MAX_PHOTO_BYTES,
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
   const photo = form.get("photo");
   const lines = form.get("lines");
   let candidates: ShelfCandidate[];
+  let notice: string | undefined;
 
   if (photo instanceof File && photo.size > 0) {
     if (!isPhotoReadingEnabled()) {
@@ -49,6 +51,10 @@ export async function POST(request: Request) {
     }
   } else if (typeof lines === "string" && lines.trim()) {
     candidates = parseTypedList(lines);
+    const left = countTypedBooks(lines) - candidates.length;
+    if (left > 0) {
+      notice = `Only the first ${candidates.length} books are listed here. Add the other ${left} in another batch.`;
+    }
   } else {
     return error("Send a photo or a list of titles.", 400);
   }
@@ -56,5 +62,5 @@ export async function POST(request: Request) {
   if (candidates.length === 0) {
     return NextResponse.json({ matches: [], notice: "No book titles were found. Try a closer photo, or type them." });
   }
-  return NextResponse.json({ matches: await matchShelfCandidates(candidates) });
+  return NextResponse.json({ matches: await matchShelfCandidates(candidates), notice });
 }

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("@/lib/shelfScan", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/shelfScan")>()),
   matchShelfCandidates: vi.fn(async (candidates: unknown[]) =>
-    candidates.map((c) => ({ ...(c as object), suggestions: [], inCatalog: null })),
+    candidates.map((c) => ({ ...(c as object), suggestions: [], inCatalog: null, topIsSameBook: false })),
   ),
   readShelfPhoto: vi.fn(),
 }));
@@ -34,6 +34,13 @@ describe("POST /api/shelf-scan", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.matches.map((m: { title: string }) => m.title)).toEqual(["Circe", "Dune"]);
+  });
+
+  it("says when a typed list is over the limit", async () => {
+    const lines = Array.from({ length: 23 }, (_, i) => `Book number ${i}`).join("\n");
+    const body = await (await post({ lines })).json();
+    expect(body.matches).toHaveLength(20);
+    expect(body.notice).toMatch(/other 3/);
   });
 
   it("turns away an empty request", async () => {

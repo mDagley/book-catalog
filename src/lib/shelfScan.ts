@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { searchBooks, type BookSuggestion } from "@/lib/bookLookup";
-import { createTitleIndex } from "@/lib/matching";
+import { createTitleIndex, isTitleMatch } from "@/lib/matching";
 import { prisma } from "@/lib/prisma";
 
 // Readezvous' pitch is "up to ~10 books per snap"; a wide shelf photo can
@@ -68,6 +68,10 @@ export interface ShelfMatch extends ShelfCandidate {
   // A book already in the catalog that this line looks like, so the review
   // page can leave it unticked instead of adding a second copy by accident.
   inCatalog: CatalogHit | null;
+  // The top suggestion has the title (and author, when one was read) of
+  // what was read. Only then can the line start ticked: a lookup that
+  // returned some other book must be picked on purpose.
+  topIsSameBook: boolean;
 }
 
 export function isPhotoReadingEnabled(): boolean {
@@ -78,7 +82,7 @@ function clean(value: unknown, max = 300): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
 
-function dedupe(candidates: ShelfCandidate[]): ShelfCandidate[] {
+function dedupe(candidates: ShelfCandidate[], cap: number = SHELF_SCAN_MAX_BOOKS): ShelfCandidate[] {
   const seen = new Set<string>();
   const out: ShelfCandidate[] = [];
   for (const candidate of candidates) {
@@ -86,7 +90,7 @@ function dedupe(candidates: ShelfCandidate[]): ShelfCandidate[] {
     if (!candidate.title || seen.has(key)) continue;
     seen.add(key);
     out.push(candidate);
-    if (out.length >= SHELF_SCAN_MAX_BOOKS) break;
+    if (out.length >= cap) break;
   }
   return out;
 }
@@ -95,6 +99,16 @@ function dedupe(candidates: ShelfCandidate[]): ShelfCandidate[] {
 // "Title / Author" split into the two parts; anything else is all title.
 // Blank lines and list bullets are ignored.
 export function parseTypedList(text: string): ShelfCandidate[] {
+  return dedupe(typedLines(text));
+}
+
+// How many different books a typed list names before the cap, so the page
+// can say when some were left out instead of dropping them silently.
+export function countTypedBooks(text: string): number {
+  return dedupe(typedLines(text), Infinity).length;
+}
+
+function typedLines(text: string): ShelfCandidate[] {
   const candidates: ShelfCandidate[] = [];
   for (const rawLine of text.split(/\r?\n/)) {
     const line = clean(rawLine.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ""));
@@ -108,7 +122,7 @@ export function parseTypedList(text: string): ShelfCandidate[] {
       confidence: "high",
     });
   }
-  return dedupe(candidates);
+  return candidates;
 }
 
 // Validates the model's JSON reply. Anything malformed is dropped rather
@@ -229,7 +243,8 @@ export async function readShelfPhoto(
   return parseVisionReply(text);
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+// Runs fn over items a few at a time, keeping the results in order.
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
   async function worker() {
@@ -273,7 +288,10 @@ export async function matchShelfCandidates(
     const inCatalog =
       (top ? findInCatalog(top.title, top.author) : null) ??
       findInCatalog(candidate.title, candidate.author || null);
-    return { ...candidate, suggestions, inCatalog };
+    const topIsSameBook = Boolean(
+      top && isTitleMatch(candidate.title, top.title) && sameAuthor(top.author, candidate.author || null),
+    );
+    return { ...candidate, suggestions, inCatalog, topIsSameBook };
   });
 }
 

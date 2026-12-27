@@ -98,6 +98,33 @@ describe("addShelfBooks", () => {
     expect(book.copies[0].coverImagePath).toBeNull();
   });
 
+  it("still returns the results when the duplicate check refresh fails", async () => {
+    vi.mocked(refreshDuplicateGroupsCache).mockImplementation(async () => {
+      throw new Error("refresh failed");
+    });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const state = await submit([item(`${PREFIX} Refresh`)]);
+
+    expect(state.results?.[0].bookId).toBeTruthy();
+    expect(errorLog).toHaveBeenCalled();
+    errorLog.mockRestore();
+  });
+
+  it("keeps a cover that a saved copy uses when a later step throws", async () => {
+    vi.mocked(saveCoverFromUrl).mockResolvedValue({ coverImagePath: SAVED_COVER });
+    const existing = await prisma.book.create({ data: { title: `${PREFIX} Uses Cover` } });
+    await prisma.physicalCopy.create({ data: { bookId: existing.id, format: "PAPERBACK", coverImagePath: SAVED_COVER } });
+    const books = await import("@/lib/books");
+    const spy = vi.spyOn(books, "createBookWithCopyData").mockRejectedValueOnce(new Error("after commit"));
+
+    const state = await submit([item(`${PREFIX} Throws`, { coverUrl: COVER_URL })]);
+
+    expect(state.results?.[0].error).toMatch(/Check All Books/);
+    expect(deleteCoverImage).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("turns away an empty or malformed request without saving", async () => {
     expect(await submit("not json")).toEqual({ error: "Nothing to add." });
     expect(await submit([])).toEqual({ error: "Tick at least one book to add." });

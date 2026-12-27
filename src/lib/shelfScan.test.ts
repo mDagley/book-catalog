@@ -5,6 +5,7 @@ import type { BookSuggestion } from "@/lib/bookLookup";
 import {
   isPhotoReadingEnabled,
   matchShelfCandidates,
+  countTypedBooks,
   parseShelfItems,
   parseTypedList,
   parseVisionReply,
@@ -40,10 +41,12 @@ describe("parseTypedList", () => {
     ]);
   });
 
-  it("drops repeats and caps the list", () => {
+  it("drops repeats and caps the list, counting what was left out", () => {
     expect(parseTypedList("Dune\ndune\nDune")).toHaveLength(1);
+    expect(countTypedBooks("Dune\ndune\nDune")).toBe(1);
     const many = Array.from({ length: 30 }, (_, i) => `Book ${i}`).join("\n");
     expect(parseTypedList(many)).toHaveLength(SHELF_SCAN_MAX_BOOKS);
+    expect(countTypedBooks(many)).toBe(30);
   });
 });
 
@@ -182,6 +185,7 @@ describe("matchShelfCandidates", () => {
 
     expect(matches[0].suggestions).toHaveLength(3);
     expect(matches[0].inCatalog?.bookId).toBe(owned.id);
+    expect(matches[0].topIsSameBook).toBe(true);
     expect(matches[1].suggestions).toEqual([]);
     expect(matches[1].inCatalog).toBeNull();
     expect(matches[1].confidence).toBe("low");
@@ -195,6 +199,14 @@ describe("matchShelfCandidates", () => {
       async () => [suggestion(TITLE, "Someone Else")],
     );
     expect(matches[0].inCatalog).toBeNull();
+  });
+
+  it("marks a top result with another title as not the same book", async () => {
+    const matches = await matchShelfCandidates(
+      [{ title: "Test Shelf Scan Quiet Harbor", author: "", confidence: "high" }],
+      async () => [suggestion("A Completely Different Novel", "Someone")],
+    );
+    expect(matches[0].topIsSameBook).toBe(false);
   });
 });
 

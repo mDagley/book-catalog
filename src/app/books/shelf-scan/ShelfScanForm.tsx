@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { addShelfBooks } from "@/lib/actions/shelfScan";
 import type { BookSuggestion } from "@/lib/bookLookup";
 import type { ShelfAddState, ShelfMatch } from "@/lib/shelfScan";
@@ -70,30 +70,58 @@ function ReviewRowCard({
   row,
   index,
   onChange,
+  onUpdate,
 }: {
   row: ReviewRow;
   index: number;
   onChange: (next: ReviewRow) => void;
+  // Applies a change to this row as it is when the change lands, so a slow
+  // search can't undo edits made to this or other rows meanwhile.
+  onUpdate: (update: (current: ReviewRow) => ReviewRow) => void;
 }) {
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const { match } = row;
   const read = match.author ? `${match.title} by ${match.author}` : match.title;
   const prefix = `shelf-${index}`;
 
   async function searchAgain() {
-    const query = [row.title, row.author].map((s) => s.trim()).filter(Boolean).join(" ");
+    const title = row.title;
+    const author = row.author;
+    const query = [title, author].map((s) => s.trim()).filter(Boolean).join(" ");
     if (query.length < 2) return;
     setSearching(true);
+    setSearchError(null);
     try {
       const response = await fetch(`/api/book-lookup?q=${encodeURIComponent(query)}`);
-      const suggestions: BookSuggestion[] = response.ok ? (await response.json()).slice(0, 3) : [];
-      onChange({
-        ...row,
-        match: { ...match, suggestions },
-        choice: suggestions.length > 0 ? 0 : -1,
-      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data: unknown = await response.json();
+      const suggestions = (Array.isArray(data) ? data : []).slice(0, 3) as BookSuggestion[];
+      onUpdate((current) =>
+        // Typed over since the search started: that search is out of date.
+        current.title !== title || current.author !== author
+          ? current
+          : {
+              ...current,
+              match: { ...current.match, suggestions, topIsSameBook: false },
+              choice: suggestions.length > 0 ? 0 : -1,
+              // New results need a fresh look before this book is added.
+              include: false,
+            },
+      );
+    } catch {
+      // Keep the picks she had; she can try again.
+      setSearchError("The search didn't work. Try again.");
     } finally {
       setSearching(false);
+    }
+  }
+
+  function stopEnter(event: KeyboardEvent<HTMLInputElement>) {
+    // Enter here searches again instead of adding the whole batch.
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void searchAgain();
     }
   }
 
@@ -165,6 +193,7 @@ function ReviewRowCard({
             id={`${prefix}-title`}
             value={row.title}
             onChange={(e) => onChange({ ...row, title: e.target.value })}
+            onKeyDown={stopEnter}
             className={fieldClass}
           />
         </div>
@@ -176,6 +205,7 @@ function ReviewRowCard({
             id={`${prefix}-author`}
             value={row.author}
             onChange={(e) => onChange({ ...row, author: e.target.value })}
+            onKeyDown={stopEnter}
             className={fieldClass}
           />
         </div>
@@ -184,6 +214,11 @@ function ReviewRowCard({
         <Button type="button" variant="secondary" disabled={searching} onClick={searchAgain}>
           {searching ? "Searching..." : "Search again"}
         </Button>
+        {searchError && (
+          <p role="alert" className="w-full text-sm text-danger">
+            {searchError}
+          </p>
+        )}
         <div className="min-w-40 flex-1">
           <label htmlFor={`${prefix}-format`} className="block text-xs font-medium text-foreground">
             Format
@@ -203,6 +238,10 @@ function ReviewRowCard({
 export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  // The preview of the photo actually sent, shown on the review step.
+  const [sentPreview, setSentPreview] = useState<string | null>(null);
+  // Bumped on every new pick, so a slow resize of an earlier photo is dropped.
+  const pickIdRef = useRef(0);
   const [typed, setTyped] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -219,14 +258,18 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
   }, [preview]);
 
   async function pickPhoto(file: File | undefined) {
+    const pickId = ++pickIdRef.current;
     setError(null);
+    setPhoto(null);
+    setPreview(null);
     if (!file) return;
     const shrunk = await shrinkPhoto(file);
+    if (pickId !== pickIdRef.current) return;
     setPhoto(shrunk);
     setPreview(URL.createObjectURL(shrunk));
   }
 
-  async function send(body: FormData) {
+  async function send(body: FormData, photoPreview: string | null) {
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -245,6 +288,8 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
         setNotice(data.notice ?? "No book titles were found.");
         return;
       }
+      setNotice(data.notice ?? null);
+      setSentPreview(photoPreview);
       setRows(data.matches.map(defaultRow));
     } catch {
       setError("Couldn't reach the app. Check your connection and try again.");
@@ -257,19 +302,21 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
     if (!photo) return;
     const body = new FormData();
     body.append("photo", photo, "shelf.jpg");
-    void send(body);
+    void send(body, preview);
   }
 
   function lookUpTyped() {
     const body = new FormData();
     body.append("lines", typed);
-    void send(body);
+    void send(body, null);
   }
 
   function startOver() {
+    pickIdRef.current++;
     setRows(null);
     setPhoto(null);
     setPreview(null);
+    setSentPreview(null);
     setTyped("");
     setError(null);
     setNotice(null);
@@ -341,9 +388,10 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
           Check each book before adding. Lines that were hard to read, had no match or are already in your catalog
           start unticked.
         </p>
-        {preview && (
+        {notice && <p role="status" className="text-sm text-foreground">{notice}</p>}
+        {sentPreview && (
           // eslint-disable-next-line @next/next/no-img-element -- local preview of her own photo
-          <img src={preview} alt="Your shelf photo" className="max-h-64 rounded-2xl" />
+          <img src={sentPreview} alt="Your shelf photo" className="max-h-64 rounded-2xl" />
         )}
         <div>
           <label htmlFor="shelf-batch-format" className="block text-sm font-medium text-foreground">
@@ -358,7 +406,8 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
               key={index}
               row={row}
               index={index}
-              onChange={(next) => setRows(rows.map((r, i) => (i === index ? next : r)))}
+              onChange={(next) => setRows((current) => current && current.map((r, i) => (i === index ? next : r)))}
+              onUpdate={(update) => setRows((current) => current && current.map((r, i) => (i === index ? update(r) : r)))}
             />
           ))}
         </ol>
@@ -389,7 +438,9 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
         {photoReadingOn ? (
           <>
             <p className={hintClass}>
-              Spines facing the camera, as straight on as you can. Up to about 20 books per photo.
+              Spines facing the camera, as straight on as you can. Up to about 20 books per photo. The photo is
+              sent to Anthropic (the company that makes Claude) to read the spines; type the titles instead if
+              you&apos;d rather not.
             </p>
             <input
               type="file"

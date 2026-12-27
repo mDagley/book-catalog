@@ -16,13 +16,14 @@ export interface ReviewRow {
   format: string;
 }
 
-// A line starts ticked only when there's a confident read, a lookup match to
-// add, and it isn't already in the catalog. Everything else waits for her.
+// A line starts ticked only when it was read clearly, the top match is the
+// same title (and author) as what was read, and it isn't already in the
+// catalog. Everything else waits for her to tick it.
 export function defaultRow(match: ShelfMatch): ReviewRow {
   const hasMatch = match.suggestions.length > 0;
   return {
     match,
-    include: hasMatch && match.confidence === "high" && !match.inCatalog,
+    include: hasMatch && match.topIsSameBook && match.confidence === "high" && !match.inCatalog,
     choice: hasMatch ? 0 : -1,
     title: match.title,
     author: match.author,
@@ -31,17 +32,19 @@ export function defaultRow(match: ShelfMatch): ReviewRow {
 }
 
 function fromSuggestion(work: BookSuggestion, format: string): ShelfAddItem {
-  const edition = work.edition;
   return {
     // The work's title, as the add-book lookup uses: edition titles often
     // carry series tags that would make one book look like two.
     title: work.title,
     author: work.author ?? "",
-    isbn: edition?.isbn ?? "",
+    // The review confirms the book and format, not an edition, so no ISBN,
+    // publisher or year: a Google Books result can be an ebook edition, and
+    // its ISBN would land on a print copy (and could match another book).
+    isbn: "",
     format,
-    publisher: edition?.publisher ?? "",
-    publishYear: edition?.publishYear?.toString() ?? "",
-    coverUrl: edition?.coverUrl ?? work.coverUrl,
+    publisher: "",
+    publishYear: "",
+    coverUrl: work.coverUrl,
     fromLookup: true,
   };
 }
