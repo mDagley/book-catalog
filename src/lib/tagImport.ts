@@ -40,6 +40,14 @@ export interface ParsedTagImport {
   ignoredColumns: string[];
 }
 
+// The downloads put an apostrophe in front of a cell that starts with =, +,
+// - or @ so a spreadsheet won't run it (see csvCell in csvExport.ts). That
+// apostrophe isn't part of the tag, so it comes off again here, and a
+// downloaded list reads back exactly as it was written.
+function unguardCell(cell: string): string {
+  return /^'[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell;
+}
+
 export function parseTagImportList(value: string): TagList | null {
   return (TAG_IMPORT_LISTS as readonly string[]).includes(value) ? (value as TagList) : null;
 }
@@ -48,6 +56,8 @@ export function parseTagImportText(text: string): ParsedTagImport | { error: str
   const trimmed = text.replace(/^\uFEFF/, "").trim();
   if (!trimmed) return { error: "Paste the rows or choose a file first." };
   const [header, ...body] = parseCsv(trimmed);
+  // A lone quote, for one, parses to no rows at all.
+  if (!header) return { error: "The first row needs an id column, as in the downloads from the Download lists page." };
   const names = header.map((name) => name.trim().toLowerCase());
   const idIndex = names.indexOf("id");
   const genreIndex = names.indexOf("genre");
@@ -66,8 +76,8 @@ export function parseTagImportText(text: string): ParsedTagImport | { error: str
     rows.push({
       line,
       id: (cells[idIndex] ?? "").trim(),
-      ...(genreIndex !== -1 ? { genre: cells[genreIndex] ?? "" } : {}),
-      ...(themesIndex !== -1 ? { themes: cells[themesIndex] ?? "" } : {}),
+      ...(genreIndex !== -1 ? { genre: unguardCell(cells[genreIndex] ?? "") } : {}),
+      ...(themesIndex !== -1 ? { themes: unguardCell(cells[themesIndex] ?? "") } : {}),
     });
   });
   if (rows.length === 0) return { error: "There are no rows under the first row." };

@@ -354,9 +354,34 @@ describe("tag import (DB)", () => {
     ]);
   });
 
+  it("reads a downloaded list back exactly, formula guards and all", async () => {
+    const a = await book("Import Roundtrip", { genre: `-${G} Dash Genre`, themes: [`@${G} At Theme`, `${G}, never`] });
+    const { catalogCsv } = await import("@/lib/csvExport");
+    const csv = catalogCsv([
+      {
+        id: a.id,
+        title: a.title,
+        author: null,
+        isbn: null,
+        readStatus: null,
+        rating: null,
+        finishedOn: null,
+        physicalFormats: [],
+        ebookCopies: 0,
+        audiobookCopies: 0,
+        genre: a.genre,
+        themes: [`@${G} At Theme`, `${G} Second`],
+      },
+    ]);
+    const parsed = parseTagImportText(csv);
+    if ("error" in parsed) throw new Error(parsed.error);
+    expect(parsed.rows[0]).toMatchObject({ genre: `-${G} Dash Genre`, themes: `@${G} At Theme; ${G} Second` });
+  });
+
   it("refuses a file without an id column or any tag column", () => {
     expect(parseTagImportText("title,genre\nA,B")).toHaveProperty("error");
     expect(parseTagImportText("id,title\n1,A")).toHaveProperty("error");
     expect(parseTagImportText("")).toHaveProperty("error");
+    expect(parseTagImportText('"')).toHaveProperty("error");
   });
 });
