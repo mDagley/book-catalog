@@ -81,6 +81,14 @@ function titleKey(title: string): string {
   return `raw:${title.toLowerCase().replace(/\s+/g, " ").trim()}`;
 }
 
+// Two records can be the same book only when their authors don't conflict:
+// either one has no author saved, or both name the same author once case,
+// accents, punctuation and spacing are set aside.
+function authorsAgree(a: string | null, b: string | null): boolean {
+  if (!a?.trim() || !b?.trim()) return true;
+  return titleKey(a) === titleKey(b);
+}
+
 // Earliest release first, then by title, so the order never wobbles.
 function byReleaseThenTitle(a: ComingSoonEntry, b: ComingSoonEntry): number {
   const diff = a.releaseDate.getTime() - b.releaseDate.getTime();
@@ -123,11 +131,13 @@ export function buildComingSoon(
   const usedPreorderIds = new Set<string>();
   for (const row of tbrRows) {
     if (!row.releaseDate || row.releaseDate.getTime() < today) continue;
-    const titleMatches = unlinkedByTitle.get(titleKey(row.title)) ?? [];
+    const titleMatches = (unlinkedByTitle.get(titleKey(row.title)) ?? []).filter((p) =>
+      authorsAgree(p.author, row.author),
+    );
     const preorder =
       preorderByTbr.get(row.id) ?? titleMatches.find((p) => !usedPreorderIds.has(p.id));
-    // Every unlinked preorder with this title belongs to this book, so none
-    // of them is listed again on its own.
+    // Every unlinked preorder with this title (and no other author) belongs
+    // to this book, so none of them is listed again on its own.
     for (const p of titleMatches) usedPreorderIds.add(p.id);
     listedTbrIds.add(row.id);
     entries.push({
@@ -142,19 +152,27 @@ export function buildComingSoon(
     });
   }
 
-  // Title keys of preorders listed on their own below.
-  const listedPreorderTitles = new Set<string>();
+  // Preorders listed on their own below.
+  const listedPreorders: ComingSoonPreorderRow[] = [];
+  // Same book as an already-listed preorder: same title, no conflicting
+  // author, and not linked to two different TBR books.
+  const sameBookAsListed = (p: ComingSoonPreorderRow) =>
+    listedPreorders.some(
+      (other) =>
+        titleKey(other.title) === titleKey(p.title) &&
+        authorsAgree(other.author, p.author) &&
+        (other.tbrItemId === null || p.tbrItemId === null || other.tbrItemId === p.tbrItemId),
+    );
   for (const p of openPreorders) {
     if (p.tbrItemId && listedTbrIds.has(p.tbrItemId)) continue;
     if (usedPreorderIds.has(p.id)) continue;
     if (!p.releaseDate || p.releaseDate.getTime() < today) continue;
     // One entry per book: a later open preorder for the same TBR book, or
-    // with the same title, is skipped, like the flag on /tbr (oldest first).
-    // That covers a linked and an unlinked preorder for one book whose TBR
-    // row has no date of its own (or one that has passed).
-    const key = titleKey(p.title);
-    if (listedPreorderTitles.has(key)) continue;
-    listedPreorderTitles.add(key);
+    // for the same book by sameBookAsListed, is skipped, like the flag on
+    // /tbr (oldest first). That covers a linked and an unlinked preorder for
+    // one book whose TBR row has no date of its own (or one that has passed).
+    if (sameBookAsListed(p)) continue;
+    listedPreorders.push(p);
     if (p.tbrItemId) listedTbrIds.add(p.tbrItemId);
     entries.push({
       key: `preorder-${p.id}`,

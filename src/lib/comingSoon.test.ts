@@ -168,6 +168,33 @@ describe("buildComingSoon", () => {
     expect(entries.map((e) => e.key)).toEqual(["preorder-linked"]);
   });
 
+  it("keeps same-title preorders apart when they link to different TBR books or name different authors", () => {
+    const entries = buildComingSoon(
+      [tbr("t1", "Echo", null), tbr("t2", "Echo", null)],
+      [
+        preorder({ id: "a", title: "Echo", tbrItemId: "t1", releaseDate: day("2027-01-10"), createdAt: new Date("2026-12-01T00:00:00Z") }),
+        preorder({ id: "b", title: "Echo", tbrItemId: "t2", releaseDate: day("2027-01-11"), createdAt: new Date("2026-12-02T00:00:00Z") }),
+        preorder({ id: "c", title: "Home", author: "Ann Lee", releaseDate: day("2027-01-12"), createdAt: new Date("2026-12-03T00:00:00Z") }),
+        preorder({ id: "d", title: "Home", author: "Bo Park", releaseDate: day("2027-01-13"), createdAt: new Date("2026-12-04T00:00:00Z") }),
+        preorder({ id: "e", title: "Home", author: "ann  lee", releaseDate: day("2027-01-14"), createdAt: new Date("2026-12-05T00:00:00Z") }),
+      ],
+      NOW,
+    );
+    expect(entries.map((e) => e.key)).toEqual(["preorder-a", "preorder-b", "preorder-c", "preorder-d"]);
+  });
+
+  it("doesn't count a same-title preorder by another author as a TBR book's", () => {
+    const entries = buildComingSoon(
+      [{ ...tbr("t1", "Home", "2027-01-10"), author: "Ann Lee" }],
+      [preorder({ id: "p", title: "Home", author: "Bo Park", releaseDate: day("2027-01-12") })],
+      NOW,
+    );
+    expect(entries.map((e) => [e.key, e.preorder?.id ?? null])).toEqual([
+      ["tbr-t1", null],
+      ["preorder-p", "p"],
+    ]);
+  });
+
   it("counts today by the UTC calendar day, like the release date's DATE column", () => {
     const lateNight = new Date("2026-12-27T23:59:00Z");
     const entries = buildComingSoon([tbr("a", "Tomorrow", "2026-12-28")], [], lateNight);
