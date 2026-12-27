@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { prepareTags, type ParsedTags } from "@/lib/tags";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
 import { findBestTitleMatch } from "@/lib/matching";
+import { authorsMatch, sameShelfTitle } from "@/lib/nameMatch";
 import { normalizeIsbn } from "@/lib/isbn";
 import { bookHasIsbnWhere } from "@/lib/editions";
 import { markTbrItemsOwnedByTitle, recheckOwnedTbrItems } from "@/lib/tbrGap";
@@ -66,6 +67,13 @@ export async function createBookWithCopyData(
     // have adds a copy instead of a duplicate Book. Kept off for hand-typed
     // titles so manual entry behaves exactly as before.
     matchExistingTitle?: boolean;
+    // Used by the shelf scan, which adds books in a batch she has only
+    // glanced over: the fuzzy match against owned ebooks/audiobooks joins a
+    // book only when the authors agree and the whole title is the same (a
+    // "(Series, #N)" ending aside), so "Mistborn: The Well of Ascension"
+    // never lands on "Mistborn: The Final Empire". Off by default, so the
+    // add-book page and scan page behave exactly as before.
+    strictMatch?: boolean;
     // Genre and comma-separated themes typed on the add form (issue #112).
     // A new book gets them; a copy added to a book already in the catalog
     // fills that book's genre or themes only where it has none.
@@ -124,17 +132,29 @@ export async function createBookWithCopyData(
   // Lookup picks carry a real author, so a book by someone else is never the
   // same book: used by the exact-title match below and by the fuzzy
   // fallback after it. A book with no author on either side still matches.
-  const lookupAuthor = input.matchExistingTitle ? input.author.trim().toLowerCase() : "";
+  const lookupAuthor =
+    input.matchExistingTitle || input.strictMatch ? input.author.trim().toLowerCase() : "";
   const authorCompatible = (bookAuthor: string | null) =>
-    !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
+    input.strictMatch
+      ? // A known author on the shelf pick must be the book's author too; an
+        // older book with no author on record doesn't get the copy.
+        !lookupAuthor || authorsMatch(bookAuthor, input.author) === true
+      : !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
 
+  // Set when a shelf pick could be more than one existing book, so no later
+  // step guesses between them.
+  let ambiguous = false;
   if (input.matchExistingTitle) {
     const sameTitle = await prisma.book.findMany({
       where: { title: { equals: title, mode: "insensitive" } },
       select: { id: true, author: true },
       orderBy: { createdAt: "asc" },
     });
-    const existing = sameTitle.find((book) => authorCompatible(book.author));
+    const compatible = sameTitle.filter((book) => authorCompatible(book.author));
+    // A shelf pick with no author can't tell two same-titled books apart, so
+    // it joins one only when there's just one; otherwise it's a new record.
+    ambiguous = Boolean(input.strictMatch && !lookupAuthor && compatible.length > 1);
+    const existing = ambiguous ? undefined : compatible[0];
     if (existing) {
       await prisma.physicalCopy.create({
         data: { ...copyData, bookId: existing.id },
@@ -172,10 +192,13 @@ export async function createBookWithCopyData(
     select: { id: true, title: true, author: true },
     orderBy: { createdAt: "asc" },
   });
-  const titleMatch = findBestTitleMatch(
-    candidates.filter((book) => authorCompatible(book.author)),
-    title,
+  const pool = candidates.filter(
+    (book) => authorCompatible(book.author) && (!input.strictMatch || sameShelfTitle(book.title, title)),
   );
+  // For the shelf scan, only an unambiguous match is joined: one book that
+  // passes the strict checks, and no ambiguity carried from above.
+  const titleMatch =
+    input.strictMatch && (ambiguous || pool.length > 1) ? null : findBestTitleMatch(pool, title);
   if (titleMatch) {
     await prisma.physicalCopy.create({
       data: { ...copyData, bookId: titleMatch.id },

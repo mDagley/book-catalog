@@ -186,6 +186,9 @@ export default async function BooksPage({
         <Link href="/books/new" className="text-link underline">
           Type in a book by hand
         </Link>
+        <Link href="/books/shelf-scan" className="text-link underline">
+          Add a shelf of books from a photo
+        </Link>
         <Link href="/books/duplicates" className="text-link underline">
           Check for duplicate books
         </Link>
