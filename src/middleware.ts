@@ -11,7 +11,19 @@ export async function middleware(request: NextRequest) {
     sessionOptions,
   );
 
-  const isLoginPage = request.nextUrl.pathname === "/login";
+  // The login page is open to reads only. Its form posts to /api/login, so
+  // nothing needs a POST to /login, and refusing one (or any request with a
+  // Next-Action header) keeps a server action from ever being dispatched
+  // through this page without a session, whatever Next.js does with action
+  // ids. Such a request is sent back to the login form as a plain GET (303),
+  // so it can't loop by re-posting.
+  const onLoginPath = request.nextUrl.pathname === "/login";
+  const isLoginRead =
+    onLoginPath && ["GET", "HEAD"].includes(request.method.toUpperCase()) && !request.headers.has("next-action");
+  if (!session.authenticated && onLoginPath && !isLoginRead) {
+    return NextResponse.redirect(new URL("/login", request.url), 303);
+  }
+  const isLoginPage = isLoginRead;
   const isLoginApi = request.nextUrl.pathname === "/api/login";
   // The read-only public shelf (see src/lib/publicRoutes.ts): GET/HEAD only,
   // exact paths only, never a server-action POST.
