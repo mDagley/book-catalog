@@ -360,6 +360,9 @@
 .bookshelf-rows {
   display: flex;
   flex-wrap: wrap;
+  /* A plaque that runs past a row's end is cut off at the shelf's side
+     instead of spilling over the frame. */
+  overflow-x: clip;
   align-items: flex-end;
   column-gap: 2px;
   row-gap: 0;
@@ -384,23 +387,39 @@
   padding-left: 0.35rem;
   padding-right: 0.35rem;
 }
+.shelf-decor-art {
+  display: flex;
+  align-items: flex-end;
+}
 .shelf-decor svg {
   height: 6.25rem;
   width: 5rem;
 }
-/* Bookends (issue #128) stand right against the books they hold up, and
-   each is joined with its book so a row break can't part them. */
+/* Bookends (issue #128) stand right against the books they hold up. A run
+   held up by bookends (at most five books, issue #130) is one group that
+   never wraps apart, with a little space on either side so the pair reads
+   as holding its own run. On a narrow phone the group gives way to the
+   row, so a long run can't run off the shelf. */
 .shelf-bookend-left {
   padding-right: 0;
 }
 .shelf-bookend-right {
   padding-left: 0;
 }
+.shelf-bookend-group {
+  margin: 0 0.4rem;
+}
 .shelf-bookend-group > ul {
   display: flex;
   flex-wrap: nowrap;
   align-items: flex-end;
   column-gap: 2px;
+}
+@media (max-width: 30rem) {
+  .shelf-bookend-group,
+  .shelf-bookend-group > ul {
+    display: contents;
+  }
 }
 /* The owner's own decor pictures: kept whole, never taller than the
    drawings, with a soft shadow so a sticker-style cutout sits on the
@@ -422,44 +441,42 @@
 img.decor-card-picture {
   width: auto;
 }
-/* A label plaque at the start of a section: a little paper card with a
-   strip of washi, standing on the board. */
-.shelf-label {
-  padding-left: 0.3rem;
-  padding-right: 0.4rem;
+/* A section's label plaque (issue #130): a small paper tag hanging on the
+   front edge of the board under the section's first thing, like the brass
+   labels on a library shelf. It takes no room on the shelf, and a long
+   name ends in an ellipsis (the full name is its title). */
+.shelf-labeled {
+  position: relative;
 }
 .shelf-plaque {
-  position: relative;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  position: absolute;
+  z-index: 1;
+  top: calc(100% - var(--shelf-plank) + 2px);
+  left: 0;
   overflow: hidden;
-  max-width: 6.5rem;
-  margin-bottom: 2px;
-  border: 1.5px solid rgba(74, 63, 69, 0.45);
-  border-radius: 6px;
+  border: 1px solid rgba(74, 63, 69, 0.45);
+  border-radius: 4px;
   background: #fffaf2;
-  padding: 0.45rem 0.45rem 0.3rem;
-  box-shadow: 0 2px 0 rgba(74, 63, 69, 0.18);
+  padding: 1px 6px 0;
+  box-shadow: 0 1px 0 rgba(74, 63, 69, 0.2);
   color: #4a3f45;
   font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.68rem;
+  font-size: 0.58rem;
   font-weight: 700;
-  line-height: 1.15;
-  text-align: center;
+  line-height: 1.35;
+  text-overflow: ellipsis;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  overflow-wrap: anywhere;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 .shelf-plaque::before {
   content: "";
   position: absolute;
   top: -1px;
-  left: 50%;
-  width: 2rem;
-  height: 0.4rem;
-  transform: translateX(-50%) rotate(-3deg);
-  background: rgba(159, 216, 212, 0.85);
+  left: 6px;
+  width: 0.9rem;
+  height: 0.2rem;
+  background: rgba(159, 216, 212, 0.9);
 }
 /* A few books lying flat, one on another, spines facing out. */
 .shelf-stack {

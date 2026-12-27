@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
-import { mkdtemp, readdir, rm, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile, mkdir } from "node:fs/promises";
+import sharp from "sharp";
 import os from "node:os";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
@@ -19,6 +20,9 @@ import {
   parseDecorTags,
   saveDecorImage,
   shelfDecorPool,
+  trimSeeThroughEdges,
+  trimStoredDecorPictures,
+  visibleBox,
   type DecorAssetRow,
 } from "@/lib/decorAssets";
 import { POST } from "@/app/api/decor/route";
@@ -198,5 +202,113 @@ describe("decor pictures and the upload route (files and database)", () => {
       });
       expect(response.status).toBe(404);
     }
+  });
+});
+
+// A picture with a solid block inside a see-through margin, or edge to edge.
+async function picture(
+  format: "png" | "webp" | "jpeg",
+  size: { width: number; height: number },
+  block: { left: number; top: number; width: number; height: number },
+): Promise<Buffer> {
+  const solid = await sharp({
+    create: { width: block.width, height: block.height, channels: 4, background: { r: 200, g: 120, b: 160, alpha: 1 } },
+  })
+    .png()
+    .toBuffer();
+  const base = sharp({
+    create: { width: size.width, height: size.height, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 0 } },
+  }).composite([{ input: solid, left: block.left, top: block.top }]);
+  if (format === "png") return base.png().toBuffer();
+  if (format === "webp") return base.webp({ lossless: true }).toBuffer();
+  return base.jpeg().toBuffer();
+}
+
+describe("cutting see-through edges off decor pictures (issue #130)", () => {
+  it("finds the box around the visible pixels", () => {
+    // 4x3, visible pixels at (1,1) and (2,2); faint ones count as empty.
+    const alpha = new Uint8Array([0, 0, 0, 5, 0, 255, 0, 0, 0, 0, 120, 0]);
+    expect(visibleBox(alpha, 4, 3)).toEqual({ left: 1, top: 1, width: 2, height: 2 });
+    expect(visibleBox(new Uint8Array(12), 4, 3)).toBeNull();
+  });
+
+  it("cuts the margin off a PNG or WebP, keeping its format", async () => {
+    for (const format of ["png", "webp"] as const) {
+      const trimmed = await trimSeeThroughEdges(
+        await picture(format, { width: 80, height: 100 }, { left: 10, top: 5, width: 50, height: 60 }),
+      );
+      expect(trimmed).not.toBeNull();
+      const meta = await sharp(trimmed!).metadata();
+      expect([meta.format, meta.width, meta.height]).toEqual([format, 50, 60]);
+    }
+  });
+
+  it("leaves alone a picture with nothing to cut", async () => {
+    // Visible to the very edges.
+    expect(await trimSeeThroughEdges(await picture("png", { width: 40, height: 40 }, { left: 0, top: 0, width: 40, height: 40 }))).toBeNull();
+    // A JPEG has no see-through pixels at all.
+    expect(await trimSeeThroughEdges(await picture("jpeg", { width: 40, height: 40 }, { left: 5, top: 5, width: 20, height: 20 }))).toBeNull();
+    // All see-through.
+    expect(await trimSeeThroughEdges(PNG)).toBeNull();
+    // Not a picture.
+    expect(await trimSeeThroughEdges(SVG)).toBeNull();
+  });
+});
+
+describe("cutting see-through edges of saved pictures (files and database)", () => {
+  let uploads: string;
+  const previous = process.env.UPLOADS_DIR;
+
+  beforeAll(async () => {
+    uploads = await mkdtemp(path.join(os.tmpdir(), "decor-trim-test-"));
+    process.env.UPLOADS_DIR = uploads;
+  });
+
+  afterAll(async () => {
+    if (previous === undefined) delete process.env.UPLOADS_DIR;
+    else process.env.UPLOADS_DIR = previous;
+    await rm(uploads, { recursive: true, force: true });
+  });
+
+  afterEach(async () => {
+    await prisma.decorAsset.deleteMany({});
+    await rm(decorDir(), { recursive: true, force: true });
+  });
+
+  it("cuts the margin when a picture is saved", async () => {
+    const filename = await saveDecorImage(
+      await picture("png", { width: 100, height: 100 }, { left: 20, top: 10, width: 40, height: 70 }),
+    );
+    const meta = await sharp(await readFile(path.join(decorDir(), filename))).metadata();
+    expect([meta.width, meta.height]).toEqual([40, 70]);
+  });
+
+  it("cuts stored pictures once, under a new name, and leaves the rest", async () => {
+    await mkdir(decorDir(), { recursive: true });
+    const padded = "11111111-1111-4111-8111-111111111111.png";
+    const full = "22222222-2222-4222-8222-222222222222.png";
+    await writeFile(
+      path.join(decorDir(), padded),
+      await picture("png", { width: 100, height: 100 }, { left: 30, top: 0, width: 40, height: 80 }),
+    );
+    await writeFile(
+      path.join(decorDir(), full),
+      await picture("png", { width: 30, height: 30 }, { left: 0, top: 0, width: 30, height: 30 }),
+    );
+    const a = await prisma.decorAsset.create({ data: { label: "Book nook", filename: padded } });
+    const b = await prisma.decorAsset.create({ data: { label: "Candle", filename: full } });
+    // A row whose file is gone is skipped.
+    await prisma.decorAsset.create({ data: { label: "Gone", filename: "33333333-3333-4333-8333-333333333333.png" } });
+
+    expect(await trimStoredDecorPictures()).toBe(1);
+    const cut = await prisma.decorAsset.findUniqueOrThrow({ where: { id: a.id } });
+    expect(cut.filename).not.toBe(padded);
+    expect(cut.filename).toMatch(/^[a-f0-9-]+\.png$/);
+    const meta = await sharp(await readFile(path.join(decorDir(), cut.filename))).metadata();
+    expect([meta.width, meta.height]).toEqual([40, 80]);
+    expect((await prisma.decorAsset.findUniqueOrThrow({ where: { id: b.id } })).filename).toBe(full);
+    // The old file is gone, and a second run changes nothing.
+    expect((await readdir(decorDir())).sort()).toEqual([cut.filename, full].sort());
+    expect(await trimStoredDecorPictures()).toBe(0);
   });
 });
