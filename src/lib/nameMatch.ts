@@ -92,13 +92,18 @@ interface PersonKey {
   suffix: string | null;
 }
 
+// Two or three Latin letters with no vowel: initials written as one word.
+const PACKED_INITIALS = /^[b-df-hj-np-tv-xz]{2,3}$/;
+
 // "Ed." after a name is an editor credit ("Neil Gaiman (ed.)"); in front
 // it is a given name ("Ed Smith").
 const TRAILING_CREDITS = new Set(["ed", "eds"]);
 
-function makePerson(allTokens: string[]): PersonKey {
+function makePerson(allTokens: string[], dropCredits = true): PersonKey {
   let tokens = allTokens;
-  while (tokens.length > 1 && TRAILING_CREDITS.has(tokens[tokens.length - 1])) tokens = tokens.slice(0, -1);
+  while (dropCredits && tokens.length > 1 && TRAILING_CREDITS.has(tokens[tokens.length - 1])) {
+    tokens = tokens.slice(0, -1);
+  }
   let end = tokens.length;
   let suffix: string | null = null;
   while (end > 1 && NAME_SUFFIXES.has(tokens[end - 1])) {
@@ -111,13 +116,18 @@ function makePerson(allTokens: string[]): PersonKey {
   while (start > 1 && SURNAME_PARTICLES.has(tokens[start - 1])) start--;
   // A suffix can also land among the given names when a surname-first name
   // carries it at the end ("Smith, John Jr.").
-  const given = tokens.slice(0, start).filter((t) => {
-    if (start > 1 && NAME_SUFFIXES.has(t)) {
-      suffix = t;
-      return false;
-    }
-    return true;
-  });
+  const given = tokens
+    .slice(0, start)
+    .filter((t) => {
+      if (start > 1 && NAME_SUFFIXES.has(t)) {
+        suffix = t;
+        return false;
+      }
+      return true;
+    })
+    // Initials written together ("JRR", "JK") are split into single
+    // initials, so they're compared one by one ("JRR" never fits "J. R. S.").
+    .flatMap((t) => (PACKED_INITIALS.test(t) ? t.split("") : [t]));
   return { tokens, given, surname: tokens.slice(start, end), suffix };
 }
 
@@ -151,7 +161,7 @@ function peopleInPart(part: string): PersonKey[] {
   if (pieces.length === 2 && looksSurnameFirst(pieces[0], pieces[1])) {
     return [makePerson([...pieces[1], ...pieces[0]])];
   }
-  return pieces.map(makePerson);
+  return pieces.map((tokens) => makePerson(tokens));
 }
 
 export function authorKey(name: string | null | undefined): AuthorKey | null {
@@ -206,16 +216,6 @@ function sameGiven(a: string, b: string): boolean {
   return a[0] === b[0];
 }
 
-// A person's full words and initials, each sorted, for comparing names
-// written in another order.
-function sortedWords(p: PersonKey): { words: string; initials: string } {
-  const plain = p.tokens.filter((t) => !NAME_SUFFIXES.has(t));
-  return {
-    words: plain.filter((t) => t.length > 1).sort().join(" "),
-    initials: plain.filter((t) => t.length === 1).sort().join(""),
-  };
-}
-
 // Could two people be the same person?
 // - Surnames must match ("John Smith" is never "John S. Jones"; an
 //   abbreviated surname fits its own letter, "John S." / "John Smith"), and
@@ -226,21 +226,33 @@ function sortedWords(p: PersonKey): { words: string; initials: string } {
 //   fits "George R. R. Martin" (missing names at the end are fine), but
 //   "John Smith" doesn't fit "Jane J. Smith", "J. R. Smith" doesn't fit
 //   "John A. Smith", and "John R. Smith" doesn't fit "R. J. Smith".
-// - The same words and initials in another order also match ("Liu Cixin" /
-//   "Cixin Liu").
-function samePerson(a: PersonKey, b: PersonKey): boolean {
+// - A name may also be read surname-first (see samePerson below).
+function samePersonAsWritten(a: PersonKey, b: PersonKey): boolean {
   if (a.suffix !== null && b.suffix !== null && a.suffix !== b.suffix) return false;
   const surnamesMatch =
     a.surname.length === b.surname.length && a.surname.every((w, k) => sameGiven(w, b.surname[k]));
-  if (!surnamesMatch) {
-    const x = sortedWords(a);
-    const y = sortedWords(b);
-    return x.words !== "" && x.words === y.words && x.initials === y.initials;
-  }
+  if (!surnamesMatch) return false;
   for (let k = 0; k < Math.min(a.given.length, b.given.length); k++) {
     if (!sameGiven(a.given[k], b.given[k])) return false;
   }
   return true;
+}
+
+// The same person with the surname written first ("Liu Cixin"): the first
+// word moved to the end. Null when the first word is only an initial.
+function surnameFirstReading(p: PersonKey): PersonKey | null {
+  if (p.tokens.length < 2 || p.tokens[0].length === 1) return null;
+  // Credits were already taken off, so a first word like "Ed" stays a name.
+  return makePerson([...p.tokens.slice(1), p.tokens[0]], false);
+}
+
+function samePerson(a: PersonKey, b: PersonKey): boolean {
+  if (samePersonAsWritten(a, b)) return true;
+  // Names written surname-first, as Chinese, Japanese and Korean names
+  // often are: "Liu Cixin" fits "Cixin Liu" and "C. Liu".
+  const a2 = surnameFirstReading(a);
+  const b2 = surnameFirstReading(b);
+  return (a2 !== null && samePersonAsWritten(a2, b)) || (b2 !== null && samePersonAsWritten(a, b2));
 }
 
 // Every person one field names is also named by the other.
