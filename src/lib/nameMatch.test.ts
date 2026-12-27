@@ -1,0 +1,37 @@
+import { describe, it, expect } from "vitest";
+import { authorKey, couldBeSameAuthor } from "@/lib/nameMatch";
+
+describe("couldBeSameAuthor", () => {
+  it("tells two different authors apart", () => {
+    // The pair the Duplicates page grouped by title alone.
+    expect(couldBeSameAuthor("Anthony Ryan", "Deborah Falaye")).toBe(false);
+    expect(couldBeSameAuthor("John Smith", "Jane Smith")).toBe(false);
+    expect(couldBeSameAuthor("Anthony Ryan", "Anthony Horowitz")).toBe(false);
+    expect(couldBeSameAuthor("J. Smith", "Kate Smith")).toBe(false);
+    expect(couldBeSameAuthor("田中太郎", "王小明")).toBe(false);
+  });
+
+  it("matches the same author written differently", () => {
+    expect(couldBeSameAuthor("Anthony Ryan", "anthony  ryan")).toBe(true);
+    expect(couldBeSameAuthor("Ryan, Anthony", "Anthony Ryan")).toBe(true);
+    expect(couldBeSameAuthor("Gabriel García Márquez", "Gabriel Garcia Marquez")).toBe(true);
+    expect(couldBeSameAuthor("George R. R. Martin", "George Martin")).toBe(true);
+    expect(couldBeSameAuthor("Martin, George R.R.", "George R. R. Martin")).toBe(true);
+    expect(couldBeSameAuthor("M. Miller", "Madeline Miller")).toBe(true);
+    expect(couldBeSameAuthor("JRR Tolkien", "J.R.R. Tolkien")).toBe(true);
+    expect(couldBeSameAuthor("Fyodor Dostoyevsky", "Fyodor Dostoevsky")).toBe(true);
+  });
+
+  it("matches when one field names more people than the other", () => {
+    expect(couldBeSameAuthor("Brandon Sanderson", "Brandon Sanderson and Dan Wells")).toBe(true);
+    expect(couldBeSameAuthor("Cixin Liu", "Cixin Liu, Ken Liu (Translator)")).toBe(true);
+    expect(couldBeSameAuthor("Brandon Sanderson, Dan Wells", "Brandon Sanderson & Mary Robinette Kowal")).toBe(false);
+  });
+
+  it("treats a missing or placeholder author as unknown, not different", () => {
+    expect(couldBeSameAuthor(null, "Anthony Ryan")).toBe(true);
+    expect(couldBeSameAuthor("", "Anthony Ryan")).toBe(true);
+    expect(couldBeSameAuthor("Unknown", "Anthony Ryan")).toBe(true);
+    expect(authorKey("Various Authors")).toBeNull();
+  });
+});

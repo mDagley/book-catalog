@@ -483,6 +483,124 @@ describe("findDuplicateBookGroups", () => {
     }
   });
 
+  it("does not group close titles by different authors (Blood Song and Blood Scion)", async () => {
+    // Melissa's report: these two scored 85.7 on title alone, just over the
+    // threshold, and showed as one duplicate set.
+    const song = await prisma.book.create({
+      data: {
+        title: "Test Duplicates Blood Song: Raven's Shadow, Book 1",
+        author: "Anthony Ryan",
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "dup-test-blood-song" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Duplicates Blood Scion",
+        author: "Deborah Falaye",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "dup-test-blood-scion" } },
+      },
+    });
+
+    const { groups } = await findDuplicateBookGroups();
+
+    expect(groups.some((g) => g.books.some((book) => book.id === song.id))).toBe(false);
+  });
+
+  it("does not group an exact title shared by two different authors", async () => {
+    await prisma.book.create({
+      data: {
+        title: "Test Duplicates Echo",
+        author: "Author One",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "dup-test-echo-one" } },
+      },
+    });
+    await prisma.book.create({
+      data: { title: "Test Duplicates Echo", author: "Someone Else", copies: { create: { format: "HARDCOVER" } } },
+    });
+
+    const { groups } = await findDuplicateBookGroups();
+
+    expect(groups.some((g) => g.books.some((book) => book.title === "Test Duplicates Echo"))).toBe(false);
+  });
+
+  it("still groups one book whose author is written differently on each row", async () => {
+    const a = await prisma.book.create({
+      data: {
+        title: "Test Duplicates Blood Song: Raven's Shadow, Book 1",
+        author: "Ryan, Anthony",
+        copies: { create: { format: "PAPERBACK" } },
+      },
+    });
+    const b = await prisma.book.create({
+      data: {
+        title: "Test Duplicates Blood Song (Raven's Shadow, #1)",
+        author: "Anthony Ryan",
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "dup-test-blood-song-order" } },
+      },
+    });
+
+    const { groups } = await findDuplicateBookGroups();
+
+    const group = groups.find((g) => g.books.some((book) => book.id === a.id));
+    expect(group?.books.map((book) => book.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it("still groups a row with no author entered with its matching book", async () => {
+    const a = await prisma.book.create({
+      data: { title: "Test Duplicates The Way of Kings", copies: { create: { format: "HARDCOVER" } } },
+    });
+    const b = await prisma.book.create({
+      data: {
+        title: "Test Duplicates The Way of Kings",
+        author: "Brandon Sanderson",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "dup-test-no-author" } },
+      },
+    });
+
+    const { groups } = await findDuplicateBookGroups();
+
+    const group = groups.find((g) => g.books.some((book) => book.id === a.id));
+    expect(group?.books.map((book) => book.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it("does not let a row with no author bridge two books by different authors", async () => {
+    // The authorless row matches both, but grouping is transitive, so
+    // checking only each pair would pull Ryan's and Falaye's books together.
+    const bridge = await prisma.book.create({
+      data: { title: "Test Duplicates Blood Song", copies: { create: { format: "HARDCOVER" } } },
+    });
+    const ryan = await prisma.book.create({
+      data: {
+        title: "Test Duplicates Blood Song",
+        author: "Anthony Ryan",
+        hasAudiobook: true,
+        audiobookCopies: { create: { absItemId: "dup-test-bridge-ryan" } },
+      },
+    });
+    const other = await prisma.book.create({
+      data: {
+        title: "Test Duplicates Blood Song",
+        author: "Deborah Falaye",
+        hasEbook: true,
+        ebookCopies: { create: { absItemId: "dup-test-bridge-other" } },
+      },
+    });
+
+    const { groups } = await findDuplicateBookGroups();
+
+    const ids = [bridge.id, ryan.id, other.id];
+    const touched = groups.filter((g) => g.books.some((book) => ids.includes(book.id)));
+    for (const g of touched) {
+      const authors = g.books.map((book) => book.author).filter(Boolean);
+      expect(authors.includes("Anthony Ryan") && authors.includes("Deborah Falaye")).toBe(false);
+    }
+  });
+
   it("stops attempting further fuzzy comparisons once the cap is hit, and reports truncated", async () => {
     // Four digitally-owned books, each sharing enough letters with the
     // others (same word pool, shuffled) that scoreUpperBound() -- the
