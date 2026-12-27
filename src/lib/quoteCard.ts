@@ -18,12 +18,34 @@ export type QuoteCardShape = keyof typeof QUOTE_CARD_SHAPES;
 
 export type Measure = (text: string, fontSize: number) => number;
 
+// Breaks a word wider than the line into pieces that fit, a character at a
+// time. Text with no spaces (Chinese or Japanese, a long web address) wraps
+// this way instead of running off the card.
+function splitWideWord(word: string, maxWidth: number, fontSize: number, measure: Measure): string[] {
+  if (measure(word, fontSize) <= maxWidth) return [word];
+  const pieces: string[] = [];
+  let piece = "";
+  for (const char of Array.from(word)) {
+    if (piece && measure(piece + char, fontSize) > maxWidth) {
+      pieces.push(piece);
+      piece = char;
+    } else {
+      piece += char;
+    }
+  }
+  if (piece) pieces.push(piece);
+  return pieces;
+}
+
 // Splits text into lines no wider than maxWidth, keeping the quote's own
-// line breaks. A single word wider than the line is kept whole on its line.
+// line breaks. A word wider than the line is broken across lines.
 export function wrapText(text: string, maxWidth: number, fontSize: number, measure: Measure): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
-    const words = paragraph.split(/\s+/).filter(Boolean);
+    const words = paragraph
+      .split(/\s+/)
+      .filter(Boolean)
+      .flatMap((word) => splitWideWord(word, maxWidth, fontSize, measure));
     if (words.length === 0) {
       lines.push("");
       continue;
@@ -76,10 +98,10 @@ export function layoutQuote(
   const all = wrapText(text, box.width, fontSize, measure);
   const max = Math.max(1, Math.floor(box.height / lineHeight));
   const lines = all.slice(0, max);
-  // Trim words off the last line until the ellipsis fits.
+  // Trim characters off the last line until the ellipsis fits.
   let last = lines[lines.length - 1] ?? "";
   while (last && measure(`${last}…`, fontSize) > box.width) {
-    last = last.replace(/\s*\S+$/, "");
+    last = Array.from(last).slice(0, -1).join("");
   }
   lines[lines.length - 1] = `${last.replace(/[\s,;:.]+$/, "")}…`;
   return { fontSize, lineHeight, lines, shortened: true };

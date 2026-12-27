@@ -45,7 +45,7 @@ describe("parseQuoteInput", () => {
 
 describe("saved quotes", () => {
   it("adds, edits, lists, searches and deletes a quote", async () => {
-    const entry = await prisma.readingEntry.create({ data: { title: `${PREFIX} Circe`, author: "Madeline Miller" } });
+    const entry = await prisma.readingEntry.create({ data: { title: `${PREFIX} Circe`, author: "Quotefixture Writer" } });
     const added = await addQuote(entry.id, { text: "But in a solitary life...", location: "p. 300", note: "" });
     if ("error" in added) throw new Error(added.error);
     expect(added).toMatchObject({ entryId: entry.id, location: "p. 300", note: null });
@@ -55,7 +55,7 @@ describe("saved quotes", () => {
     expect((await listEntryQuotes(entry.id)).map((q) => q.id)).toEqual([added.id]);
 
     expect((await listQuotes({ search: "edited" })).total).toBe(1);
-    expect((await listQuotes({ search: "madeline miller" })).quotes.map((q) => q.id)).toEqual([added.id]);
+    expect((await listQuotes({ search: "quotefixture writer" })).quotes.map((q) => q.id)).toEqual([added.id]);
     expect((await listQuotes({ search: `${PREFIX} circe` })).quotes[0].entry.title).toBe(`${PREFIX} Circe`);
     expect((await listQuotes({ search: "no such words zzz" })).total).toBe(0);
 

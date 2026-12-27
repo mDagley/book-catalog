@@ -127,12 +127,19 @@ export function QuoteForm({
   const [text, setText] = useState(values.text);
   const [location, setLocation] = useState(values.location);
   const [reading, setReading] = useState<PageReading | null>(null);
+  // The Where it is value the last photo filled in, so the next photo can
+  // replace it, while anything she typed there herself is left alone.
+  const [autoLocation, setAutoLocation] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
   function applyReading(next: PageReading) {
     setReading(next);
     setText(startingQuoteText(next));
-    if (!location.trim() && next.pageNumber) setLocation(`p. ${next.pageNumber}`);
+    if (!location.trim() || location === autoLocation) {
+      const filled = next.pageNumber ? `p. ${next.pageNumber}` : "";
+      setLocation(filled);
+      setAutoLocation(filled || null);
+    }
     textRef.current?.focus();
   }
 

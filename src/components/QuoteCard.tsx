@@ -129,7 +129,10 @@ export function QuoteCard({
   }, [text, attribution, style, shape]);
 
   function toBlob(): Promise<Blob | null> {
-    return new Promise((resolve) => canvasRef.current?.toBlob(resolve, "image/png") ?? resolve(null));
+    const canvas = canvasRef.current;
+    if (!canvas) return Promise.resolve(null);
+    // toBlob hands the picture to its callback later; it returns nothing.
+    return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   }
 
   async function download() {

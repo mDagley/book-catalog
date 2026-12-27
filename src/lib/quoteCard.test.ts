@@ -17,8 +17,14 @@ describe("wrapText", () => {
     expect(wrapText("one\n\ntwo", 100, 10, measure)).toEqual(["one", "", "two"]);
   });
 
-  it("keeps an over-long word whole on its own line", () => {
-    expect(wrapText("a supercalifragilistic b", 40, 10, measure)).toEqual(["a", "supercalifragilistic", "b"]);
+  it("breaks a word wider than the line across lines", () => {
+    expect(wrapText("a supercalifragilistic b", 40, 10, measure)).toEqual(["a", "supercal", "ifragili", "stic b"]);
+  });
+
+  it("wraps text with no spaces, such as Japanese, within the width", () => {
+    const lines = wrapText("吾輩は猫である。名前はまだ無い。", 40, 10, measure);
+    expect(lines.join("")).toBe("吾輩は猫である。名前はまだ無い。");
+    for (const line of lines) expect(measure(line, 10)).toBeLessThanOrEqual(40);
   });
 });
 
@@ -36,6 +42,11 @@ describe("layoutQuote", () => {
     expect(layout.fontSize).toBeGreaterThanOrEqual(QUOTE_CARD_MIN_FONT);
     expect(layout.lines.length * layout.lineHeight).toBeLessThanOrEqual(600);
     expect(layout.shortened).toBe(false);
+  });
+
+  it("keeps a long unbroken quote inside the card's width", () => {
+    const layout = layoutQuote("https://example.com/" + "a".repeat(200), { width: 900, height: 600 }, measure);
+    for (const line of layout.lines) expect(measure(line, layout.fontSize)).toBeLessThanOrEqual(900);
   });
 
   it("ends a quote too long for the card with an ellipsis", () => {
