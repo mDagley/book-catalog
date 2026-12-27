@@ -722,7 +722,27 @@ describe("plaques on the board's front edge (issue #130)", () => {
     expect(fantasy.name).toBe("Fantasy");
     expect(fantasy.maxWidth).toBe(MAX_PLAQUE_WIDTH);
     expect(horror.name).toBe("Horror");
-    expect(horror.maxWidth).toBe(MIN_PLAQUE_WIDTH);
+    // No wider than the one book it hangs under.
+    expect(horror.maxWidth).toBeLessThan(spineLook(books[0]).width);
+  });
+
+  it("never lets plaques of neighboring one-book sections overlap", () => {
+    const genres = ["Art", "Biography", "Comics", "Drama", "Essays", "Fantasy"];
+    const books = genres.map((genre, i) =>
+      book({ id: `g${i}`, title: `A long title number ${i}`, genre: `${genre} / Something Longer` }),
+    );
+    const items = layOutShelf(books, [], { ...OPTIONS, sort: "genre", stacks: false });
+    const units = shelfUnits(items);
+    // Each plaque starts under its book, so it must end before the next book does.
+    let x = 0;
+    for (const unit of units) {
+      if (unit.kind !== "item" || unit.item.kind !== "book") throw new Error("expected only books");
+      const width = spineLook(unit.item.book).width;
+      expect(unit.label).toBeDefined();
+      expect(unit.label!.maxWidth).toBeGreaterThanOrEqual(MIN_PLAQUE_WIDTH);
+      expect(x + unit.label!.maxWidth).toBeLessThanOrEqual(x + width + 2);
+      x += width + 2;
+    }
   });
 
   it("has no plaques when plaques are off", () => {

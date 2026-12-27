@@ -1081,12 +1081,16 @@ export function itemWidth<T extends { id: string; title: string }>(item: ShelfIt
   }
 }
 
-export const MIN_PLAQUE_WIDTH = 44;
+// A plaque is never wider than its section (less a little space before the
+// next plaque), so plaques of neighboring one-book sections never overlap
+// (#134 review): such a plaque shows only the start of its name.
+export const MIN_PLAQUE_WIDTH = 16;
+const PLAQUE_SPACE = 4;
 export const MAX_PLAQUE_WIDTH = 176;
 
 // The units as the page draws them, each section's plaque riding on its
 // first unit. A plaque is at most as wide as its section's things (within
-// MIN_PLAQUE_WIDTH and MAX_PLAQUE_WIDTH), and longer names end in "...".
+// MAX_PLAQUE_WIDTH), and longer names end in "...".
 export function shelfUnits<T extends { id: string; title: string }>(items: readonly ShelfItem<T>[]): ShelfUnit<T>[] {
   const grouped = groupBookends(items.filter((item) => item.kind !== "label"));
   // Which unit each plaque goes on: the unit holding the first item after it.
@@ -1104,7 +1108,7 @@ export function shelfUnits<T extends { id: string; title: string }>(items: reado
       width += itemWidth(items[j]) + ITEM_GAP;
     }
     if (first === undefined) return;
-    const maxWidth = Math.round(Math.min(MAX_PLAQUE_WIDTH, Math.max(MIN_PLAQUE_WIDTH, width - 6)));
+    const maxWidth = Math.round(Math.min(MAX_PLAQUE_WIDTH, Math.max(MIN_PLAQUE_WIDTH, width - PLAQUE_SPACE)));
     labels.set(first, { name: item.name, maxWidth });
   });
   return grouped.map((unit, u) => {
