@@ -125,6 +125,9 @@ export default async function HomePage({
           <Link href="/series" className="text-link underline">
             Series
           </Link>
+          <Link href="/bookshelf" className="text-link underline">
+            Bookshelf
+          </Link>
           <Link href="/stats" className="text-link underline">
             Library stats
           </Link>
