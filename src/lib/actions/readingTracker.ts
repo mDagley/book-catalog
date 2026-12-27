@@ -14,6 +14,8 @@ import { stringField } from "@/lib/formData";
 import { sureCatalogBook } from "@/lib/readingAutoLink";
 import { parseImportText, runReadingImport, type ImportReport } from "@/lib/readingImport";
 import { runCatalogCopy, type CatalogCopyReport } from "@/lib/readingCatalogCopy";
+import { clearFormatProgress, saveFormatProgress } from "@/lib/formatProgress";
+import type { ProgressInput } from "@/lib/formatProgressFields";
 
 export interface ReadingEntryFormState {
   error?: string;
@@ -126,4 +128,37 @@ export async function copyCatalogToTracker(
   const report = await runCatalogCopy({ commit: mode === "copy" });
   if (mode === "copy" && report.added.length > 0) revalidateReadingPages();
   return { mode, report };
+}
+
+export interface FormatProgressFormState {
+  error?: string;
+  values?: ProgressInput;
+}
+
+// The entry page's progress form (issue #111): sets one format's progress.
+export async function saveReadingProgress(
+  id: string,
+  _prev: FormatProgressFormState,
+  formData: FormData,
+): Promise<FormatProgressFormState> {
+  const values: ProgressInput = {
+    format: stringField(formData, "format"),
+    unit: stringField(formData, "unit"),
+    position: stringField(formData, "position"),
+    total: stringField(formData, "total"),
+  };
+  const result = await saveFormatProgress(id, values);
+  if ("error" in result) return { error: result.error, values };
+  revalidateReadingPages(id);
+  redirect(`/reading/${id}?saved=reading-progress`);
+}
+
+export async function clearReadingProgress(
+  id: string,
+  format: string,
+  _formData: FormData,
+): Promise<void> {
+  const cleared = await clearFormatProgress(id, format);
+  revalidateReadingPages(id);
+  redirect(`/reading/${id}?saved=${cleared ? "reading-progress-cleared" : "reading-progress-none"}`);
 }

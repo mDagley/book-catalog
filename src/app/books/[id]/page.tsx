@@ -7,6 +7,7 @@ import {
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { sortSeriesMembers } from "@/lib/series";
+import { seriesSlug } from "@/lib/seriesProgress";
 import { deleteCopy } from "@/lib/actions/copies";
 import { FORMAT_LABELS } from "@/components/CopyFormFields";
 import { TicketCard } from "@/components/ui/TicketCard";
@@ -18,6 +19,7 @@ import { describeLabelledIsbn, labelledBookIsbns } from "@/lib/editions";
 import { READ_STATUS_LABELS, ratingStars } from "@/components/ReadingProgressFields";
 import { bookReadDate } from "@/lib/readDate";
 import { SavedNotice } from "@/components/SavedNotice";
+import { describeFormatProgress, statusShowsProgress } from "@/lib/formatProgressFields";
 import { toggleBookCandidate } from "@/lib/actions/preorders";
 import { OPEN_STATUSES, PREORDER_STATUS_LABELS, formatDateOnly } from "@/lib/preorderFields";
 import {
@@ -49,7 +51,13 @@ export default async function BookDetailPage({
       preorders: { orderBy: { createdAt: "desc" } },
       readingEntries: {
         orderBy: { updatedAt: "desc" },
-        select: { id: true, status: true, rating: true },
+        select: {
+          id: true,
+          status: true,
+          rating: true,
+          // The format updated last (issue #111).
+          progress: { orderBy: { updatedAt: "desc" }, take: 1 },
+        },
       },
     },
   });
@@ -155,6 +163,10 @@ export default async function BookDetailPage({
               <p className="text-sm text-foreground-muted">
                 Series: {book.seriesName}
                 {book.seriesPosition !== null ? `, book ${book.seriesPosition}` : ""}
+                {" · "}
+                <Link href={`/series#${seriesSlug(book.seriesName)}`} className="text-link underline">
+                  Series progress
+                </Link>
               </p>
             )}
           </div>
@@ -178,6 +190,12 @@ export default async function BookDetailPage({
           <h2 className="section-title mb-2 font-display text-lg font-medium text-foreground-strong">
             Part of: {book.seriesName}
           </h2>
+          {/* What's read, next and skipped in this series (issue #105). */}
+          <p className="mb-2 text-sm">
+            <Link href={`/series#${seriesSlug(book.seriesName!)}`} className="text-link underline">
+              Series progress
+            </Link>
+          </p>
           <ol className="space-y-1 text-sm">
             {seriesMembers.map((member) => (
               <li key={member.id}>
@@ -218,6 +236,9 @@ export default async function BookDetailPage({
                   {entry.rating !== null &&
                     readingStatusTakesRating(entry.status) &&
                     `, ${entry.rating} of 5`}
+                  {entry.progress[0] &&
+                    statusShowsProgress(entry.status) &&
+                    `, ${describeFormatProgress(entry.progress[0])}`}
                 </Link>
               </li>
             ))}

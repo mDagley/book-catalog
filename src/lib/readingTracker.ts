@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import type { Prisma, ReadingEntry } from "@prisma/client";
+import type { Prisma, ReadingEntry, ReadingProgress } from "@prisma/client";
 import { prepareTags, tagFilterWhere, type TagFilter } from "@/lib/tags";
 import { isTitleMatch, titleMatchScore } from "@/lib/matching";
 import { parseDateOnly } from "@/lib/preorderFields";
@@ -177,6 +177,8 @@ export async function deleteReadingEntry(id: string): Promise<boolean> {
 
 export type ReadingEntryWithBook = ReadingEntry & {
   book: { id: string; title: string } | null;
+  // At most one, the format updated last (issue #111).
+  progress?: ReadingProgress[];
 };
 
 // Needs rating: Read books with no rating yet. Only Read; Currently
@@ -218,7 +220,11 @@ export async function listReadingEntries(
       options.sort === "genre"
         ? [{ genre: { sort: "asc", nulls: "last" } }, { title: "asc" }, { id: "asc" }]
         : viewOrder,
-    include: { book: { select: { id: true, title: true } } },
+    include: {
+      book: { select: { id: true, title: true } },
+      // The format updated last, shown on the card (issue #111).
+      progress: { orderBy: { updatedAt: "desc" }, take: 1 },
+    },
   });
 }
 
