@@ -9,6 +9,12 @@ describe("couldBeSameAuthor", () => {
     expect(couldBeSameAuthor("Anthony Ryan", "Anthony Horowitz")).toBe(false);
     expect(couldBeSameAuthor("J. Smith", "Kate Smith")).toBe(false);
     expect(couldBeSameAuthor("田中太郎", "王小明")).toBe(false);
+    // Review findings on PR 131.
+    expect(couldBeSameAuthor("Ed Smith", "John Smith")).toBe(false);
+    expect(couldBeSameAuthor("John Romita Jr.", "John Romita Sr.")).toBe(false);
+    expect(couldBeSameAuthor("John Smith", "John Doe and Jane Smith")).toBe(false);
+    expect(couldBeSameAuthor("S. Smith", "Kate Smith")).toBe(false);
+    expect(couldBeSameAuthor("J. R. Smith", "John A. Smith")).toBe(false);
   });
 
   it("matches the same author written differently", () => {
@@ -20,11 +26,18 @@ describe("couldBeSameAuthor", () => {
     expect(couldBeSameAuthor("M. Miller", "Madeline Miller")).toBe(true);
     expect(couldBeSameAuthor("JRR Tolkien", "J.R.R. Tolkien")).toBe(true);
     expect(couldBeSameAuthor("Fyodor Dostoyevsky", "Fyodor Dostoevsky")).toBe(true);
+    expect(couldBeSameAuthor("Tolkien, J.R.R.", "John Ronald Reuel Tolkien")).toBe(true);
+    expect(couldBeSameAuthor("V.E. Schwab", "Victoria Schwab")).toBe(true);
+    expect(couldBeSameAuthor("John Smith", "J. Smith")).toBe(true);
+    expect(couldBeSameAuthor("John Romita Jr.", "John Romita")).toBe(true);
+    expect(couldBeSameAuthor("Neil Gaiman (ed.)", "Neil Gaiman")).toBe(true);
   });
 
   it("matches when one field names more people than the other", () => {
     expect(couldBeSameAuthor("Brandon Sanderson", "Brandon Sanderson and Dan Wells")).toBe(true);
     expect(couldBeSameAuthor("Cixin Liu", "Cixin Liu, Ken Liu (Translator)")).toBe(true);
+    expect(couldBeSameAuthor("Sanderson, Brandon; Wells, Dan", "Brandon Sanderson & Dan Wells")).toBe(true);
+    expect(couldBeSameAuthor("Anthony Ryan", "Anthony Ryan, narrated by Steven Brand")).toBe(true);
     expect(couldBeSameAuthor("Brandon Sanderson, Dan Wells", "Brandon Sanderson & Mary Robinette Kowal")).toBe(false);
   });
 

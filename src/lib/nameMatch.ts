@@ -56,34 +56,58 @@ export function sameShelfTitle(a: string, b: string): boolean {
   return sameFullTitle(a.replace(SERIES_NOTE, ""), b.replace(SERIES_NOTE, ""));
 }
 
-// Words in an author field that aren't part of anyone's name: joiners
-// ("and"), credit labels ("translated by", "narrator") and suffixes.
+// Words in an author field that aren't part of anyone's name: joiners,
+// credit labels ("translated by", "narrator") and titles. Generational
+// suffixes ("Jr.", "III") and "Ed" stay, since they tell people apart
+// ("John Romita Jr." / "John Romita Sr.", "Ed Smith" / "John Smith").
 const AUTHOR_FILLER = new Set([
   "and", "with", "by", "translator", "translated", "translation", "trans",
-  "narrator", "narrated", "editor", "edited", "ed", "eds",
-  "illustrator", "illustrated", "foreword", "introduction", "afterword",
-  "jr", "sr", "ii", "iii", "dr", "phd", "md",
+  "narrator", "narrated", "editor", "edited", "illustrator", "illustrated",
+  "foreword", "introduction", "afterword", "dr", "phd", "md",
 ]);
 
 // What an author field holds when nobody entered one.
 const AUTHOR_PLACEHOLDERS = new Set(["unknown", "unknown author", "various", "various authors", "anonymous", "n a", "na", "none"]);
 
-// An author field prepared for couldBeSameAuthor: its name words (two or
-// more letters, filler dropped) and its initials run together ("J. R. R."
-// -> "jrr"). Null when the field is empty or only a placeholder, meaning
-// "no author known".
+// Splits a field into its people: "A & B", "A and B", "A; B", "A / B".
+const PERSON_SEPARATOR = /\s*(?:&|;|\/|\+|\band\b|\bwith\b)\s*/i;
+
+// One person's name: its words in reading order (first name first), with
+// filler dropped. Single letters are initials.
+interface PersonKey {
+  tokens: string[];
+}
+
+// An author field prepared for couldBeSameAuthor: the people it names.
+// Null when the field is empty or only a placeholder, meaning "no author
+// known".
 export interface AuthorKey {
-  words: string[];
-  initials: string;
+  persons: PersonKey[];
+}
+
+function personTokens(text: string): string[] {
+  return nameWords(text).filter((w) => !AUTHOR_FILLER.has(w));
+}
+
+// Commas either separate people ("Cixin Liu, Ken Liu") or put the surname
+// first ("Ryan, Anthony", "Tolkien, J.R.R."). Two parts where one is a
+// single word read as surname-first; anything else as separate people.
+function peopleInPart(part: string): PersonKey[] {
+  const pieces = part.split(",").map(personTokens).filter((t) => t.length > 0);
+  if (pieces.length === 2 && (pieces[0].length === 1 || pieces[1].length === 1)) {
+    return [{ tokens: [...pieces[1], ...pieces[0]] }];
+  }
+  return pieces.map((tokens) => ({ tokens }));
 }
 
 export function authorKey(name: string | null | undefined): AuthorKey | null {
-  const all = nameWords(name);
-  if (all.length === 0 || AUTHOR_PLACEHOLDERS.has(all.join(" "))) return null;
-  const words = all.filter((w) => w.length > 1 && !AUTHOR_FILLER.has(w));
-  if (words.length === 0) return null;
-  const initials = all.filter((w) => w.length === 1).join("");
-  return { words, initials };
+  if (AUTHOR_PLACEHOLDERS.has(nameWords(name).join(" "))) return null;
+  const persons = (name ?? "")
+    .split(PERSON_SEPARATOR)
+    .flatMap(peopleInPart)
+    // A person needs at least one word longer than an initial.
+    .filter((p) => p.tokens.some((t) => t.length > 1));
+  return persons.length === 0 ? null : { persons };
 }
 
 // Edit distance of at most one (one letter added, dropped or changed).
@@ -109,40 +133,73 @@ function withinOneEdit(a: string, b: string): boolean {
   return edits + (a.length - i) + (b.length - j) <= 1;
 }
 
-function wordFound(word: string, other: AuthorKey): boolean {
-  return other.words.some(
-    (w) =>
-      w === word ||
-      // A one-letter slip in a longer name ("Dostoyevsky" / "Dostoevsky").
-      (word.length >= 6 && w.length >= 6 && withinOneEdit(word, w)),
-  ) || (other.initials.length > 1 && word === other.initials); // "JRR" / "J. R. R."
+// Does every full word of person `a` appear in person `b`, with `a`'s
+// initials not clashing with `b`? Word order doesn't count, so "Liu Cixin"
+// fits "Cixin Liu", and `b` may have more words ("George Martin" fits
+// "George R. R. Martin"). A word may differ by one letter when both are
+// long ("Dostoyevsky" / "Dostoevsky"), and a run of initials written as one
+// word fits the same initials ("JRR" / "J. R. R."). Once the full words are
+// matched, `a`'s initials are compared in order with `b`'s leftover words
+// and initials, and each pair must share a first letter: "M. Miller" fits
+// "Madeline Miller", but "S. Smith" doesn't fit "Kate Smith" and "J. R.
+// Smith" doesn't fit "John A. Smith". An initial with nothing left to
+// compare to is fine ("V. E. Schwab" / "Victoria Schwab").
+function personCovered(a: PersonKey, b: PersonKey): boolean {
+  const used = new Set<number>();
+  const bInitials = b.tokens.filter((t) => t.length === 1).join("");
+  for (const word of a.tokens) {
+    if (word.length === 1) continue;
+    let found = b.tokens.findIndex((t, k) => !used.has(k) && t === word);
+    if (found === -1) {
+      found = b.tokens.findIndex(
+        (t, k) => !used.has(k) && word.length >= 6 && t.length >= 6 && withinOneEdit(word, t),
+      );
+    }
+    if (found !== -1) {
+      used.add(found);
+      continue;
+    }
+    if (bInitials.length > 1 && word === bInitials) {
+      b.tokens.forEach((t, k) => {
+        if (t.length === 1) used.add(k);
+      });
+      continue;
+    }
+    return false;
+  }
+  const aInitials = a.tokens.filter((t) => t.length === 1);
+  const leftover = b.tokens.filter((_, k) => !used.has(k));
+  for (let k = 0; k < Math.min(aInitials.length, leftover.length); k++) {
+    if (leftover[k][0] !== aInitials[k]) return false;
+  }
+  return true;
 }
 
-// Every name word of `a` appears in `b`, and `a`'s first initial, if it has
-// one, fits a name or initial in `b` ("J. Smith" fits "Jane Smith" but not
-// "Kate Smith").
-function wordsCovered(a: AuthorKey, b: AuthorKey): boolean {
-  if (!a.words.every((word) => wordFound(word, b))) return false;
-  if (a.initials === "") return true;
-  const first = a.initials[0];
-  return b.initials.includes(first) || b.words.some((w) => w[0] === first);
+function samePerson(a: PersonKey, b: PersonKey): boolean {
+  return personCovered(a, b) || personCovered(b, a);
+}
+
+// Every person one field names is also named by the other.
+function peopleCovered(a: AuthorKey, b: AuthorKey): boolean {
+  return a.persons.every((pa) => b.persons.some((pb) => samePerson(pa, pb)));
 }
 
 // Could two author fields name the same author(s)? Used to keep books by
-// different authors out of one duplicate group, so it errs toward "maybe"
-// only where the text plausibly is the same person:
-// - word order doesn't count ("Ryan, Anthony" = "Anthony Ryan");
-// - one field may name more people or more of a name than the other
-//   ("Brandon Sanderson" fits "Brandon Sanderson and Dan Wells", "George
-//   Martin" fits "George R. R. Martin");
-// - initials and a one-letter slip in a long name are allowed.
-// Two fields that each name someone the other doesn't ("Anthony Ryan" and
+// different authors out of one duplicate group, while still matching one
+// author written two ways:
+// - "Ryan, Anthony" = "Anthony Ryan"; initials and a one-letter slip in a
+//   long name are allowed (see personCovered);
+// - one field may name more people than the other ("Brandon Sanderson"
+//   fits "Brandon Sanderson and Dan Wells", "Cixin Liu" fits "Cixin Liu,
+//   Ken Liu (Translator)"), but each person is matched whole, so "John
+//   Smith" doesn't fit "John Doe and Jane Smith".
+// Fields that each name someone the other doesn't ("Anthony Ryan" and
 // "Deborah Falaye", "John Smith" and "Jane Smith") are different. A field
 // that is missing or only a placeholder like "Unknown" can't be told apart,
 // so it counts as a maybe.
 export function authorKeysCompatible(a: AuthorKey | null, b: AuthorKey | null): boolean {
   if (a === null || b === null) return true;
-  return wordsCovered(a, b) || wordsCovered(b, a);
+  return peopleCovered(a, b) || peopleCovered(b, a);
 }
 
 export function couldBeSameAuthor(a: string | null | undefined, b: string | null | undefined): boolean {
