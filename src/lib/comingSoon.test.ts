@@ -103,6 +103,19 @@ describe("buildComingSoon", () => {
     expect(entries[0].preorder).toEqual({ id: "onUndated", status: "CANDIDATE" });
   });
 
+  it("lists a TBR book once when it has several open preorders but no date of its own", () => {
+    const entries = buildComingSoon(
+      [tbr("t1", "Undated TBR", null)],
+      [
+        preorder({ id: "newer", tbrItemId: "t1", releaseDate: day("2027-01-20"), createdAt: new Date("2026-12-20T00:00:00Z") }),
+        preorder({ id: "older", tbrItemId: "t1", releaseDate: day("2027-01-25"), createdAt: new Date("2026-12-02T00:00:00Z") }),
+        preorder({ id: "pastOldest", tbrItemId: "t1", releaseDate: day("2026-11-01"), createdAt: new Date("2026-11-01T00:00:00Z") }),
+      ],
+      NOW,
+    );
+    expect(entries.map((e) => e.key)).toEqual(["preorder-older"]);
+  });
+
   it("counts today by the UTC calendar day, like the release date's DATE column", () => {
     const lateNight = new Date("2026-12-27T23:59:00Z");
     const entries = buildComingSoon([tbr("a", "Tomorrow", "2026-12-28")], [], lateNight);

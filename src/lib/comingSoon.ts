@@ -115,6 +115,9 @@ export function buildComingSoon(
   for (const p of openPreorders) {
     if (p.tbrItemId && listedTbrIds.has(p.tbrItemId)) continue;
     if (!p.releaseDate || p.releaseDate.getTime() < today) continue;
+    // One entry per TBR book: a second open preorder for the same book is
+    // skipped, like the flag on /tbr (oldest first).
+    if (p.tbrItemId) listedTbrIds.add(p.tbrItemId);
     entries.push({
       key: `preorder-${p.id}`,
       title: p.title,
