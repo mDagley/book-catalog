@@ -1,6 +1,7 @@
 import type { PreorderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { normalizeTitle } from "@/lib/matching";
+import { authorKey } from "@/lib/readingDiversity";
 import { OPEN_STATUSES, todayDateOnly } from "@/lib/preorderFields";
 
 // The Coming Soon list (issue #106): books that aren't out yet, earliest
@@ -82,11 +83,12 @@ function titleKey(title: string): string {
 }
 
 // Two records can be the same book only when their authors don't conflict:
-// either one has no author saved, or both name the same author once case,
-// accents, punctuation and spacing are set aside.
+// either one has no author saved, or both name the same author by authorKey
+// (src/lib/readingDiversity.ts), which sets aside case, accents, punctuation
+// and word order, so "Sanderson, Brandon" and "Brandon Sanderson" agree.
 function authorsAgree(a: string | null, b: string | null): boolean {
   if (!a?.trim() || !b?.trim()) return true;
-  return titleKey(a) === titleKey(b);
+  return authorKey(a) === authorKey(b);
 }
 
 // Earliest release first, then by title, so the order never wobbles.

@@ -195,6 +195,15 @@ describe("buildComingSoon", () => {
     ]);
   });
 
+  it("treats a surname-first author as the same author", () => {
+    const entries = buildComingSoon(
+      [{ ...tbr("t1", "Wind and Truth", "2027-01-10"), author: "Brandon Sanderson" }],
+      [preorder({ id: "p", title: "Wind and Truth", author: "Sanderson, Brandon", releaseDate: day("2027-01-12") })],
+      NOW,
+    );
+    expect(entries.map((e) => [e.key, e.preorder?.id ?? null])).toEqual([["tbr-t1", "p"]]);
+  });
+
   it("counts today by the UTC calendar day, like the release date's DATE column", () => {
     const lateNight = new Date("2026-12-27T23:59:00Z");
     const entries = buildComingSoon([tbr("a", "Tomorrow", "2026-12-28")], [], lateNight);
