@@ -16,6 +16,8 @@ import {
 import { ReadingEntryCard, ReadingNav } from "@/components/ReadingEntryList";
 import { SavedNotice } from "@/components/SavedNotice";
 import { EmptyState } from "@/components/Kawaii";
+import { getRunningTimer } from "@/lib/readingTimer";
+import { RunningTimerNotice } from "@/components/EntryTimerSection";
 
 export const dynamic = "force-dynamic";
 
@@ -43,9 +45,10 @@ export default async function ReadingTrackerPage({
   const tagFilterActive = Boolean(genre || theme);
   const statusValue =
     view === NEEDS_RATING_VIEW ? NEEDS_RATING_PARAM : view ? readingViewParam(view) : null;
-  const [entries, counts, tagOptions] = await Promise.all([
+  const [entries, counts, running, tagOptions] = await Promise.all([
     listReadingEntries(view, { genre, theme, sort }),
     countReadingEntries(),
+    getRunningTimer(),
     listTagOptions("reading"),
   ]);
   const tagSummary = [
@@ -67,6 +70,7 @@ export default async function ReadingTrackerPage({
         </Link>
       </p>
       <ReadingNav current={view ?? "all"} counts={counts} />
+      {running && <RunningTimerNotice timer={running} />}
       <form action="/reading" method="get" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-foreground">
         {statusValue && <input type="hidden" name="status" value={statusValue} />}
         <TagFilterSelects options={tagOptions} genre={genre} theme={theme} />
