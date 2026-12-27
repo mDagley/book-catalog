@@ -106,7 +106,9 @@ function makePerson(allTokens: string[]): PersonKey {
     end--;
   }
   let start = end - 1;
-  while (start > 0 && SURNAME_PARTICLES.has(tokens[start - 1])) start--;
+  // A particle joins the surname only with a given name still in front of
+  // it, so a leading "Al" in "Al Ewing" stays a given name.
+  while (start > 1 && SURNAME_PARTICLES.has(tokens[start - 1])) start--;
   // A suffix can also land among the given names when a surname-first name
   // carries it at the end ("Smith, John Jr.").
   const given = tokens.slice(0, start).filter((t) => {
@@ -157,8 +159,8 @@ export function authorKey(name: string | null | undefined): AuthorKey | null {
   const persons = (name ?? "")
     .split(PERSON_SEPARATOR)
     .flatMap(peopleInPart)
-    // A person needs a surname longer than an initial.
-    .filter((p) => p.surname.some((t) => t.length > 1));
+    // A person needs at least one word longer than an initial.
+    .filter((p) => p.tokens.some((t) => t.length > 1));
   return persons.length === 0 ? null : { persons };
 }
 
@@ -204,12 +206,19 @@ function sameGiven(a: string, b: string): boolean {
   return a[0] === b[0];
 }
 
-function sortedFullWords(p: PersonKey): string {
-  return p.tokens.filter((t) => t.length > 1 && !NAME_SUFFIXES.has(t)).sort().join(" ");
+// A person's full words and initials, each sorted, for comparing names
+// written in another order.
+function sortedWords(p: PersonKey): { words: string; initials: string } {
+  const plain = p.tokens.filter((t) => !NAME_SUFFIXES.has(t));
+  return {
+    words: plain.filter((t) => t.length > 1).sort().join(" "),
+    initials: plain.filter((t) => t.length === 1).sort().join(""),
+  };
 }
 
 // Could two people be the same person?
-// - Surnames must match ("John Smith" is never "John S. Jones"), and
+// - Surnames must match ("John Smith" is never "John S. Jones"; an
+//   abbreviated surname fits its own letter, "John S." / "John Smith"), and
 //   generational suffixes must agree when both have one ("John Romita Jr."
 //   isn't "John Romita Sr.", but is "John Romita").
 // - Given names are compared in order, place by place, and each place must
@@ -217,15 +226,16 @@ function sortedFullWords(p: PersonKey): string {
 //   fits "George R. R. Martin" (missing names at the end are fine), but
 //   "John Smith" doesn't fit "Jane J. Smith", "J. R. Smith" doesn't fit
 //   "John A. Smith", and "John R. Smith" doesn't fit "R. J. Smith".
-// - The same full words in another order also match ("Liu Cixin" / "Cixin
-//   Liu").
+// - The same words and initials in another order also match ("Liu Cixin" /
+//   "Cixin Liu").
 function samePerson(a: PersonKey, b: PersonKey): boolean {
   if (a.suffix !== null && b.suffix !== null && a.suffix !== b.suffix) return false;
   const surnamesMatch =
-    a.surname.length === b.surname.length && a.surname.every((w, k) => sameWord(w, b.surname[k]));
+    a.surname.length === b.surname.length && a.surname.every((w, k) => sameGiven(w, b.surname[k]));
   if (!surnamesMatch) {
-    const words = sortedFullWords(a);
-    return words !== "" && words === sortedFullWords(b) && a.given.length === b.given.length;
+    const x = sortedWords(a);
+    const y = sortedWords(b);
+    return x.words !== "" && x.words === y.words && x.initials === y.initials;
   }
   for (let k = 0; k < Math.min(a.given.length, b.given.length); k++) {
     if (!sameGiven(a.given[k], b.given[k])) return false;

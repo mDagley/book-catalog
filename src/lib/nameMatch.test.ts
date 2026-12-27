@@ -28,6 +28,10 @@ describe("couldBeSameAuthor", () => {
     expect(couldBeSameAuthor("John R. Smith", "R. J. Smith")).toBe(false);
     expect(couldBeSameAuthor("John Romita Jr.", "John R. Jones Jr.")).toBe(false);
     expect(couldBeSameAuthor("Smith, John Jr.", "John Smith Sr.")).toBe(false);
+    // Third review on PR 132.
+    expect(couldBeSameAuthor("John S.", "Deborah Falaye")).toBe(false);
+    expect(couldBeSameAuthor("John S.", "John Jones")).toBe(false);
+    expect(couldBeSameAuthor("John A. Smith", "Smith B. John")).toBe(false);
   });
 
   it("matches the same author written differently", () => {
@@ -50,6 +54,8 @@ describe("couldBeSameAuthor", () => {
     expect(couldBeSameAuthor("Ursula Le Guin", "Ursula K. Le Guin")).toBe(true);
     expect(couldBeSameAuthor("Liu Cixin", "Cixin Liu")).toBe(true);
     expect(couldBeSameAuthor("Smith, John Jr.", "John Smith Jr.")).toBe(true);
+    expect(couldBeSameAuthor("Al Ewing", "A. Ewing")).toBe(true);
+    expect(couldBeSameAuthor("John S.", "John Smith")).toBe(true);
     expect(couldBeSameAuthor("John Smith", "J. Smith")).toBe(true);
     expect(couldBeSameAuthor("John Romita Jr.", "John Romita")).toBe(true);
     expect(couldBeSameAuthor("Neil Gaiman (ed.)", "Neil Gaiman")).toBe(true);
