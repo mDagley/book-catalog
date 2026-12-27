@@ -12,6 +12,7 @@ import {
   readingStatusTakesRating,
 } from "@/lib/readingTrackerFields";
 import { Button } from "@/components/ui/Button";
+import { BookTagFields } from "@/components/BookTagFields";
 
 const fieldClass =
   "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
@@ -125,6 +126,7 @@ export function ReadingEntryForm({
           ))}
         </select>
       </Field>
+      <BookTagFields idPrefix="reading-" defaultGenre={values.genre} defaultThemes={values.themes} />
       <Field name="finishedOn" label="Finished on">
         <input {...inputProps("finishedOn")} type="date" defaultValue={values.finishedOn} />
       </Field>

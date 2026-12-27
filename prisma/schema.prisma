@@ -73,6 +73,14 @@ model Book {
   // Free text, set by hand (for example "Fantasy", "English").
   genre            String?
   language         String?
+  // Themes (tags) such as "found family", set by hand, by the tag import or
+  // filled from Audiobookshelf's genres at sync (issue #112). Each theme is
+  // stored with the spelling already used elsewhere (see src/lib/tags.ts),
+  // so filtering by one finds every book carrying it.
+  themes           String[]    @default([])
+  // Set once the genre or themes were set by hand or by the tag import, so
+  // the Audiobookshelf sync never fills them again.
+  tagsManual       Boolean     @default(false)
 
   seriesName     String?
   seriesPosition Float?
@@ -257,6 +265,9 @@ model GoodreadsTbrItem {
   // day, like Preorder.releaseDate. "Flag as preorder candidate" is offered
   // only while this is after today (see isUnreleased in preorderFields.ts).
   releaseDate             DateTime?    @db.Date
+  // Genre and themes (issue #112), like Book.genre and Book.themes.
+  genre                   String?
+  themes                  String[]     @default([])
   retailerMatches         RetailerMatch[]
   preorders               Preorder[]
   curatedShelfItems       CuratedShelfItem[]
@@ -395,6 +406,10 @@ model ReadingEntry {
   // The day the owner finished it, a calendar date with no time of day.
   finishedOn DateTime?      @db.Date
   notes      String?
+  // Genre and themes (issue #112), the entry's own, like Book.genre and
+  // Book.themes.
+  genre      String?
+  themes     String[]       @default([])
   bookId     String?
   book       Book?          @relation(fields: [bookId], references: [id], onDelete: SetNull)
 
@@ -420,6 +435,9 @@ model ReadingEntry {
   // Progress in each format read (issue #111): at most one record per
   // format. See src/lib/formatProgressFields.ts.
   progress          ReadingProgress[]
+
+  // Reading sessions timed or added on the entry's page (issue #110).
+  sessions          ReadingSession[]
 
   curatedShelfItems CuratedShelfItem[]
 
@@ -462,6 +480,30 @@ model ReadingProgress {
   updatedAt DateTime       @updatedAt
 
   @@unique([entryId, format])
+}
+
+// One stretch of reading on a reading tracker entry (issue #110), timed
+// with the timer on the entry's page or added afterwards by hand. endedAt is
+// null while the timer runs, and at most one session runs at a time (see
+// src/lib/readingTimer.ts). seconds is the time read, set when the timer
+// stops (null while it runs). day is the calendar day the session counts
+// for (YYYY-MM-DD) in timeZone, the browser's IANA time zone when it was
+// started, so the Reading days page groups sessions by the owner's own days.
+model ReadingSession {
+  id        String         @id @default(cuid())
+  entryId   String
+  entry     ReadingEntry   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  format    ProgressFormat
+  startedAt DateTime
+  endedAt   DateTime?
+  seconds   Int?
+  day       String
+  timeZone  String
+  createdAt DateTime       @default(now())
+
+  @@index([endedAt])
+  @@index([day])
+  @@index([entryId, startedAt])
 }
 
 // What kind of book a reading tracker entry is, for the diversity stats.

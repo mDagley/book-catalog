@@ -51,6 +51,14 @@ export default async function ExportPage() {
         })}
       </ul>
       <p>
+        To give many books a genre and themes at once, fill in a download&apos;s genre and themes
+        columns and bring it back on the{" "}
+        <Link href="/tags/import" className="text-link underline">
+          Fill in genres and themes
+        </Link>{" "}
+        page.
+      </p>
+      <p>
         <Link href="/" className="text-link underline">
           Back to the catalog
         </Link>

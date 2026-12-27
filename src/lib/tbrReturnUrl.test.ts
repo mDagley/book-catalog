@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tbrReturnUrl } from "@/lib/tbrReturnUrl";
+import { tbrReturnUrl, tbrViewFromForm } from "@/lib/tbrReturnUrl";
 
 describe("tbrReturnUrl", () => {
   it("keeps the search and pending filter and adds the saved code", () => {
@@ -17,5 +17,23 @@ describe("tbrReturnUrl", () => {
 
   it("encodes search text", () => {
     expect(tbrReturnUrl({ q: "A & B", saved: "tbr-removed" })).toBe("/tbr?q=A+%26+B&saved=tbr-removed");
+  });
+});
+
+describe("tbrReturnUrl with genre and theme filters (issue #112)", () => {
+  it("keeps the genre and theme filters and genre grouping", () => {
+    expect(
+      tbrReturnUrl({ viewGenre: "Fantasy", viewTheme: "found family", viewGroup: "genre", saved: "tbr-tags" }),
+    ).toBe("/tbr?genre=Fantasy&theme=found+family&group=genre&saved=tbr-tags");
+  });
+
+  it("reads them back from a row's form", () => {
+    const form = new FormData();
+    form.set("q", "Dune");
+    form.set("viewGenre", "Science Fiction");
+    form.set("genre", "Space Opera");
+    expect(tbrReturnUrl({ ...tbrViewFromForm(form), saved: "tbr-tags" })).toBe(
+      "/tbr?q=Dune&genre=Science+Fiction&saved=tbr-tags",
+    );
   });
 });

@@ -6,6 +6,7 @@ import { findBestTitleMatch } from "@/lib/matching";
 import { deleteCoverImage, saveCoverImage, UnsupportedCoverFormatError } from "@/lib/coverStorage";
 import { markTbrItemsOwnedByTitles, recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { parseAbsSeriesName, parseSeriesFromTitle, type AbsSeries } from "@/lib/series";
+import { canonicalizeTags, getTagVocabulary, tagsFromLabels } from "@/lib/tags";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { BOOK_ISBNS_SELECT, bookIsbns } from "@/lib/editions";
 import { applyAbsHistory, fetchAbsHistory, type AbsHistory } from "@/lib/absHistory";
@@ -53,6 +54,8 @@ export interface AbsBookItem {
   // The first series Audiobookshelf lists for the item (its seriesName), or
   // null when it lists none.
   series?: AbsSeries | null;
+  // Audiobookshelf's genres for the item, in its order (issue #112).
+  genres?: string[];
 }
 
 type AbsMediaType = "EBOOK" | "AUDIOBOOK";
@@ -137,6 +140,12 @@ export async function fetchAbsLibraryItems(
             ? item.media.duration
             : null,
         series: parseAbsSeriesName(metadata.seriesName),
+        genres: Array.isArray(metadata.genres)
+          ? metadata.genres
+              .filter((g: unknown): g is string => typeof g === "string")
+              .map((g: string) => g.trim())
+              .filter(Boolean)
+          : [],
       });
     }
 
@@ -678,6 +687,7 @@ export async function syncAbsCache(baseUrl: string, token: string): Promise<{ sy
   await removeStaleAbsLinks(seenItemIds, syncedMediaTypes);
 
   await fillMissingSeriesFromAbs(pendingItems);
+  await fillMissingTagsFromAbs(pendingItems);
 
   // Last, so copies linked this pass get their progress right away and an
   // unlinked copy's sessions go with it.
@@ -731,6 +741,59 @@ async function fillMissingSeriesFromAbs(
     await prisma.book.updateMany({
       where: { id: book.id, seriesName: null, seriesManual: false },
       data: { seriesName: series.seriesName, seriesPosition: series.seriesPosition },
+    });
+  }
+}
+
+// Books linked to an Audiobookshelf item get that item's genres as their
+// genre and themes (issue #112): the first genre Audiobookshelf lists becomes
+// the book's genre, the rest its themes. Only a book with no genre and no
+// themes is filled, and never one whose tags were set by hand or by the tag
+// import (tagsManual), so nothing typed is overwritten; a filled book stays
+// as it is on later syncs. Tags take the spelling already used elsewhere.
+// Steady state is one read and no writes.
+async function fillMissingTagsFromAbs(
+  pendingItems: { item: AbsBookItem; mediaType: AbsMediaType }[],
+): Promise<void> {
+  const genresByItemId = new Map<string, string[]>();
+  for (const { item } of pendingItems) {
+    if (item.genres && item.genres.length > 0) genresByItemId.set(item.absItemId, item.genres);
+  }
+  if (genresByItemId.size === 0) return;
+
+  const itemIds = [...genresByItemId.keys()];
+  const books = await prisma.book.findMany({
+    where: {
+      genre: null,
+      themes: { isEmpty: true },
+      tagsManual: false,
+      OR: [
+        { ebookCopies: { some: { absItemId: { in: itemIds } } } },
+        { audiobookCopies: { some: { absItemId: { in: itemIds } } } },
+      ],
+    },
+    select: {
+      id: true,
+      ebookCopies: { select: { absItemId: true } },
+      audiobookCopies: { select: { absItemId: true } },
+    },
+  });
+  if (books.length === 0) return;
+
+  const vocabulary = await getTagVocabulary();
+  for (const book of books) {
+    // An audiobook's genres first, then an ebook's.
+    const genres = [...book.audiobookCopies, ...book.ebookCopies]
+      .map((copy) => genresByItemId.get(copy.absItemId))
+      .find((found) => found !== undefined);
+    if (!genres) continue;
+    // Each Audiobookshelf label stays one tag, even one with a comma.
+    const tags = canonicalizeTags(tagsFromLabels(genres), vocabulary);
+    // The empty-tag conditions again, so a hand-edit made while the sync ran
+    // is never overwritten.
+    await prisma.book.updateMany({
+      where: { id: book.id, genre: null, themes: { isEmpty: true }, tagsManual: false },
+      data: { genre: tags.genre, themes: tags.themes },
     });
   }
 }

@@ -1,3 +1,4 @@
+import { formatThemes } from "@/lib/tags";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { EditBookForm } from "./EditBookForm";
@@ -140,7 +141,7 @@ export default async function EditBookPage({
       </TicketCard>
 
       <TicketCard as="div" className="space-y-2 p-3">
-        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Genre and Language</h2>
+        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Genre, Themes and Language</h2>
         <form action={updateGenreLanguage.bind(null, book.id)} className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-1">
             <label htmlFor="genre" className="text-sm font-medium text-foreground">
@@ -152,6 +153,19 @@ export default async function EditBookPage({
               type="text"
               maxLength={100}
               defaultValue={book.genre ?? ""}
+              className={selectClass}
+            />
+          </div>
+          <div className="flex min-w-[14rem] flex-1 flex-col gap-1">
+            <label htmlFor="themes" className="text-sm font-medium text-foreground">
+              Themes
+            </label>
+            <input
+              id="themes"
+              name="themes"
+              type="text"
+              defaultValue={formatThemes(book.themes)}
+              aria-describedby="themes-hint"
               className={selectClass}
             />
           </div>
@@ -169,9 +183,13 @@ export default async function EditBookPage({
             />
           </div>
           <Button type="submit" variant="secondary">
-            Save<span className="sr-only"> genre and language</span>
+            Save<span className="sr-only"> genre, themes and language</span>
           </Button>
         </form>
+        <p id="themes-hint" className="text-xs text-foreground-muted">
+          Themes are separated by commas, for example &quot;found family, enemies to lovers&quot;. A
+          genre or theme already used on another book keeps that spelling.
+        </p>
       </TicketCard>
 
       {book.copies.length > 0 && (

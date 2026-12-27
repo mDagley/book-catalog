@@ -7,9 +7,10 @@ import {
   removeTbrItemById,
   setTbrPriorityById,
   setTbrReleaseDateById,
+  setTbrTagsById,
 } from "@/lib/tbrManual";
 import { stringField } from "@/lib/formData";
-import { tbrReturnUrl } from "@/lib/tbrReturnUrl";
+import { tbrReturnUrl, tbrViewFromForm } from "@/lib/tbrReturnUrl";
 
 export interface AddTbrFormState {
   error?: string;
@@ -17,7 +18,15 @@ export interface AddTbrFormState {
   // so it won't appear on the not-yet-owned list. Shown on the form instead
   // of redirecting, so the save isn't silently "lost" from the user's view.
   notice?: string;
-  values?: { title: string; author: string; isbn: string; priority: string; releaseDate: string };
+  values?: {
+    title: string;
+    author: string;
+    isbn: string;
+    priority: string;
+    releaseDate: string;
+    genre: string;
+    themes: string;
+  };
 }
 
 export async function addTbrItem(
@@ -30,6 +39,8 @@ export async function addTbrItem(
     isbn: stringField(formData, "isbn"),
     priority: stringField(formData, "priority"),
     releaseDate: stringField(formData, "releaseDate"),
+    genre: stringField(formData, "genre"),
+    themes: stringField(formData, "themes"),
   };
 
   const result = await addManualTbrItem(values);
@@ -56,8 +67,7 @@ export async function removeTbrItem(id: string, formData: FormData): Promise<voi
   // that's already gone, so only claim a removal when it actually happened.
   redirect(
     tbrReturnUrl({
-      q: stringField(formData, "q"),
-      pending: stringField(formData, "pending"),
+      ...tbrViewFromForm(formData),
       saved: removed ? "tbr-removed" : "tbr-not-removed",
     }),
   );
@@ -69,8 +79,7 @@ export async function setTbrPriority(id: string, formData: FormData): Promise<vo
   revalidatePath("/stats");
   redirect(
     tbrReturnUrl({
-      q: stringField(formData, "q"),
-      pending: stringField(formData, "pending"),
+      ...tbrViewFromForm(formData),
       saved: saved ? "tbr-priority" : "tbr-priority-not-saved",
     }),
   );
@@ -81,9 +90,20 @@ export async function setTbrReleaseDate(id: string, formData: FormData): Promise
   revalidatePath("/tbr");
   redirect(
     tbrReturnUrl({
-      q: stringField(formData, "q"),
-      pending: stringField(formData, "pending"),
+      ...tbrViewFromForm(formData),
       saved: saved ? "tbr-release-date" : "tbr-release-date-not-saved",
+    }),
+  );
+}
+
+// A row's genre and themes (issue #112).
+export async function setTbrTags(id: string, formData: FormData): Promise<void> {
+  const result = await setTbrTagsById(id, stringField(formData, "genre"), stringField(formData, "themes"));
+  revalidatePath("/tbr");
+  redirect(
+    tbrReturnUrl({
+      ...tbrViewFromForm(formData),
+      saved: "error" in result ? "tbr-tags-not-saved" : "tbr-tags",
     }),
   );
 }
