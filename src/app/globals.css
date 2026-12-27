@@ -358,6 +358,7 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 6px 12px -8px rgba(0, 0, 0, 0.6);
 }
 .bookshelf-rows {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   /* A plaque that runs past a row's end is cut off at the shelf's side
@@ -398,8 +399,10 @@
 /* Bookends (issue #128) stand right against the books they hold up. A run
    held up by bookends (at most five books, issue #130) is one group that
    never wraps apart, with a little space on either side so the pair reads
-   as holding its own run. On a narrow phone the group gives way to the
-   row, so a long run can't run off the shelf. */
+   as holding its own run. A bookend picture is at most 4rem wide, so the
+   widest run (five 46px spines and two bookends) needs about 25rem; on a
+   shelf narrower than 30rem the group gives way to the row instead, so a
+   run can never be cut off at the shelf's edge. */
 .shelf-bookend-left {
   padding-right: 0;
 }
@@ -415,7 +418,10 @@
   align-items: flex-end;
   column-gap: 2px;
 }
-@media (max-width: 30rem) {
+.shelf-bookend .decor-picture {
+  max-width: 4rem;
+}
+@container (max-width: 30rem) {
   .shelf-bookend-group,
   .shelf-bookend-group > ul {
     display: contents;

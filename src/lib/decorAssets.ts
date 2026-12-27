@@ -159,8 +159,10 @@ export async function trimSeeThroughEdges(bytes: Uint8Array): Promise<Uint8Array
     if (!meta.hasAlpha || (meta.format !== "png" && meta.format !== "webp")) return null;
     // An animated picture would lose all but its first frame.
     if ((meta.pages ?? 1) > 1) return null;
-    // Turned upright first, so the box is in the picture's own way up.
-    const upright = await sharp(bytes).rotate().toBuffer();
+    // Turned upright first, so the box is in the picture's own way up, and
+    // held as a lossless PNG in between: left to itself sharp would save a
+    // WebP again with lossy settings and soften it (#134 review).
+    const upright = await sharp(bytes).rotate().png().toBuffer();
     const { data, info } = await sharp(upright).extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
     const box = visibleBox(new Uint8Array(data.buffer, data.byteOffset, data.length), info.width, info.height);
     if (!box || (box.width === info.width && box.height === info.height)) return null;
@@ -175,8 +177,10 @@ export async function trimSeeThroughEdges(bytes: Uint8Array): Promise<Uint8Array
 // Cuts the see-through margin off every stored decor picture that has one.
 // Safe to run again: a picture already cut has none left. The cut picture
 // gets a new file name, since browsers keep a picture for a year under its
-// old name. Best effort, so a picture that can't be read is left as it is.
-// Returns how many changed.
+// old name. The old file stays, so a page drawn just before the switch can
+// still load it (this runs at startup while pages are being served). Best
+// effort, so a picture that can't be read is left as it is. Returns how
+// many changed.
 export async function trimStoredDecorPictures(): Promise<number> {
   const rows = await prisma.decorAsset.findMany({ select: { id: true, filename: true } });
   let changed = 0;
@@ -190,8 +194,8 @@ export async function trimStoredDecorPictures(): Promise<number> {
       // Only if the row still has the old picture (it may have been
       // deleted meanwhile).
       const { count } = await prisma.decorAsset.updateMany({ where: { id, filename }, data: { filename: renamed } });
-      await deleteDecorImage(count > 0 ? filename : renamed);
       if (count > 0) changed++;
+      else await deleteDecorImage(renamed);
     } catch {
       // Leave this one as it is.
     }

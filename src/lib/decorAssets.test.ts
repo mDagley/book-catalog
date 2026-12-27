@@ -243,6 +243,29 @@ describe("cutting see-through edges off decor pictures (issue #130)", () => {
     }
   });
 
+  it("cuts a WebP without losing any of its quality", async () => {
+    // A noisy block, which lossy WebP can't keep exactly.
+    const width = 40;
+    const height = 30;
+    const noise = Buffer.alloc(width * height * 4);
+    for (let i = 0; i < noise.length; i += 4) {
+      noise[i] = (i * 37) % 256;
+      noise[i + 1] = (i * 91) % 256;
+      noise[i + 2] = (i * 53) % 256;
+      noise[i + 3] = 255;
+    }
+    const block = await sharp(noise, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    const webp = await sharp({ create: { width: 60, height: 50, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: block, left: 10, top: 10 }])
+      .webp({ lossless: true })
+      .toBuffer();
+    const trimmed = await trimSeeThroughEdges(webp);
+    expect(trimmed).not.toBeNull();
+    const { data, info } = await sharp(trimmed!).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height]).toEqual([width, height]);
+    expect(Buffer.compare(data, noise)).toBe(0);
+  });
+
   it("leaves alone a picture with nothing to cut", async () => {
     // Visible to the very edges.
     expect(await trimSeeThroughEdges(await picture("png", { width: 40, height: 40 }, { left: 0, top: 0, width: 40, height: 40 }))).toBeNull();
@@ -307,8 +330,9 @@ describe("cutting see-through edges of saved pictures (files and database)", () 
     const meta = await sharp(await readFile(path.join(decorDir(), cut.filename))).metadata();
     expect([meta.width, meta.height]).toEqual([40, 80]);
     expect((await prisma.decorAsset.findUniqueOrThrow({ where: { id: b.id } })).filename).toBe(full);
-    // The old file is gone, and a second run changes nothing.
-    expect((await readdir(decorDir())).sort()).toEqual([cut.filename, full].sort());
+    // The old file stays, for a page drawn just before the switch, and a
+    // second run changes nothing.
+    expect((await readdir(decorDir())).sort()).toEqual([cut.filename, full, padded].sort());
     expect(await trimStoredDecorPictures()).toBe(0);
   });
 });
