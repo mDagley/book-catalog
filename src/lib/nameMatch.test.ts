@@ -15,6 +15,23 @@ describe("couldBeSameAuthor", () => {
     expect(couldBeSameAuthor("John Smith", "John Doe and Jane Smith")).toBe(false);
     expect(couldBeSameAuthor("S. Smith", "Kate Smith")).toBe(false);
     expect(couldBeSameAuthor("J. R. Smith", "John A. Smith")).toBe(false);
+    expect(couldBeSameAuthor("Le Guin, Ursula K.", "Ursula K. Vernon")).toBe(false);
+    expect(couldBeSameAuthor("Ed Smith", "E. Jones")).toBe(false);
+    // Review findings on PR 132.
+    expect(couldBeSameAuthor("Le Guin, U.", "Le Guin, A.")).toBe(false);
+    expect(couldBeSameAuthor("John Smith, A. Jones", "John Jones")).toBe(false);
+    expect(couldBeSameAuthor("John Smith", "John S. Jones")).toBe(false);
+    expect(couldBeSameAuthor("John R. Smith", "J. S. Roberts")).toBe(false);
+    // Second review on PR 132.
+    expect(couldBeSameAuthor("Clarke, Arthur Charles", "Susanna Clarke")).toBe(false);
+    expect(couldBeSameAuthor("John Smith", "Jane J. Smith")).toBe(false);
+    expect(couldBeSameAuthor("John R. Smith", "R. J. Smith")).toBe(false);
+    expect(couldBeSameAuthor("John Romita Jr.", "John R. Jones Jr.")).toBe(false);
+    expect(couldBeSameAuthor("Smith, John Jr.", "John Smith Sr.")).toBe(false);
+    // Third review on PR 132.
+    expect(couldBeSameAuthor("John S.", "Deborah Falaye")).toBe(false);
+    expect(couldBeSameAuthor("John S.", "John Jones")).toBe(false);
+    expect(couldBeSameAuthor("John A. Smith", "Smith B. John")).toBe(false);
   });
 
   it("matches the same author written differently", () => {
@@ -28,6 +45,17 @@ describe("couldBeSameAuthor", () => {
     expect(couldBeSameAuthor("Fyodor Dostoyevsky", "Fyodor Dostoevsky")).toBe(true);
     expect(couldBeSameAuthor("Tolkien, J.R.R.", "John Ronald Reuel Tolkien")).toBe(true);
     expect(couldBeSameAuthor("V.E. Schwab", "Victoria Schwab")).toBe(true);
+    expect(couldBeSameAuthor("Arthur C. Clarke", "A. Charles Clarke")).toBe(true);
+    expect(couldBeSameAuthor("Le Guin, Ursula K.", "Ursula K. Le Guin")).toBe(true);
+    expect(couldBeSameAuthor("Le Guin, U.", "Ursula Le Guin")).toBe(true);
+    expect(couldBeSameAuthor("J. K. Rowling, Stephen King", "J. K. Rowling")).toBe(true);
+    expect(couldBeSameAuthor("John Smith, A. Jones", "Adam Jones")).toBe(true);
+    expect(couldBeSameAuthor("Clarke, Arthur Charles", "Arthur C. Clarke")).toBe(true);
+    expect(couldBeSameAuthor("Ursula Le Guin", "Ursula K. Le Guin")).toBe(true);
+    expect(couldBeSameAuthor("Liu Cixin", "Cixin Liu")).toBe(true);
+    expect(couldBeSameAuthor("Smith, John Jr.", "John Smith Jr.")).toBe(true);
+    expect(couldBeSameAuthor("Al Ewing", "A. Ewing")).toBe(true);
+    expect(couldBeSameAuthor("John S.", "John Smith")).toBe(true);
     expect(couldBeSameAuthor("John Smith", "J. Smith")).toBe(true);
     expect(couldBeSameAuthor("John Romita Jr.", "John Romita")).toBe(true);
     expect(couldBeSameAuthor("Neil Gaiman (ed.)", "Neil Gaiman")).toBe(true);
