@@ -268,29 +268,36 @@ export interface ShelfBook {
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
 export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: ShelfSort): T[] {
-  const byTitle = (a: T, b: T) => collator.compare(titleSortKey(a.title), titleSortKey(b.title));
-  return [...books].sort((a, b) => {
-    if (sort === "added") {
-      return b.createdAt.getTime() - a.createdAt.getTime() || byTitle(a, b) || a.id.localeCompare(b.id);
-    }
-    if (sort === "title") return byTitle(a, b) || a.id.localeCompare(b.id);
-    // Author, then each series in order, then title: a series stands
-    // together on the shelf like it would at home.
-    const byAuthor = collator.compare(authorSortKey(a.author), authorSortKey(b.author));
-    if (byAuthor) return byAuthor;
+  // Each key is worked out once per book, not on every comparison: the
+  // whole catalog is sorted before a shelf page is cut from it.
+  const keyed = books.map((book) => ({
+    book,
+    title: titleSortKey(book.title),
+    author: sort === "author" ? authorSortKey(book.author) : "",
     // The same grouping key as /series, so "Wings of Fire" and "wings of
     // fire " stand together, in order.
-    const seriesA = a.seriesName ? seriesKey(a.seriesName) : "";
-    const seriesB = b.seriesName ? seriesKey(b.seriesName) : "";
-    const bySeries = collator.compare(seriesA, seriesB) || (seriesA < seriesB ? -1 : seriesA > seriesB ? 1 : 0);
+    series: sort === "author" && book.seriesName ? seriesKey(book.seriesName) : "",
+  }));
+  type Keyed = (typeof keyed)[number];
+  const byTitle = (a: Keyed, b: Keyed) => collator.compare(a.title, b.title) || a.book.id.localeCompare(b.book.id);
+  keyed.sort((a, b) => {
+    if (sort === "added") return b.book.createdAt.getTime() - a.book.createdAt.getTime() || byTitle(a, b);
+    if (sort === "title") return byTitle(a, b);
+    // Author, then each series in order, then title: a series stands
+    // together on the shelf like it would at home.
+    const byAuthor = collator.compare(a.author, b.author);
+    if (byAuthor) return byAuthor;
+    const bySeries =
+      collator.compare(a.series, b.series) || (a.series < b.series ? -1 : a.series > b.series ? 1 : 0);
     if (bySeries) return bySeries;
-    if (seriesA) {
-      const posA = a.seriesPosition ?? Number.POSITIVE_INFINITY;
-      const posB = b.seriesPosition ?? Number.POSITIVE_INFINITY;
+    if (a.series) {
+      const posA = a.book.seriesPosition ?? Number.POSITIVE_INFINITY;
+      const posB = b.book.seriesPosition ?? Number.POSITIVE_INFINITY;
       if (posA !== posB) return posA < posB ? -1 : 1;
     }
-    return byTitle(a, b) || a.id.localeCompare(b.id);
+    return byTitle(a, b);
   });
+  return keyed.map((entry) => entry.book);
 }
 
 // ---------- Laying out the shelf ----------
