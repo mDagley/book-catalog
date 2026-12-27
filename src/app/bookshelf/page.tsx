@@ -205,7 +205,10 @@ export default async function BookshelfPage({
           ))}
         </ul>
 
-        <form action={saveDecor} className="mt-4 space-y-4 text-sm">
+        {/* Keyed by the saved decor, so after Shuffle or Take all decor off
+            the dropdowns show the new arrangement instead of keeping the
+            old choices (and a later Save putting them back). */}
+        <form key={`${decor.finish}:${decor.spots.join(",")}`} action={saveDecor} className="mt-4 space-y-4 text-sm">
           <ViewFields show={show} sort={sort} page={page} />
           <fieldset>
             <legend className="mb-1 font-bold text-foreground-strong">Shelf color</legend>

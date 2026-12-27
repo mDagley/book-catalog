@@ -117,6 +117,16 @@ describe("shuffledDecor", () => {
     expect(decor.spots.filter(Boolean)).toHaveLength(1);
     expect(decor.spots[0]).not.toBe("");
   });
+
+  it("always fills spot 1, the one a short shelf shows, with an unused piece", () => {
+    // Rolls: shuffle swaps, then spot 1 empty (0.9), the rest filled (0.1).
+    const rolls = [...Array.from({ length: DECOR_PIECES.length - 1 }, () => 0.5), 0.9];
+    let i = 0;
+    const decor = shuffledDecor("honey", () => (i < rolls.length ? rolls[i++] : 0.1));
+    expect(decor.spots[0]).not.toBe("");
+    const used = decor.spots.filter(Boolean);
+    expect(new Set(used).size).toBe(used.length);
+  });
 });
 
 describe("layOutShelf", () => {
@@ -188,6 +198,19 @@ describe("sorting the shelf", () => {
       "author",
     );
     expect(sorted.map((b) => b.id)).toEqual(["5", "4", "2", "3", "1"]);
+  });
+
+  it("keeps a series together and in order when its name is typed differently", () => {
+    const sorted = sortShelfBooks(
+      [
+        book({ id: "3", title: "Third", author: "Tui T. Sutherland", seriesName: "wings of fire ", seriesPosition: 3 }),
+        book({ id: "x", title: "Other", author: "Tui T. Sutherland", seriesName: "Wayside", seriesPosition: 1 }),
+        book({ id: "1", title: "First", author: "Tui T. Sutherland", seriesName: "Wings of Fire", seriesPosition: 1 }),
+        book({ id: "2", title: "Second", author: "Tui T. Sutherland", seriesName: "WINGS OF FIRE", seriesPosition: 2 }),
+      ],
+      "author",
+    );
+    expect(sorted.map((b) => b.id)).toEqual(["x", "1", "2", "3"]);
   });
 
   it("arranges by title or newest added", () => {

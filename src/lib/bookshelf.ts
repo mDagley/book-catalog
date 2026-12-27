@@ -1,6 +1,7 @@
 import type { ReadStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { stringField } from "@/lib/formData";
+import { seriesKey } from "@/lib/seriesProgress";
 
 // The decoratable bookshelf view (/bookshelf, issue #107): every catalog
 // book as a spine on a cozy shelf, with decor the owner can swap whenever
@@ -140,7 +141,8 @@ export function spotLabel(index: number): string {
 }
 
 // A fresh random arrangement for the Shuffle button: every piece at most
-// once, about two in three spots filled. `random` is injectable for tests.
+// once, about two in three spots filled and spot 1 always filled. `random`
+// is injectable for tests.
 export function shuffledDecor(finish: string, random: () => number = Math.random): BookshelfDecorSettings {
   const pool = DECOR_PIECES.map((piece) => piece.id);
   for (let i = pool.length - 1; i > 0; i--) {
@@ -151,8 +153,9 @@ export function shuffledDecor(finish: string, random: () => number = Math.random
   const spots: string[] = Array.from({ length: SPOT_COUNT }, () =>
     random() < 2 / 3 ? (pool[next++] ?? "") : "",
   );
-  // Never shuffle to a bare shelf.
-  if (!spots.some(Boolean)) spots[0] = pool[0];
+  // Spot 1 is the only spot a short shelf (fewer than BOOKS_PER_SPOT books)
+  // shows, so it always gets a piece: one the shuffle hasn't used yet.
+  if (!spots[0]) spots[0] = pool[next] ?? pool[0];
   return normalizeDecor({ finish, spots });
 }
 
@@ -276,14 +279,18 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
     // together on the shelf like it would at home.
     const byAuthor = collator.compare(authorSortKey(a.author), authorSortKey(b.author));
     if (byAuthor) return byAuthor;
-    const seriesA = a.seriesName ?? "";
-    const seriesB = b.seriesName ?? "";
-    if (seriesA && seriesB && seriesA === seriesB) {
+    // The same grouping key as /series, so "Wings of Fire" and "wings of
+    // fire " stand together, in order.
+    const seriesA = a.seriesName ? seriesKey(a.seriesName) : "";
+    const seriesB = b.seriesName ? seriesKey(b.seriesName) : "";
+    const bySeries = collator.compare(seriesA, seriesB) || (seriesA < seriesB ? -1 : seriesA > seriesB ? 1 : 0);
+    if (bySeries) return bySeries;
+    if (seriesA) {
       const posA = a.seriesPosition ?? Number.POSITIVE_INFINITY;
       const posB = b.seriesPosition ?? Number.POSITIVE_INFINITY;
-      if (posA !== posB) return posA - posB;
+      if (posA !== posB) return posA < posB ? -1 : 1;
     }
-    return collator.compare(seriesA, seriesB) || byTitle(a, b) || a.id.localeCompare(b.id);
+    return byTitle(a, b) || a.id.localeCompare(b.id);
   });
 }
 
