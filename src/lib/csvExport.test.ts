@@ -62,6 +62,8 @@ describe("catalogCsv", () => {
     physicalFormats: ["PAPERBACK", "HARDCOVER", "PAPERBACK"],
     ebookCopies: 1,
     audiobookCopies: 0,
+    genre: "Fantasy",
+    themes: ["found family", "Climate"],
   };
 
   it("lists formats once each, print first", () => {
@@ -72,18 +74,20 @@ describe("catalogCsv", () => {
   it("writes status labels, copy counts and dates", () => {
     const [header, row] = lines(catalogCsv([base]));
     expect(header).toBe(
-      "id,title,author,status,rating,finished_date,formats,print_copies,ebook_copies,audiobook_copies,total_copies,isbn",
+      "id,title,author,status,rating,finished_date,formats,print_copies,ebook_copies,audiobook_copies,total_copies,isbn,genre,themes",
     );
     expect(row).toBe(
-      'b1,The Fifth Season,"Jemisin, N. K.",Read,4.5,2026-03-04,Hardcover; Paperback; Ebook,3,1,0,4,9780316229296',
+      'b1,The Fifth Season,"Jemisin, N. K.",Read,4.5,2026-03-04,Hardcover; Paperback; Ebook,3,1,0,4,9780316229296,Fantasy,found family; Climate',
     );
   });
 
   it("leaves empty fields blank", () => {
     const [, row] = lines(
-      catalogCsv([{ ...base, author: null, isbn: null, readStatus: null, rating: null, finishedOn: null }]),
+      catalogCsv([
+        { ...base, author: null, isbn: null, readStatus: null, rating: null, finishedOn: null, genre: null, themes: [] },
+      ]),
     );
-    expect(row).toBe("b1,The Fifth Season,,,,,Hardcover; Paperback; Ebook,3,1,0,4,");
+    expect(row).toBe("b1,The Fifth Season,,,,,Hardcover; Paperback; Ebook,3,1,0,4,,,");
   });
 
   it("writes On Hold and Did Not Finish in the site's words", () => {
@@ -108,13 +112,25 @@ describe("tbrCsv", () => {
           priority: "HIGH",
           releaseDate: new Date("2027-01-20T00:00:00Z"),
           source: "MANUAL",
+          genre: "Thriller",
+          themes: ["time travel"],
         },
-        { id: "t2", title: "Babel", author: null, isbn: "123", priority: null, releaseDate: null, source: "GOODREADS" },
+        {
+          id: "t2",
+          title: "Babel",
+          author: null,
+          isbn: "123",
+          priority: null,
+          releaseDate: null,
+          source: "GOODREADS",
+          genre: null,
+          themes: [],
+        },
       ]),
     );
-    expect(header).toBe("id,title,author,priority,release_date,added_in_app,isbn");
-    expect(a).toBe("t1,Yesteryear,Caro Claire Burke,High,2027-01-20,yes,");
-    expect(b).toBe("t2,Babel,,,,no,123");
+    expect(header).toBe("id,title,author,priority,release_date,added_in_app,isbn,genre,themes");
+    expect(a).toBe("t1,Yesteryear,Caro Claire Burke,High,2027-01-20,yes,,Thriller,time travel");
+    expect(b).toBe("t2,Babel,,,,no,123,,");
   });
 });
 
@@ -131,6 +147,8 @@ describe("readingCsv", () => {
           finishedOn: new Date("2025-11-30T00:00:00Z"),
           source: "LIBRARY",
           bookId: null,
+          genre: "Literary Fiction",
+          themes: ["addiction", "Glasgow"],
         },
         {
           id: "r2",
@@ -141,12 +159,14 @@ describe("readingCsv", () => {
           finishedOn: null,
           source: null,
           bookId: "b9",
+          genre: null,
+          themes: [],
         },
       ]),
     );
-    expect(header).toBe("id,title,author,status,rating,finished_date,source,catalog_book_id");
-    expect(a).toBe("r1,Shuggie Bain,Douglas Stuart,Read,3.5,2025-11-30,Library,");
-    expect(b).toBe("r2,Piranesi,Susanna Clarke,Currently Reading,,,,b9");
+    expect(header).toBe("id,title,author,status,rating,finished_date,source,catalog_book_id,genre,themes");
+    expect(a).toBe("r1,Shuggie Bain,Douglas Stuart,Read,3.5,2025-11-30,Library,,Literary Fiction,addiction; Glasgow");
+    expect(b).toBe("r2,Piranesi,Susanna Clarke,Currently Reading,,,,b9,,");
   });
 });
 

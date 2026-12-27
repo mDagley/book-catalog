@@ -32,6 +32,9 @@ export interface TbrGapItem {
   // catalog's duplicates check only looks at books, never TBR rows, so the
   // TBR page labels these itself (issue #78).
   onListTwice: boolean;
+  // Genre and themes (issue #112), set on the TBR page or when added.
+  genre: string | null;
+  themes: string[];
   retailerMatches: TbrGapRetailerMatch[];
 }
 
@@ -74,6 +77,13 @@ function reorderTokensByLastName(tokens: string[]): string {
   const lastName = tokens.slice(start, end).join(" ");
   const rest = [...tokens.slice(0, start), ...tokens.slice(end)].join(" ");
   return rest ? `${lastName} ${rest}` : lastName;
+}
+
+// One person's "First [Middle] Last [Suffix]" name with the last name first
+// ("Ursula K. Le Guin" -> "Le Guin Ursula K."). Also used by the bookshelf's
+// author order (src/lib/bookshelf.ts).
+export function lastNameFirst(name: string): string {
+  return reorderTokensByLastName(name.trim().split(/\s+/).filter(Boolean));
 }
 
 // Reorders a "First [Middle] Last [Suffix]" author name to lead with the last
@@ -132,6 +142,8 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       source: true,
       priority: true,
       releaseDate: true,
+      genre: true,
+      themes: true,
       retailerMatches: {
         // A rejected match is a settled decision -- it should never render
         // as a confirm/reject prompt (already decided) or a price badge,
@@ -183,6 +195,8 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       priority: tbr.priority,
       releaseDate: tbr.releaseDate,
       onListTwice: onListTwiceIds.has(tbr.id),
+      genre: tbr.genre,
+      themes: tbr.themes,
       retailerMatches: tbr.retailerMatches.map((m) => ({
         id: m.id,
         retailer: m.retailer,
@@ -390,4 +404,32 @@ export function groupByInitial(items: TbrGapItem[]): TbrGapGroup[] {
 
   const letters = sortLetters([...groups.keys()]);
   return letters.map((letter) => ({ letter, items: groups.get(letter)! }));
+}
+
+// The TBR grouped by genre instead of by letter (issue #112): one group per
+// genre, A to Z ignoring case, then the books with no genre yet. Each group
+// keeps the order its items arrived in (by author, like the letter groups).
+// `letter` holds the group's heading.
+export const NO_GENRE_GROUP = "No genre yet";
+
+export function groupByGenre(items: TbrGapItem[]): TbrGapGroup[] {
+  const groups = new Map<string, { label: string; items: TbrGapItem[] }>();
+  const untagged: TbrGapItem[] = [];
+  for (const item of items) {
+    const genre = item.genre?.trim();
+    if (!genre) {
+      untagged.push(item);
+      continue;
+    }
+    const key = genre.toLowerCase();
+    const group = groups.get(key);
+    if (group) group.items.push(item);
+    else groups.set(key, { label: genre, items: [item] });
+  }
+  const sorted = [...groups.values()].sort((a, b) =>
+    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+  );
+  const result = sorted.map((group) => ({ letter: group.label, items: group.items }));
+  if (untagged.length > 0) result.push({ letter: NO_GENRE_GROUP, items: untagged });
+  return result;
 }

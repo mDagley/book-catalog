@@ -31,8 +31,12 @@ export const SAVED_MESSAGES = {
   "read-status-synced": "Saved. Audiobookshelf will manage the read status again.",
   "read-date": "Saved. The read date was updated.",
   "read-date-invalid": "Nothing was saved. The read date wasn't a real date.",
-  "genre-language": "Saved. The genre and language were updated.",
-  "genre-invalid": "Nothing was saved. Genre and language must be 100 characters or fewer.",
+  "genre-language": "Saved. The genre, themes and language were updated.",
+  "tbr-tags": "Saved. The genre and themes were updated.",
+  "tbr-tags-not-saved":
+    "Nothing was saved. Genre must be 100 characters or fewer, and themes 20 or fewer of up to 50 characters each, or the book is no longer on your TBR.",
+  "genre-invalid":
+    "Nothing was saved. Genre and language must be 100 characters or fewer, and themes 20 or fewer of up to 50 characters each.",
   "tbr-priority": "Saved. The TBR priority was updated.",
   "tbr-priority-not-saved": "Nothing was saved. That book is no longer on your TBR.",
   "tbr-release-date": "Saved. The release date was updated.",
@@ -59,6 +63,20 @@ export const SAVED_MESSAGES = {
   "reading-progress": "Saved. Your progress was updated.",
   "reading-progress-cleared": "Cleared. That format's progress was removed.",
   "reading-progress-none": "Nothing was changed. That format had no progress saved.",
+  "timer-started": "Started. The reading timer is running for this book.",
+  "timer-already-running":
+    "Nothing was started. The reading timer is already running, so stop it before timing another session.",
+  "timer-not-started": "Nothing was started. Check the format, or the book may no longer be in your reading tracker.",
+  "timer-stopped": "Saved. The timer stopped and the session was added to your reading days.",
+  "timer-stopped-progress":
+    "Saved. The timer stopped, the session was added to your reading days, and your progress was updated.",
+  "timer-stopped-progress-not-saved":
+    "Saved. The timer stopped and the session was added to your reading days, but your progress wasn't updated.",
+  "timer-discarded": "Discarded. The timer stopped and no time was saved.",
+  "timer-not-running": "Nothing was changed. The timer wasn't running.",
+  "session-added": "Saved. The session was added to your reading days.",
+  "session-removed": "Removed. That session is no longer in your reading days.",
+  "session-not-found": "Nothing was removed. That session was already gone.",
   "author-details": "Saved. The author's details were updated.",
   "reading-saved-linked":
     "Saved. The reading tracker entry was updated and is now linked to the same book in your catalog. Your catalog was not changed.",
@@ -68,6 +86,27 @@ export const SAVED_MESSAGES = {
   "reading-unlinked":
     "Saved. The reading tracker entry is no longer linked to a catalog book. The catalog book was not changed.",
   "reading-not-linked": "Nothing was changed. That book or reading tracker entry was already gone.",
+  "bookshelf-decor": "Saved. The bookshelf decor was updated.",
+  "bookshelf-shuffled": "Saved. The decor was shuffled into a new arrangement.",
+  "bookshelf-cleared": "Saved. All the decor was taken off the shelf.",
+  // Seasonal shelves and the short list (issue #113).
+  "shelf-created": "Saved. The new shelf is ready. Use the search on its page to add books.",
+  "shelf-updated": "Saved. The shelf's name, season and description were updated.",
+  "shelf-invalid":
+    "Nothing was saved. A shelf needs a name of 80 characters or fewer, and a description of 500 or fewer.",
+  "shelf-deleted":
+    "Deleted. The shelf was removed. Its books are still in your catalog, TBR and reading tracker.",
+  "shelf-not-found": "Nothing was changed. That shelf was already gone.",
+  "shelf-book-added":
+    "Added. The book is on this list. Your catalog, TBR and reading tracker were not changed.",
+  "shelf-book-removed":
+    "Removed. The book was taken off this list. It is still in your catalog, TBR or reading tracker.",
+  "shelf-book-moved": "Saved. The order of this list was updated.",
+  "shelf-book-gone": "Nothing was changed. That book was already off this list.",
+  "shelf-book-duplicate": "Nothing was added. That book is already on this list.",
+  "shelf-book-not-found": "Nothing was added. That book is no longer in the app.",
+  "short-list-full":
+    "Nothing was added. Your short list already holds 10 books. Take one off to make room.",
 } as const;
 
 export type SavedCode = keyof typeof SAVED_MESSAGES;

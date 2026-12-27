@@ -12,6 +12,7 @@ const work: BookSuggestion = {
   coverUrl: "https://covers.openlibrary.org/b/id/1-M.jpg",
   editionCount: 10,
   edition: null,
+  genre: null,
 };
 
 function match(overrides: Partial<ShelfMatch> = {}): ShelfMatch {

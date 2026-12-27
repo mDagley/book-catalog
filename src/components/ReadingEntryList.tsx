@@ -30,13 +30,18 @@ export function ReadingNav({
   current,
   counts,
 }: {
-  current: ReadingListView | "all" | "new" | "import" | "stats" | null;
+  current: ReadingListView | "all" | "new" | "import" | "stats" | "days" | null;
   counts?: Record<ReadingListView, number>;
 }) {
   const startStatus: ReadingStatusValue | null =
     current === NEEDS_RATING_VIEW
       ? "READ"
-      : current && current !== "all" && current !== "new" && current !== "import" && current !== "stats"
+      : current &&
+          current !== "all" &&
+          current !== "new" &&
+          current !== "import" &&
+          current !== "stats" &&
+          current !== "days"
         ? current
         : null;
   const withCount = (label: string, view: ReadingListView) =>
@@ -66,6 +71,7 @@ export function ReadingNav({
       label: "Add a book",
     },
     { key: "import", href: "/reading/import", label: "Import many" },
+    { key: "days", href: "/reading/days", label: "Reading days" },
     { key: "stats", href: "/reading/stats", label: "Diversity stats" },
   ];
   return (
@@ -92,6 +98,8 @@ export function ReadingEntryCard({ entry }: { entry: ReadingEntryWithBook }) {
     entry.source ? READING_SOURCE_LABELS[entry.source] : null,
     entry.finishedOn ? `Finished ${formatDateOnly(entry.finishedOn)}` : null,
   ].filter(Boolean);
+  // Genre and themes (issue #112).
+  const tags = [entry.genre, entry.themes.length > 0 ? entry.themes.join(", ") : null].filter(Boolean);
   return (
     <TicketCard className="mt-2 p-4">
       <p className="font-display font-bold text-foreground-strong">
@@ -116,6 +124,7 @@ export function ReadingEntryCard({ entry }: { entry: ReadingEntryWithBook }) {
         </div>
       )}
       {details.length > 0 && <p className="text-sm text-foreground-muted">{details.join(" · ")}</p>}
+      {tags.length > 0 && <p className="text-sm text-foreground-muted">{tags.join(" · ")}</p>}
       {entry.book && (
         <p className="text-sm text-foreground-muted">
           In your catalog:{" "}

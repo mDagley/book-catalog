@@ -42,13 +42,22 @@ function emptyValues(format: ProgressFormatValue): ProgressInput {
 
 // Lives inside the keyed form, so a failed save starts it from the values
 // sent back. Picking another format fills in what that format has saved,
-// or starts it empty in that format's usual unit.
-function ProgressFields({
+// or starts it empty in that format's usual unit. The reading timer's stop
+// form (issue #110) passes fixedFormat, so the format is the session's and
+// can't be changed, and optional, so "how far you are" can be left blank.
+export function ProgressFields({
   values,
   saved,
+  fixedFormat = false,
+  optional = false,
+  idPrefix = "progress",
 }: {
   values: ProgressInput;
   saved: Partial<Record<ProgressFormatValue, ProgressInput>>;
+  fixedFormat?: boolean;
+  optional?: boolean;
+  // Keeps field ids unique when two progress forms share a page.
+  idPrefix?: string;
 }) {
   const [current, setCurrent] = useState<ProgressInput>(values);
   const format: ProgressFormatValue = isProgressFormat(current.format) ? current.format : "PRINT";
@@ -58,31 +67,35 @@ function ProgressFields({
 
   return (
     <>
-      <div>
-        <label htmlFor="progress-format" className="block text-sm font-medium text-foreground">
-          Format
-        </label>
-        <select
-          id="progress-format"
-          name="format"
-          value={format}
-          aria-describedby="progress-format-hint"
-          className={fieldClass}
-          onChange={(e) => {
-            const next = e.target.value as ProgressFormatValue;
-            setCurrent(saved[next] ?? emptyValues(next));
-          }}
-        >
-          {PROGRESS_FORMAT_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <p id="progress-format-hint" className={hintClass}>
-          {PROGRESS_FIELD_HINTS.format}
-        </p>
-      </div>
+      {fixedFormat ? (
+        <input type="hidden" name="format" value={format} />
+      ) : (
+        <div>
+          <label htmlFor={`${idPrefix}-format`} className="block text-sm font-medium text-foreground">
+            Format
+          </label>
+          <select
+            id={`${idPrefix}-format`}
+            name="format"
+            value={format}
+            aria-describedby={`${idPrefix}-format-hint`}
+            className={fieldClass}
+            onChange={(e) => {
+              const next = e.target.value as ProgressFormatValue;
+              setCurrent(saved[next] ?? emptyValues(next));
+            }}
+          >
+            {PROGRESS_FORMAT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <p id={`${idPrefix}-format-hint`} className={hintClass}>
+            {PROGRESS_FIELD_HINTS.format}
+          </p>
+        </div>
+      )}
 
       <fieldset>
         <legend className="block text-sm font-medium text-foreground">Count by</legend>
@@ -105,40 +118,41 @@ function ProgressFields({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="progress-position" className="block text-sm font-medium text-foreground">
+          <label htmlFor={`${idPrefix}-position`} className="block text-sm font-medium text-foreground">
             {POSITION_LABELS[unit]}
           </label>
           <input
-            id="progress-position"
+            id={`${idPrefix}-position`}
             name="position"
-            required
+            required={!optional}
             inputMode={unit === "MINUTES" ? "text" : "decimal"}
             placeholder={POSITION_PLACEHOLDERS[unit]}
             value={current.position}
             onChange={(e) => set({ position: e.target.value })}
-            aria-describedby="progress-position-hint"
+            aria-describedby={`${idPrefix}-position-hint`}
             className={fieldClass}
           />
-          <p id="progress-position-hint" className={hintClass}>
+          <p id={`${idPrefix}-position-hint`} className={hintClass}>
+            {optional && "Optional. "}
             {PROGRESS_FIELD_HINTS.position}
           </p>
         </div>
         {unit !== "PERCENT" && (
           <div>
-            <label htmlFor="progress-total" className="block text-sm font-medium text-foreground">
+            <label htmlFor={`${idPrefix}-total`} className="block text-sm font-medium text-foreground">
               {TOTAL_LABELS[unit]}
             </label>
             <input
-              id="progress-total"
+              id={`${idPrefix}-total`}
               name="total"
               inputMode={unit === "MINUTES" ? "text" : "numeric"}
               placeholder={TOTAL_PLACEHOLDERS[unit]}
               value={current.total}
               onChange={(e) => set({ total: e.target.value })}
-              aria-describedby="progress-total-hint"
+              aria-describedby={`${idPrefix}-total-hint`}
               className={fieldClass}
             />
-            <p id="progress-total-hint" className={hintClass}>
+            <p id={`${idPrefix}-total-hint`} className={hintClass}>
               {PROGRESS_FIELD_HINTS.total}
             </p>
           </div>

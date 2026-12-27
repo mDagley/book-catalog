@@ -28,6 +28,7 @@ function suggestion(title: string, author: string | null): BookSuggestion {
     coverUrl: null,
     editionCount: 1,
     edition: null,
+    genre: null,
   };
 }
 

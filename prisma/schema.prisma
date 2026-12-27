@@ -73,6 +73,14 @@ model Book {
   // Free text, set by hand (for example "Fantasy", "English").
   genre            String?
   language         String?
+  // Themes (tags) such as "found family", set by hand, by the tag import or
+  // filled from Audiobookshelf's genres at sync (issue #112). Each theme is
+  // stored with the spelling already used elsewhere (see src/lib/tags.ts),
+  // so filtering by one finds every book carrying it.
+  themes           String[]    @default([])
+  // Set once the genre or themes were set by hand or by the tag import, so
+  // the Audiobookshelf sync never fills them again.
+  tagsManual       Boolean     @default(false)
 
   seriesName     String?
   seriesPosition Float?
@@ -84,6 +92,8 @@ model Book {
   preorders Preorder[]
   // Reading tracker entries the owner linked to this book (see ReadingEntry).
   readingEntries ReadingEntry[]
+  // Places on seasonal shelves and the short list (see CuratedShelfItem).
+  curatedShelfItems CuratedShelfItem[]
 
   @@index([isbn])
   @@index([duplicateGroupId])
@@ -255,8 +265,12 @@ model GoodreadsTbrItem {
   // day, like Preorder.releaseDate. "Flag as preorder candidate" is offered
   // only while this is after today (see isUnreleased in preorderFields.ts).
   releaseDate             DateTime?    @db.Date
+  // Genre and themes (issue #112), like Book.genre and Book.themes.
+  genre                   String?
+  themes                  String[]     @default([])
   retailerMatches         RetailerMatch[]
   preorders               Preorder[]
+  curatedShelfItems       CuratedShelfItem[]
 
   // Looked up by file name on every public shelf cover request (see
   // isPublicCoverFile in src/lib/publicShelf.ts).
@@ -392,6 +406,10 @@ model ReadingEntry {
   // The day the owner finished it, a calendar date with no time of day.
   finishedOn DateTime?      @db.Date
   notes      String?
+  // Genre and themes (issue #112), the entry's own, like Book.genre and
+  // Book.themes.
+  genre      String?
+  themes     String[]       @default([])
   bookId     String?
   book       Book?          @relation(fields: [bookId], references: [id], onDelete: SetNull)
 
@@ -417,6 +435,11 @@ model ReadingEntry {
   // Progress in each format read (issue #111): at most one record per
   // format. See src/lib/formatProgressFields.ts.
   progress          ReadingProgress[]
+
+  // Reading sessions timed or added on the entry's page (issue #110).
+  sessions          ReadingSession[]
+
+  curatedShelfItems CuratedShelfItem[]
 
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
@@ -457,6 +480,30 @@ model ReadingProgress {
   updatedAt DateTime       @updatedAt
 
   @@unique([entryId, format])
+}
+
+// One stretch of reading on a reading tracker entry (issue #110), timed
+// with the timer on the entry's page or added afterwards by hand. endedAt is
+// null while the timer runs, and at most one session runs at a time (see
+// src/lib/readingTimer.ts). seconds is the time read, set when the timer
+// stops (null while it runs). day is the calendar day the session counts
+// for (YYYY-MM-DD) in timeZone, the browser's IANA time zone when it was
+// started, so the Reading days page groups sessions by the owner's own days.
+model ReadingSession {
+  id        String         @id @default(cuid())
+  entryId   String
+  entry     ReadingEntry   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  format    ProgressFormat
+  startedAt DateTime
+  endedAt   DateTime?
+  seconds   Int?
+  day       String
+  timeZone  String
+  createdAt DateTime       @default(now())
+
+  @@index([endedAt])
+  @@index([day])
+  @@index([entryId, startedAt])
 }
 
 // What kind of book a reading tracker entry is, for the diversity stats.
@@ -501,4 +548,81 @@ model AuthorProfile {
   note      String?
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
+}
+
+// How the owner has decorated the bookshelf view (/bookshelf, issue #107).
+// One row, id "main": this is a single-owner app. Saved by hand from the
+// page's Decorate form, so it is the same on every device.
+model BookshelfDecor {
+  id        String   @id @default("main")
+  // Shelf color: one of SHELF_FINISHES in src/lib/bookshelf.ts.
+  finish    String   @default("honey")
+  // One decor piece id (DECOR_PIECES in src/lib/bookshelf.ts) per decor
+  // spot, in spot order; "" leaves that spot empty.
+  spots     String[]
+  updatedAt DateTime @updatedAt
+}
+
+// Seasonal shelves and the short list (issue #113). Both are lists the owner
+// picks books for by hand, on top of the catalog, the TBR and the reading
+// tracker; nothing on them changes those books. SEASONAL shelves are made,
+// renamed and deleted freely. SHORT_LIST is the one "up next" list, a single
+// row with the fixed id "short-list" (see SHORT_LIST_ID in
+// src/lib/curatedShelves.ts) that holds only a few books by design and is
+// never deleted.
+enum CuratedShelfKind {
+  SEASONAL
+  SHORT_LIST
+}
+
+// The season a seasonal shelf is for. Null means any time of year (a mood
+// shelf). The shelves page lists the current season's shelves first.
+enum ShelfSeason {
+  SPRING
+  SUMMER
+  AUTUMN
+  WINTER
+}
+
+model CuratedShelf {
+  id          String             @id @default(cuid())
+  kind        CuratedShelfKind   @default(SEASONAL)
+  name        String
+  description String?
+  season      ShelfSeason?
+  items       CuratedShelfItem[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([kind])
+}
+
+// One book on a seasonal shelf or the short list. It points at exactly one
+// of a catalog Book, a TBR row or a reading tracker entry, and keeps its own
+// copy of the title and author, like Preorder: if that book is deleted the
+// link falls back to null and the shelf still shows what was there. The
+// unique pairs keep the same book from going on one shelf twice (Postgres
+// lets any number of nulls through). position orders the shelf, lowest first.
+model CuratedShelfItem {
+  id             String            @id @default(cuid())
+  shelfId        String
+  shelf          CuratedShelf      @relation(fields: [shelfId], references: [id], onDelete: Cascade)
+  title          String
+  author         String?
+  position       Int
+  bookId         String?
+  book           Book?             @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  tbrItemId      String?
+  tbrItem        GoodreadsTbrItem? @relation(fields: [tbrItemId], references: [id], onDelete: SetNull)
+  readingEntryId String?
+  readingEntry   ReadingEntry?     @relation(fields: [readingEntryId], references: [id], onDelete: SetNull)
+  createdAt      DateTime          @default(now())
+
+  @@unique([shelfId, bookId])
+  @@unique([shelfId, tbrItemId])
+  @@unique([shelfId, readingEntryId])
+  @@index([shelfId, position])
+  @@index([bookId])
+  @@index([tbrItemId])
+  @@index([readingEntryId])
 }

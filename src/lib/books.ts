@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { prepareTags, type ParsedTags } from "@/lib/tags";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
 import { findBestTitleMatch } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
@@ -70,6 +71,11 @@ export async function createBookWithCopyData(
     // shelf scan's "none of these" rows). Off by default, so manual entry on
     // the add-book page behaves exactly as before.
     authorMustMatch?: boolean;
+    // Genre and comma-separated themes typed on the add form (issue #112).
+    // A new book gets them; a copy added to a book already in the catalog
+    // fills that book's genre or themes only where it has none.
+    genre?: string;
+    themes?: string;
   } & CopyFieldsInput,
 ): Promise<{ bookId: string } | { error: string }> {
   const title = input.title.trim();
@@ -78,6 +84,11 @@ export async function createBookWithCopyData(
   const parsedCopy = parseCopyFields(input);
   if ("error" in parsedCopy) {
     return parsedCopy;
+  }
+
+  const tags = await prepareTags(input.genre ?? "", input.themes ?? "");
+  if ("error" in tags) {
+    return tags;
   }
 
   const coverImagePath = input.coverImagePath?.trim() || null;
@@ -106,6 +117,7 @@ export async function createBookWithCopyData(
       await prisma.physicalCopy.create({
         data: { ...copyData, bookId: existingBook.id },
       });
+      await fillEmptyTags(existingBook.id, tags);
       return { bookId: existingBook.id };
     }
   }
@@ -133,6 +145,7 @@ export async function createBookWithCopyData(
       await prisma.physicalCopy.create({
         data: { ...copyData, bookId: existing.id },
       });
+      await fillEmptyTags(existing.id, tags);
       return { bookId: existing.id };
     }
   }
@@ -173,6 +186,7 @@ export async function createBookWithCopyData(
     await prisma.physicalCopy.create({
       data: { ...copyData, bookId: titleMatch.id },
     });
+    await fillEmptyTags(titleMatch.id, tags);
     return { bookId: titleMatch.id };
   }
 
@@ -186,6 +200,10 @@ export async function createBookWithCopyData(
       // seriesManual stays false: this is a derived value, not a hand-edit.
       seriesName: series?.seriesName ?? null,
       seriesPosition: series?.seriesPosition ?? null,
+      genre: tags.genre,
+      themes: tags.themes,
+      // Typed on the add form, so the Audiobookshelf sync leaves them be.
+      tagsManual: tags.genre !== null || tags.themes.length > 0,
       copies: { create: copyData },
     },
   });
@@ -196,6 +214,23 @@ export async function createBookWithCopyData(
   await markTbrItemsOwnedByTitle(title);
 
   return { bookId: book.id };
+}
+
+// Gives a book the genre and themes typed when adding a copy to it, each only
+// where the book has none, so tags already on the book are never replaced.
+async function fillEmptyTags(bookId: string, tags: ParsedTags): Promise<void> {
+  if (tags.genre) {
+    await prisma.book.updateMany({
+      where: { id: bookId, genre: null },
+      data: { genre: tags.genre, tagsManual: true },
+    });
+  }
+  if (tags.themes.length > 0) {
+    await prisma.book.updateMany({
+      where: { id: bookId, themes: { isEmpty: true } },
+      data: { themes: tags.themes, tagsManual: true },
+    });
+  }
 }
 
 // Open Library is the only source CoverPicker ever populates selectedCoverDataUrl

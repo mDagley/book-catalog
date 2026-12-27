@@ -3,6 +3,7 @@ import { normalizeIsbn } from "@/lib/isbn";
 import { bookIsbnContainsWhere } from "@/lib/editions";
 import { resolveListingCover } from "@/lib/listingCover";
 import { letterBucket, sortLetters } from "@/lib/alphabetize";
+import { tagFilterWhere } from "@/lib/tags";
 import type { Format, Prisma, ReadStatus } from "@prisma/client";
 
 export interface SearchResultCopy {
@@ -22,6 +23,8 @@ export interface SearchResult {
   readStatus: ReadStatus | null;
   rating: number | null;
   coverImagePath: string | null;
+  genre: string | null;
+  themes: string[];
 }
 
 export type OwnershipType = "physical" | "ebook" | "audiobook";
@@ -33,7 +36,11 @@ export interface SearchOptions {
   status?: ReadStatusFilterValue[];
   statusMode?: StatusFilterMode;
   browseAll?: boolean;
-  sortBy?: "id" | "title" | "author" | "createdAt" | "rating";
+  // A genre and/or theme to narrow to (issue #112): a tag, or NO_TAG for
+  // books that have none yet. See src/lib/tags.ts.
+  genre?: string;
+  theme?: string;
+  sortBy?: CatalogSort;
   // Not SQL-expressible against this schema's default collation (see the
   // module comment above resolveStartsWithIds) -- applied in JS.
   startsWith?: { letter: string; field: "title" | "author" };
@@ -107,13 +114,13 @@ export function parseStatusModeParam(value: string | undefined): StatusFilterMod
   return value === "and" ? "and" : "or";
 }
 
-const VALID_SORT_VALUES = ["title", "author", "createdAt", "rating"] as const;
+const VALID_SORT_VALUES = ["title", "author", "createdAt", "rating", "genre"] as const;
 
-export function parseSortParam(
-  value: string | undefined,
-): "title" | "author" | "createdAt" | "rating" {
+export type CatalogSort = (typeof VALID_SORT_VALUES)[number] | "id";
+
+export function parseSortParam(value: string | undefined): (typeof VALID_SORT_VALUES)[number] {
   return value && (VALID_SORT_VALUES as readonly string[]).includes(value)
-    ? (value as "title" | "author" | "createdAt" | "rating")
+    ? (value as (typeof VALID_SORT_VALUES)[number])
     : "title";
 }
 
@@ -154,7 +161,9 @@ function hasNoActiveQuery(options: SearchOptions): boolean {
     !types &&
     !options.format &&
     !statusValues &&
-    !options.startsWith
+    !options.startsWith &&
+    !options.genre &&
+    !options.theme
   );
 }
 
@@ -201,6 +210,7 @@ export function buildCatalogWhere(options: SearchOptions): Prisma.BookWhereInput
   }
   const statusWhere = buildStatusWhere(statusValues, options.statusMode ?? "or");
   if (statusWhere) filters.push(statusWhere);
+  filters.push(...(tagFilterWhere({ genre: options.genre, theme: options.theme }) as Prisma.BookWhereInput[]));
   if (trimmed) {
     filters.push({
       OR: [
@@ -231,6 +241,9 @@ function buildOrderBy(
       return [{ createdAt: "desc" }, { id: "desc" }];
     case "rating":
       return [{ rating: { sort: "desc", nulls: "last" } }, { title: "asc" }, { id: "asc" }];
+    // Books with no genre yet come last.
+    case "genre":
+      return [{ genre: { sort: "asc", nulls: "last" } }, { title: "asc" }, { id: "asc" }];
     case "id":
       return [{ id: "asc" }];
   }
@@ -361,6 +374,8 @@ export async function searchCatalog(options: SearchOptions): Promise<SearchResul
     readStatus: book.readStatus,
     rating: book.rating,
     coverImagePath: resolveListingCover(book),
+    genre: book.genre,
+    themes: book.themes,
   }));
 }
 

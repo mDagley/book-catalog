@@ -11,6 +11,8 @@ export interface BookPrefill {
   publisher: string;
   publishYear: string;
   coverUrl: string | null;
+  // A genre the lookup suggested (issue #112), or "".
+  genre: string;
 }
 
 interface BookLookupProps {
@@ -31,6 +33,7 @@ export function prefillFrom(work: BookSuggestion, edition: EditionDetails | null
     publisher: edition?.publisher ?? "",
     publishYear: edition?.publishYear?.toString() ?? "",
     coverUrl: edition?.coverUrl ?? work.coverUrl,
+    genre: work.genre ?? "",
   };
 }
 

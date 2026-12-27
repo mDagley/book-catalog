@@ -2,6 +2,8 @@ import { FORMAT_OPTIONS } from "@/components/CopyFormFields";
 import { STATUS_FILTER_OPTIONS } from "@/components/ReadingProgressFields";
 import type { OwnershipType, ReadStatusFilterValue, StatusFilterMode } from "@/lib/search";
 import type { Format } from "@prisma/client";
+import { TagFilterSelects } from "@/components/TagFilterSelects";
+import type { TagOptions } from "@/lib/tags";
 
 export const OWNERSHIP_TYPE_OPTIONS: { value: OwnershipType; label: string }[] = [
   { value: "physical", label: "Physical" },
@@ -14,6 +16,11 @@ interface CatalogFiltersProps {
   status?: ReadStatusFilterValue[];
   statusMode: StatusFilterMode;
   format?: Format;
+  // Genre and theme filters (issue #112): the catalog's own tags to pick
+  // from, and the ones chosen. Left out, the two menus aren't shown.
+  tagOptions?: TagOptions;
+  genre?: string;
+  theme?: string;
   // Whether at least one filter is currently active -- when true the
   // block renders expanded (a filtered list that LOOKS unfiltered is worse
   // than the height it saves); when false it collapses to a one-line
@@ -33,6 +40,9 @@ export function CatalogFilters({
   status,
   statusMode,
   format,
+  tagOptions,
+  genre,
+  theme,
   defaultOpen = true,
 }: CatalogFiltersProps) {
   return (
@@ -99,6 +109,7 @@ export function CatalogFilters({
             </option>
           ))}
         </select>
+        {tagOptions && <TagFilterSelects options={tagOptions} genre={genre} theme={theme} />}
       </div>
     </details>
   );

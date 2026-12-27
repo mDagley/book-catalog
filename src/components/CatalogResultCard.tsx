@@ -62,6 +62,17 @@ export function buildMetaParts(result: SearchResult, density: Density): MetaPart
           },
         ]
       : []),
+    // Genre and themes (issue #112). Compact keeps only the genre.
+    ...(result.genre ? [{ key: "genre", label: result.genre, ariaLabel: `Genre: ${result.genre}` }] : []),
+    ...(density === "comfortable" && result.themes.length > 0
+      ? [
+          {
+            key: "themes",
+            label: result.themes.join(", "),
+            ariaLabel: `Themes: ${result.themes.join(", ")}`,
+          },
+        ]
+      : []),
   ];
 }
 

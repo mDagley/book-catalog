@@ -42,6 +42,7 @@ describe("searchBooks", () => {
         coverUrl: "https://covers.openlibrary.org/b/id/8259443-M.jpg",
         editionCount: 41,
         edition: null,
+        genre: null,
       },
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -112,6 +113,7 @@ describe("searchBooks", () => {
           formatLabel: null,
           coverUrl: null,
         },
+        genre: null,
       },
     ]);
   });
@@ -266,5 +268,31 @@ describe("isValidWorkId", () => {
     expect(isValidWorkId("OL45804M")).toBe(false);
     expect(isValidWorkId("/works/OL45804W")).toBe(false);
     expect(isValidWorkId("")).toBe(false);
+  });
+});
+
+describe("searchBooks genre suggestion (issue #112)", () => {
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("suggests a genre from an Open Library work's subjects", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        docs: [
+          { key: "/works/OL1W", title: "Dragon Book", subject: ["Fiction", "Fantasy fiction", 3] },
+          { key: "/works/OL2W", title: "Plain Book", subject: ["Large type books"] },
+        ],
+      }),
+    );
+    global.fetch = fetchMock;
+
+    const results = await searchBooks("dragon");
+
+    expect(results.map((r) => [r.title, r.genre])).toEqual([
+      ["Dragon Book", "Fantasy"],
+      ["Plain Book", null],
+    ]);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("subject");
   });
 });

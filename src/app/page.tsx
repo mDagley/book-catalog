@@ -6,6 +6,7 @@ import {
   parseStatusParam,
   parseStatusModeParam,
 } from "@/lib/search";
+import { listTagOptions, parseTagFilterParam } from "@/lib/tags";
 import { getDensity } from "@/lib/density";
 import { setDensity } from "@/lib/actions/density";
 import { getViewMode } from "@/lib/viewMode";
@@ -35,6 +36,8 @@ export default async function HomePage({
     format?: string;
     status?: string | string[];
     statusMode?: string;
+    genre?: string;
+    theme?: string;
   }>;
 }) {
   const {
@@ -43,29 +46,34 @@ export default async function HomePage({
     format: formatParam,
     status: statusParam,
     statusMode: statusModeParam,
+    genre: genreParam,
+    theme: themeParam,
   } = await searchParams;
   const query = q?.trim() ?? "";
   const types = parseTypesParam(typesParam);
   const format = parseFormatParam(formatParam);
   const status = parseStatusParam(statusParam);
   const statusMode = parseStatusModeParam(statusModeParam);
+  const genre = parseTagFilterParam(genreParam);
+  const theme = parseTagFilterParam(themeParam);
 
   const density = await getDensity("home");
   const viewMode = await getViewMode("home");
   // Whether ANY search input is active (query included) -- used to decide
   // whether "No matches found" is meaningful (an empty, filter-less page
   // load should never show it).
-  const hasActiveSearch = Boolean(query || types || format || status);
+  const hasActiveSearch = Boolean(query || types || format || status || genre || theme);
   // With no search, the most recently added books, newest first, instead of
   // an empty page.
   const results = hasActiveSearch
-    ? await searchCatalog({ query, types, format, status, statusMode })
+    ? await searchCatalog({ query, types, format, status, statusMode, genre, theme })
     : await searchCatalog({ browseAll: true, sortBy: "createdAt", limit: HOME_RECENT_COUNT });
   // Whether the filter CHROME specifically is active -- deliberately
   // excludes `query`, per the design spec: the search box is always
   // visible regardless of the filter block's state, so typing a query
   // shouldn't force the types/status/format disclosure open too.
-  const hasActiveFilterChrome = Boolean(types || format || status);
+  const hasActiveFilterChrome = Boolean(types || format || status || genre || theme);
+  const tagOptions = await listTagOptions("catalog");
 
   return (
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
@@ -86,6 +94,9 @@ export default async function HomePage({
           status={status}
           statusMode={statusMode}
           format={format}
+          tagOptions={tagOptions}
+          genre={genre}
+          theme={theme}
           defaultOpen={hasActiveFilterChrome}
         />
         <Button type="submit">Search</Button>
@@ -113,6 +124,15 @@ export default async function HomePage({
           </Link>
           <Link href="/series" className="text-link underline">
             Series
+          </Link>
+          <Link href="/bookshelf" className="text-link underline">
+            Bookshelf
+          </Link>
+          <Link href="/up-next" className="text-link underline">
+            Up next
+          </Link>
+          <Link href="/seasonal" className="text-link underline">
+            Seasonal shelves
           </Link>
           <Link href="/stats" className="text-link underline">
             Library stats

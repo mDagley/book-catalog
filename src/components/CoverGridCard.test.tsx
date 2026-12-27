@@ -14,6 +14,8 @@ function makeResult(overrides: Partial<SearchResult> = {}): SearchResult {
     readStatus: null,
     rating: null,
     coverImagePath: null,
+    genre: null,
+    themes: [],
     ...overrides,
   };
 }
