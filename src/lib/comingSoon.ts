@@ -1,0 +1,192 @@
+import type { PreorderStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { OPEN_STATUSES, todayDateOnly } from "@/lib/preorderFields";
+
+// The Coming Soon list (issue #106): books that aren't out yet, earliest
+// release first, so the owner can see what comes out next and when. It reads
+// two places, both behind the login:
+//   - TBR books not owned yet whose release date is today or later (the
+//     release date box on each /tbr row, or the one on /tbr/new);
+//   - open preorders (candidate, ordered or shipped) with a release date of
+//     today or later, for books that aren't on the TBR list that way, such as
+//     a preorder added straight on /preorders/new.
+// A TBR book with an open preorder is listed once, by the TBR book's date,
+// with the preorder's status beside it. Nothing here is ever written: the
+// list is read fresh from the saved dates on each page load.
+
+export interface ComingSoonPreorder {
+  id: string;
+  status: PreorderStatus;
+}
+
+export interface ComingSoonEntry {
+  // "tbr-<id>" or "preorder-<id>", unique across both sources.
+  key: string;
+  title: string;
+  author: string | null;
+  coverImagePath: string | null;
+  // A UTC-midnight calendar day, as a DATE column reads back.
+  releaseDate: Date;
+  // Whole days from today: 0 is today, 1 tomorrow.
+  daysAway: number;
+  // The TBR row this came from, or null for a preorder with no TBR row here.
+  tbrItemId: string | null;
+  preorder: ComingSoonPreorder | null;
+}
+
+export interface ComingSoonMonth {
+  // "2027-01", for an anchor id.
+  key: string;
+  // "January 2027".
+  label: string;
+  entries: ComingSoonEntry[];
+}
+
+export interface ComingSoonTbrRow {
+  id: string;
+  title: string;
+  author: string | null;
+  coverImagePath: string | null;
+  releaseDate: Date | null;
+}
+
+export interface ComingSoonPreorderRow {
+  id: string;
+  title: string;
+  author: string | null;
+  status: PreorderStatus;
+  releaseDate: Date | null;
+  tbrItemId: string | null;
+  createdAt: Date;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function isOpen(status: PreorderStatus): boolean {
+  return (OPEN_STATUSES as readonly string[]).includes(status);
+}
+
+// Earliest release first, then by title, so the order never wobbles.
+function byReleaseThenTitle(a: ComingSoonEntry, b: ComingSoonEntry): number {
+  const diff = a.releaseDate.getTime() - b.releaseDate.getTime();
+  if (diff !== 0) return diff;
+  return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+}
+
+// The pure part: turns unowned TBR rows and preorders into the list. Rows
+// with no release date, or one before today, are left out; so are closed
+// (received or cancelled) preorders.
+export function buildComingSoon(
+  tbrRows: ComingSoonTbrRow[],
+  preorders: ComingSoonPreorderRow[],
+  now: Date = new Date(),
+): ComingSoonEntry[] {
+  const today = todayDateOnly(now).getTime();
+  const daysAway = (date: Date) => Math.round((date.getTime() - today) / DAY_MS);
+
+  const openPreorders = preorders
+    .filter((p) => isOpen(p.status))
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+  // The oldest open preorder for each TBR row, like the flag on /tbr.
+  const preorderByTbr = new Map<string, ComingSoonPreorderRow>();
+  for (const p of openPreorders) {
+    if (p.tbrItemId && !preorderByTbr.has(p.tbrItemId)) preorderByTbr.set(p.tbrItemId, p);
+  }
+
+  const entries: ComingSoonEntry[] = [];
+  const listedTbrIds = new Set<string>();
+  for (const row of tbrRows) {
+    if (!row.releaseDate || row.releaseDate.getTime() < today) continue;
+    const preorder = preorderByTbr.get(row.id);
+    listedTbrIds.add(row.id);
+    entries.push({
+      key: `tbr-${row.id}`,
+      title: row.title,
+      author: row.author,
+      coverImagePath: row.coverImagePath,
+      releaseDate: row.releaseDate,
+      daysAway: daysAway(row.releaseDate),
+      tbrItemId: row.id,
+      preorder: preorder ? { id: preorder.id, status: preorder.status } : null,
+    });
+  }
+
+  for (const p of openPreorders) {
+    if (p.tbrItemId && listedTbrIds.has(p.tbrItemId)) continue;
+    if (!p.releaseDate || p.releaseDate.getTime() < today) continue;
+    entries.push({
+      key: `preorder-${p.id}`,
+      title: p.title,
+      author: p.author,
+      coverImagePath: null,
+      releaseDate: p.releaseDate,
+      daysAway: daysAway(p.releaseDate),
+      tbrItemId: null,
+      preorder: { id: p.id, status: p.status },
+    });
+  }
+
+  return entries.sort(byReleaseThenTitle);
+}
+
+// Splits a sorted list into calendar months, in the order given.
+export function groupByMonth(entries: ComingSoonEntry[]): ComingSoonMonth[] {
+  const months: ComingSoonMonth[] = [];
+  for (const entry of entries) {
+    const key = entry.releaseDate.toISOString().slice(0, 7);
+    let month = months[months.length - 1];
+    if (!month || month.key !== key) {
+      month = {
+        key,
+        label: entry.releaseDate.toLocaleDateString("en-US", {
+          timeZone: "UTC",
+          month: "long",
+          year: "numeric",
+        }),
+        entries: [],
+      };
+      months.push(month);
+    }
+    month.entries.push(entry);
+  }
+  return months;
+}
+
+// "Out today", "Out tomorrow", "In 12 days".
+export function daysAwayLabel(daysAway: number): string {
+  if (daysAway <= 0) return "Out today";
+  if (daysAway === 1) return "Out tomorrow";
+  return `In ${daysAway} days`;
+}
+
+export interface ComingSoon {
+  entries: ComingSoonEntry[];
+  // Unowned TBR books with no release date saved, so the page can say how
+  // many could still be added.
+  undatedTbrCount: number;
+}
+
+export async function getComingSoon(now: Date = new Date()): Promise<ComingSoon> {
+  const today = todayDateOnly(now);
+  const [tbrRows, preorders, undatedTbrCount] = await Promise.all([
+    prisma.goodreadsTbrItem.findMany({
+      where: { owned: false, releaseDate: { gte: today } },
+      select: { id: true, title: true, author: true, coverImagePath: true, releaseDate: true },
+    }),
+    prisma.preorder.findMany({
+      where: { status: { in: [...OPEN_STATUSES] } },
+      select: {
+        id: true,
+        title: true,
+        author: true,
+        status: true,
+        releaseDate: true,
+        tbrItemId: true,
+        createdAt: true,
+      },
+    }),
+    prisma.goodreadsTbrItem.count({ where: { owned: false, releaseDate: null } }),
+  ]);
+  return { entries: buildComingSoon(tbrRows, preorders, now), undatedTbrCount };
+}

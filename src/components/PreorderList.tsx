@@ -33,6 +33,9 @@ export function PreorderNav({ current }: { current: "active" | "candidates" | "h
       <Link href="/tbr" className="text-link underline">
         TBR
       </Link>
+      <Link href="/tbr/coming-soon" className="text-link underline">
+        Coming soon
+      </Link>
     </nav>
   );
 }
