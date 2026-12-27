@@ -8,6 +8,8 @@ import {
 import { ReadingEntryCard, ReadingNav } from "@/components/ReadingEntryList";
 import { SavedNotice } from "@/components/SavedNotice";
 import { EmptyState } from "@/components/Kawaii";
+import { getRunningTimer } from "@/lib/readingTimer";
+import { RunningTimerNotice } from "@/components/EntryTimerSection";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +23,11 @@ export default async function ReadingTrackerPage({
 }) {
   const { saved, status: statusParam } = await searchParams;
   const view = parseReadingListParam(statusParam);
-  const [entries, counts] = await Promise.all([listReadingEntries(view), countReadingEntries()]);
+  const [entries, counts, running] = await Promise.all([
+    listReadingEntries(view),
+    countReadingEntries(),
+    getRunningTimer(),
+  ]);
 
   return (
     <main className="mx-auto max-w-2xl p-4">
@@ -35,6 +41,7 @@ export default async function ReadingTrackerPage({
         </Link>
       </p>
       <ReadingNav current={view ?? "all"} counts={counts} />
+      {running && <RunningTimerNotice timer={running} />}
       {view === NEEDS_RATING_VIEW && (
         <p className="mb-2 text-sm text-foreground-muted">
           Books marked Read that have no rating yet. Open one and pick a rating to take it off this

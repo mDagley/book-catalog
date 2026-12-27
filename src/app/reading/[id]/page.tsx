@@ -34,6 +34,8 @@ import { Button } from "@/components/ui/Button";
 import { EntryDiversityForm } from "@/components/DiversityForms";
 import { saveReadingDiversity } from "@/lib/actions/readingDiversity";
 import { authorPeople } from "@/lib/readingTracker";
+import { getRunningTimer, listEntrySessions } from "@/lib/readingTimer";
+import { EntryTimerSection } from "@/components/EntryTimerSection";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +70,11 @@ export default async function ReadingEntryPage({
     ? progressInputValues(entry.progress[0])
     : { format: "PRINT", unit: PROGRESS_UNITS_BY_FORMAT.PRINT[0], position: "", total: "" };
 
-  const matches = entry.book ? [] : await findCatalogMatches(entry);
+  const [matches, running, entrySessions] = await Promise.all([
+    entry.book ? [] : findCatalogMatches(entry),
+    getRunningTimer(),
+    listEntrySessions(entry.id),
+  ]);
 
   return (
     <main className="mx-auto max-w-lg p-4">
@@ -87,6 +93,15 @@ export default async function ReadingEntryPage({
         )}
       </p>
       <ReadingNav current={null} />
+
+      <EntryTimerSection
+        entryId={entry.id}
+        progress={entry.progress}
+        running={running}
+        sessions={entrySessions.sessions}
+        totalSeconds={entrySessions.totalSeconds}
+        sessionCount={entrySessions.count}
+      />
 
       <section className="mb-6 space-y-2" aria-labelledby="progress">
         <h2 id="progress" className={h2Class}>
