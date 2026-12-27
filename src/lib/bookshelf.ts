@@ -743,8 +743,9 @@ export interface SectionBookends {
 // bookends, so sections beyond the number of sets have none. A set whose
 // theme tags fit a section's books goes there first (the T-rex skull to
 // the dinosaur books); otherwise it holds up any section of at least
-// MIN_BOOKEND_SECTION books, picked by the seed. A single piece with no
-// side stands at the start or the end, also by the seed.
+// MIN_BOOKEND_SECTION books, picked by the seed. Themed sets are matched to
+// fitting sections as a whole, not first come first served. A single piece
+// with no side stands at the start or the end, also by the seed.
 export function assignBookends(
   sections: readonly ShelfSection<ShelfBook>[],
   sets: readonly BookendSet[],
@@ -760,16 +761,42 @@ export function assignBookends(
   const fits = (set: BookendSet, index: number) =>
     set.tags.some((tag) => decorTagMatches(tag, tagsOf.get(index) ?? new Set<string>()));
   const order = shuffleInPlace([...sets], random);
-  // Sets with a fitting section pick first, so a themed set isn't left
-  // without its books because a general set took them.
-  const themed = order.filter((set) => eligible.some((index) => fits(set, index)));
-  const rest = order.filter((set) => !themed.includes(set));
-  for (const set of [...themed, ...rest]) {
-    const free = eligible.filter((index) => !assigned.has(index));
-    if (free.length === 0) break;
-    const fitting = free.filter((index) => fits(set, index));
-    const choices = fitting.length > 0 ? fitting : free;
-    const index = choices[Math.floor(random() * choices.length)];
+  // Matching themed sets to the sections they fit, as many as can be
+  // (augmenting paths), so one set never takes the only section another
+  // set fits while a section it also fits stays free. The seed shuffles
+  // each set's choices, so ties change with Shuffle.
+  const fitting = new Map(
+    order.map((set) => [set, shuffleInPlace(eligible.filter((index) => fits(set, index)), random)]),
+  );
+  const holder = new Map<number, BookendSet>();
+  const tryPlace = (set: BookendSet, seen: Set<number>): boolean => {
+    for (const index of fitting.get(set) ?? []) {
+      if (seen.has(index)) continue;
+      seen.add(index);
+      const current = holder.get(index);
+      if (!current || tryPlace(current, seen)) {
+        holder.set(index, set);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const set of order) tryPlace(set, new Set());
+  const placed = new Set(holder.values());
+  // Then every other set holds up a free section, picked by the seed.
+  const free = shuffleInPlace(
+    eligible.filter((index) => !holder.has(index)),
+    random,
+  );
+  for (const set of order) {
+    if (placed.has(set)) continue;
+    const index = free.shift();
+    if (index === undefined) break;
+    holder.set(index, set);
+  }
+  for (const index of [...holder.keys()].sort((x, y) => x - y)) {
+    const set = holder.get(index);
+    if (!set) continue;
     if (set.either) {
       const atStart = random() < 0.5;
       assigned.set(index, { left: atStart ? set.either : null, right: atStart ? null : set.either });
@@ -917,6 +944,52 @@ export function layOutShelf<T extends ShelfBook>(
     if (ends?.right) items.push({ kind: "decor", key: `bookend-${index}-right`, decor: ends.right, bookend: "right" });
   });
   return items;
+}
+
+// The shelf as the page draws it: each bookend joined with the book or
+// stack it holds up, so a row break can never leave a bookend holding
+// nothing (the shelf rows wrap). Everything else stands on its own.
+export type ShelfUnit<T> =
+  | { kind: "item"; item: ShelfItem<T> }
+  | { kind: "bookend-group"; key: string; items: ShelfItem<T>[] };
+
+function holdsBooks<T>(item: ShelfItem<T> | undefined): boolean {
+  return item?.kind === "book" || item?.kind === "stack";
+}
+
+export function groupBookends<T>(items: readonly ShelfItem<T>[]): ShelfUnit<T>[] {
+  const units: ShelfUnit<T>[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.kind === "decor" && item.bookend === "left" && holdsBooks(items[i + 1])) {
+      const group = [item, items[i + 1]];
+      i++;
+      // A one-book run held from both sides stays in one group.
+      const next = items[i + 1];
+      if (next?.kind === "decor" && next.bookend === "right") {
+        group.push(next);
+        i++;
+      }
+      units.push({ kind: "bookend-group", key: `group-${shelfItemKey(item)}`, items: group });
+      continue;
+    }
+    const last = units[units.length - 1];
+    if (item.kind === "decor" && item.bookend === "right" && last?.kind === "item" && holdsBooks(last.item)) {
+      units[units.length - 1] = {
+        kind: "bookend-group",
+        key: `group-${shelfItemKey(item)}`,
+        items: [last.item, item],
+      };
+      continue;
+    }
+    units.push({ kind: "item", item });
+  }
+  return units;
+}
+
+// A React key for one shelf item.
+export function shelfItemKey<T extends { id: string }>(item: ShelfItem<T>): string {
+  return item.kind === "book" ? item.book.id : item.key;
 }
 
 // ---------- How each spine looks ----------

@@ -5,6 +5,7 @@ import {
   BOOKS_PER_PAGE,
   DENSITY_OPTIONS,
   getBookshelfDecor,
+  groupBookends,
   layOutShelf,
   parseShelfPage,
   parseShelfShow,
@@ -13,11 +14,13 @@ import {
   SHELF_SHOW_OPTIONS,
   SHELF_SORT_OPTIONS,
   shelfHref,
+  shelfItemKey,
   showWhere,
   sortShelfBooks,
   spineLabel,
   spineLook,
   type ShelfBook,
+  type ShelfItem,
   type ShelfShow,
   type ShelfSort,
 } from "@/lib/bookshelf";
@@ -70,6 +73,51 @@ function ViewFields({ show, sort, page }: { show: ShelfShow; sort: ShelfSort; pa
       <input type="hidden" name="page" value={page} />
     </>
   );
+}
+
+// One thing on the shelf: a standing book, a flat stack, a plaque or a
+// piece of decor.
+function ShelfItemView({ item }: { item: ShelfItem<ShelfBook> }) {
+  switch (item.kind) {
+    case "book":
+      return (
+        <li className="shelf-slot">
+          <Spine book={item.book} />
+        </li>
+      );
+    case "stack":
+      return (
+        <li className="shelf-slot shelf-stack">
+          <ul aria-label="Books lying flat" className="shelf-stack-books">
+            {item.books.map((book) => (
+              <li key={book.id}>
+                <Spine book={book} flat />
+              </li>
+            ))}
+          </ul>
+        </li>
+      );
+    case "label":
+      return (
+        <li className="shelf-slot shelf-label">
+          <span className="shelf-plaque">
+            <span className="sr-only">Section: </span>
+            {item.name}
+          </span>
+        </li>
+      );
+    case "decor":
+      return (
+        <li
+          key={item.key}
+          aria-hidden="true"
+          title={item.decor.label}
+          className={`shelf-slot shelf-decor${item.bookend ? ` shelf-bookend shelf-bookend-${item.bookend}` : ""}`}
+        >
+          <DecorPicture decor={item.decor} />
+        </li>
+      );
+  }
 }
 
 export default async function BookshelfPage({
@@ -179,48 +227,22 @@ export default async function BookshelfPage({
           <div className={`shelf-backdrop shelf-backdrop-${decor.backdrop}`}>
             <section aria-label="Bookshelf" className={`bookshelf bookshelf-${decor.finish}`}>
               <ul className="bookshelf-rows">
-                {items.map((item) => {
-                  switch (item.kind) {
-                    case "book":
-                      return (
-                        <li key={item.book.id} className="shelf-slot">
-                          <Spine book={item.book} />
-                        </li>
-                      );
-                    case "stack":
-                      return (
-                        <li key={item.key} className="shelf-slot shelf-stack">
-                          <ul aria-label="Books lying flat" className="shelf-stack-books">
-                            {item.books.map((book) => (
-                              <li key={book.id}>
-                                <Spine book={book} flat />
-                              </li>
-                            ))}
-                          </ul>
-                        </li>
-                      );
-                    case "label":
-                      return (
-                        <li key={item.key} className="shelf-slot shelf-label">
-                          <span className="shelf-plaque">
-                            <span className="sr-only">Section: </span>
-                            {item.name}
-                          </span>
-                        </li>
-                      );
-                    case "decor":
-                      return (
-                        <li
-                          key={item.key}
-                          aria-hidden="true"
-                          title={item.decor.label}
-                          className={`shelf-slot shelf-decor${item.bookend ? ` shelf-bookend shelf-bookend-${item.bookend}` : ""}`}
-                        >
-                          <DecorPicture decor={item.decor} />
-                        </li>
-                      );
-                  }
-                })}
+                {groupBookends(items).map((unit) =>
+                  unit.kind === "bookend-group" ? (
+                    // A bookend and the book beside it never wrap apart.
+                    // role none keeps the shelf one flat list for screen
+                    // readers.
+                    <li key={unit.key} role="none" className="shelf-bookend-group">
+                      <ul role="none">
+                        {unit.items.map((item) => (
+                          <ShelfItemView key={shelfItemKey(item)} item={item} />
+                        ))}
+                      </ul>
+                    </li>
+                  ) : (
+                    <ShelfItemView key={shelfItemKey(unit.item)} item={unit.item} />
+                  ),
+                )}
               </ul>
             </section>
           </div>

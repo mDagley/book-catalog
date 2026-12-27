@@ -12,6 +12,7 @@ import {
   decorTagMatches,
   DEFAULT_DECOR,
   getBookshelfDecor,
+  groupBookends,
   layOutShelf,
   MIN_BOOKEND_SECTION,
   MIN_NAMED_SECTION,
@@ -553,6 +554,61 @@ describe("bookends", () => {
       const assigned = assignBookends(sections, bookendSets([ampersand, handLeft, handRight]), "author", seededRandom(seed));
       expect([...assigned.keys()]).toEqual([1]);
     }
+  });
+
+  it("matches themed sets to the sections they fit as a whole", () => {
+    const section = (key: string, themes: string[]) => ({
+      key,
+      name: key,
+      books: Array.from({ length: 4 }, (_, i) => book({ id: `${key}${i}`, title: `${key}${i}`, themes })),
+    });
+    // Only the dinosaur set fits the dinosaur books; the set that fits both
+    // must take the romance books, whatever order the seed tries them in.
+    const sections = [section("dino", ["dinosaurs"]), section("love", ["romance"]), section("plain", [])];
+    const dinoOnly = custom("dino-l", ["bookend-left", "dinosaurs"], "Rex left");
+    const both = custom("both", ["bookend", "dinosaurs", "romance"], "Heart rex");
+    for (let seed = 1; seed <= 30; seed++) {
+      const assigned = assignBookends(sections, bookendSets([dinoOnly, both]), "author", seededRandom(seed));
+      expect(assigned.get(0)?.left?.id).toBe("custom:dino-l");
+      const love = assigned.get(1);
+      expect(love?.left?.id ?? love?.right?.id).toBe("custom:both");
+      expect(assigned.has(2)).toBe(false);
+    }
+  });
+
+  it("joins each bookend with the book it holds up, so a row break can't part them", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const items = layOutShelf(shelf(40), [...DECOR_PIECES.map(builtInDecor), handLeft, handRight], {
+        ...OPTIONS,
+        density: "lots",
+        seed,
+      });
+      const units = groupBookends(items);
+      // Nothing lost or reordered.
+      expect(units.flatMap((unit) => (unit.kind === "item" ? [unit.item] : unit.items))).toEqual(items);
+      const groups = units.filter((unit) => unit.kind === "bookend-group");
+      expect(groups).toHaveLength(2);
+      for (const group of groups) {
+        if (group.kind !== "bookend-group") continue;
+        expect(group.items).toHaveLength(2);
+        const [a, b] = group.items;
+        if (a.kind === "decor" && a.bookend === "left") expect(["book", "stack"]).toContain(b.kind);
+        else expect(b.kind === "decor" && b.bookend === "right" && ["book", "stack"].includes(a.kind)).toBe(true);
+      }
+      // Other decor stands on its own.
+      expect(
+        units.some((unit) => unit.kind === "bookend-group" && unit.items.some((i) => i.kind === "decor" && !i.bookend)),
+      ).toBe(false);
+    }
+    // A run of one book held from both sides is one group.
+    const one = book({ id: "x", title: "X" });
+    const units = groupBookends<ShelfBook>([
+      { kind: "decor", key: "l", decor: handLeft, bookend: "left" },
+      { kind: "book", book: one },
+      { kind: "decor", key: "r", decor: handRight, bookend: "right" },
+    ]);
+    expect(units).toHaveLength(1);
+    expect(units[0].kind === "bookend-group" && units[0].items).toHaveLength(3);
   });
 
   it("leaves a shelf with no bookends as it was", () => {
