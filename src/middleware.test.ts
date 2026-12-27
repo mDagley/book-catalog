@@ -110,16 +110,20 @@ describe("middleware without a session", () => {
     expect(isLoginRedirect(read)).toBe(false);
     expect(read.headers.get("x-middleware-next")).toBe("1");
 
-    // A post, or a server-action call, through /login goes back to the
-    // login form as a GET (303), never through to the page.
-    for (const init of [
-      { method: "POST" },
-      { method: "POST", headers: { "Next-Action": "0123456789abcdef" } },
-      { method: "GET", headers: { "Next-Action": "0123456789abcdef" } },
-    ]) {
-      const response = await middleware(request("/login", init));
-      expect(isLoginRedirect(response), JSON.stringify(init)).toBe(true);
-      expect(response.status).toBe(303);
+    // A plain post goes back to the login form as a GET (303), never
+    // through to the page.
+    const post = await middleware(request("/login", { method: "POST" }));
+    expect(isLoginRedirect(post)).toBe(true);
+    expect(post.status).toBe(303);
+
+    // A server-action call is refused outright: fetch keeps the Next-Action
+    // header across redirects, so a redirect would loop.
+    for (const method of ["POST", "GET"]) {
+      const response = await middleware(
+        request("/login", { method, headers: { "Next-Action": "0123456789abcdef" } }),
+      );
+      expect(response.status, `${method} with Next-Action`).toBe(401);
+      expect(response.headers.get("x-middleware-next")).toBeNull();
     }
 
     // The login API itself still takes its POST.

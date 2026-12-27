@@ -15,12 +15,17 @@ export async function middleware(request: NextRequest) {
   // nothing needs a POST to /login, and refusing one (or any request with a
   // Next-Action header) keeps a server action from ever being dispatched
   // through this page without a session, whatever Next.js does with action
-  // ids. Such a request is sent back to the login form as a plain GET (303),
-  // so it can't loop by re-posting.
+  // ids. A plain POST is sent back to the login form as a GET (303), so it
+  // can't loop by re-posting; a server-action call is refused (401).
   const onLoginPath = request.nextUrl.pathname === "/login";
   const isLoginRead =
     onLoginPath && ["GET", "HEAD"].includes(request.method.toUpperCase()) && !request.headers.has("next-action");
   if (!session.authenticated && onLoginPath && !isLoginRead) {
+    // A server-action call gets a plain 401: fetch keeps the Next-Action
+    // header across a redirect, so redirecting it would loop.
+    if (request.headers.has("next-action")) {
+      return new NextResponse("Sign in first.", { status: 401 });
+    }
     return NextResponse.redirect(new URL("/login", request.url), 303);
   }
   const isLoginPage = isLoginRead;
