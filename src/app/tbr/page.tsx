@@ -2,6 +2,15 @@ import Link from "next/link";
 import { getTbrGap, groupByGenre, groupByInitial } from "@/lib/tbrGap";
 import { listTagOptions, matchesTagFilter, parseTagFilterParam, formatThemes } from "@/lib/tags";
 import { TagFilterSelects } from "@/components/TagFilterSelects";
+import {
+  formatShelfTags,
+  listShelfTagOptions,
+  matchesShelfTagFilter,
+  parseShelfTagFilterParam,
+  resolveShelfTagFilter,
+} from "@/lib/shelfTags";
+import { ShelfTagFilterSelects } from "@/components/ShelfTagFilterSelects";
+import { setTbrShelfTags } from "@/lib/actions/shelfTags";
 import { getViewMode } from "@/lib/viewMode";
 import { setViewMode } from "@/lib/actions/viewMode";
 import { CoverThumbnail } from "@/components/CoverThumbnail";
@@ -38,13 +47,15 @@ function anchorId(letter: string): string {
 
 // The view a row's forms send back, so saving or removing returns to it:
 // the search, the pending-match filter, and the genre and theme filters and
-// genre grouping (issue #112).
+// genre grouping (issue #112), and the hand-set tag filters (issue #116).
 interface TbrPageView {
   query: string;
   pendingOnly: boolean;
   genre?: string;
   theme?: string;
   byGenre: boolean;
+  tag?: string;
+  notTag?: string;
 }
 
 function TbrViewFields({ view }: { view: TbrPageView }) {
@@ -55,6 +66,8 @@ function TbrViewFields({ view }: { view: TbrPageView }) {
       {view.genre && <input type="hidden" name="viewGenre" value={view.genre} />}
       {view.theme && <input type="hidden" name="viewTheme" value={view.theme} />}
       {view.byGenre && <input type="hidden" name="viewGroup" value="genre" />}
+      {view.tag && <input type="hidden" name="viewTag" value={view.tag} />}
+      {view.notTag && <input type="hidden" name="viewNotTag" value={view.notTag} />}
     </>
   );
 }
@@ -69,6 +82,8 @@ function tbrViewHref(view: TbrPageView, change: Partial<TbrPageView>): string {
   if (next.genre) params.set("genre", next.genre);
   if (next.theme) params.set("theme", next.theme);
   if (next.byGenre) params.set("group", "genre");
+  if (next.tag) params.set("tag", next.tag);
+  if (next.notTag) params.set("notTag", next.notTag);
   const search = params.toString();
   return search ? `/tbr?${search}` : "/tbr";
 }
@@ -88,6 +103,7 @@ function TbrItemControls({
   releaseDate,
   genre,
   themes,
+  shelfTags,
   view,
 }: {
   id: string;
@@ -98,6 +114,7 @@ function TbrItemControls({
   releaseDate: Date | null;
   genre: string | null;
   themes: string[];
+  shelfTags: string[];
   view: TbrPageView;
 }) {
   return (
@@ -168,6 +185,22 @@ function TbrItemControls({
           className="text-link underline"
           aria-label={`Save genre and themes for ${title}`}
         >
+          Save
+        </button>
+      </form>
+      {/* Hand-set tags such as whose book it is (issue #116), separated
+          by commas. */}
+      <form action={setTbrShelfTags.bind(null, id)} className="flex flex-wrap items-center gap-1">
+        <TbrViewFields view={view} />
+        <label htmlFor={`shelf-tags-${id}`}>Tags</label>
+        <input
+          id={`shelf-tags-${id}`}
+          name="shelfTags"
+          defaultValue={formatShelfTags(shelfTags)}
+          placeholder="e.g. Mine, Shared"
+          className="w-36 rounded-xl border-2 border-perforation bg-surface px-1 py-0.5 text-xs text-foreground"
+        />
+        <button type="submit" className="text-link underline" aria-label={`Save tags for ${title}`}>
           Save
         </button>
       </form>
@@ -250,9 +283,21 @@ export default async function TbrGapPage({
     genre?: string;
     theme?: string;
     group?: string;
+    tag?: string;
+    notTag?: string;
   }>;
 }) {
-  const { q, pending, saved, genre: genreParam, theme: themeParam, group } = await searchParams;
+  const {
+    q,
+    pending,
+    saved,
+    genre: genreParam,
+    theme: themeParam,
+    group,
+    tag: tagParam,
+    notTag: notTagParam,
+  } = await searchParams;
+  const shelfTagOptions = await listShelfTagOptions("tbr");
   const query = q?.trim() ?? "";
   const pendingOnly = pending === "1";
   const view: TbrPageView = {
@@ -261,15 +306,19 @@ export default async function TbrGapPage({
     genre: parseTagFilterParam(genreParam),
     theme: parseTagFilterParam(themeParam),
     byGenre: group === "genre",
+    tag: resolveShelfTagFilter(parseShelfTagFilterParam(tagParam), shelfTagOptions),
+    notTag: resolveShelfTagFilter(parseShelfTagFilterParam(notTagParam, { allowNone: false }), shelfTagOptions),
   };
   const tagFilterActive = Boolean(view.genre || view.theme);
+  const shelfTagFilterActive = Boolean(view.tag || view.notTag);
   const fullGap = await getTbrGap(query);
   // retailerMatches already excludes rejected matches (see getTbrGap), so
   // any remaining confirmed:false entry is a genuine pending decision.
   const gap = fullGap.filter(
     (item) =>
       (!pendingOnly || item.retailerMatches.some((match) => !match.confirmed)) &&
-      matchesTagFilter(item, view),
+      matchesTagFilter(item, view) &&
+      matchesShelfTagFilter(item, view),
   );
   const groups = view.byGenre ? groupByGenre(gap) : groupByInitial(gap);
   // Genre headings can hold any text, so their anchors go by position.
@@ -281,6 +330,7 @@ export default async function TbrGapPage({
   ]);
   const viewMode = await getViewMode("tbr");
   const toggleFilterHref = tbrViewHref(view, { pendingOnly: !pendingOnly });
+  const tbrTagHref = tbrViewHref(view, {}).replace(/^\/tbr/, "/tbr/tag");
 
   return (
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
@@ -327,6 +377,7 @@ export default async function TbrGapPage({
         {/* Genre and theme filters and grouping (issue #112). */}
         <div className="flex flex-wrap items-center gap-3 text-sm text-foreground">
           <TagFilterSelects options={tagOptions} genre={view.genre} theme={view.theme} />
+          <ShelfTagFilterSelects options={shelfTagOptions} tag={view.tag} notTag={view.notTag} />
           <label className="flex items-center gap-1 text-foreground-muted">
             Group by
             <select
@@ -347,6 +398,17 @@ export default async function TbrGapPage({
               className="text-foreground-muted underline"
             >
               Clear genre and theme
+            </Link>
+          )}
+          {shelfTagFilterActive && (
+            <Link href={tbrViewHref(view, { tag: undefined, notTag: undefined })} className="text-foreground-muted underline">
+              Clear tags
+            </Link>
+          )}
+          {/* Bulk tagging (issue #116) for the books this view shows. */}
+          {gap.length > 0 && (
+            <Link href={tbrTagHref} className="text-link underline">
+              Tag these books
             </Link>
           )}
         </div>
@@ -371,7 +433,7 @@ export default async function TbrGapPage({
             ? query
               ? "No matches found with a pending confirmation."
               : "No items have a pending match confirmation right now."
-            : query || tagFilterActive
+            : query || tagFilterActive || shelfTagFilterActive
               ? "No matches found."
               : "Everything on your to-read shelf is already owned in some form."}
         </EmptyState>
@@ -414,6 +476,7 @@ export default async function TbrGapPage({
                         releaseDate={item.releaseDate}
                         genre={item.genre}
                         themes={item.themes}
+                        shelfTags={item.shelfTags}
                         view={view}
                       />
                     </div>
@@ -453,6 +516,7 @@ export default async function TbrGapPage({
                         releaseDate={item.releaseDate}
                         genre={item.genre}
                         themes={item.themes}
+                        shelfTags={item.shelfTags}
                         view={view}
                       />
                     </div>

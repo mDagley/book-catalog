@@ -36,6 +36,7 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
       finishedOn: true,
       genre: true,
       themes: true,
+      shelfTags: true,
       copies: { select: { format: true } },
       ebookCopies: { select: { absFinishedAt: true } },
       audiobookCopies: { select: { absFinishedAt: true } },
@@ -54,6 +55,7 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
     audiobookCopies: b.audiobookCopies.length,
     genre: b.genre,
     themes: b.themes,
+    shelfTags: b.shelfTags,
   }));
 }
 
@@ -72,6 +74,7 @@ export async function loadTbrExport() {
       source: true,
       genre: true,
       themes: true,
+      shelfTags: true,
     },
   });
 }

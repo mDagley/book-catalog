@@ -35,6 +35,8 @@ export interface TbrGapItem {
   // Genre and themes (issue #112), set on the TBR page or when added.
   genre: string | null;
   themes: string[];
+  // Hand-set tags such as whose book it is (issue #116).
+  shelfTags: string[];
   retailerMatches: TbrGapRetailerMatch[];
 }
 
@@ -144,6 +146,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       releaseDate: true,
       genre: true,
       themes: true,
+      shelfTags: true,
       retailerMatches: {
         // A rejected match is a settled decision -- it should never render
         // as a confirm/reject prompt (already decided) or a price badge,
@@ -197,6 +200,7 @@ async function computeTbrGap(): Promise<TbrGapItem[]> {
       onListTwice: onListTwiceIds.has(tbr.id),
       genre: tbr.genre,
       themes: tbr.themes,
+      shelfTags: tbr.shelfTags,
       retailerMatches: tbr.retailerMatches.map((m) => ({
         id: m.id,
         retailer: m.retailer,

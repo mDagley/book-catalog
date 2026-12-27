@@ -13,6 +13,7 @@ import {
 } from "@/lib/matching";
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { resolveListingCover } from "@/lib/listingCover";
+import { mergeShelfTagsInto } from "@/lib/shelfTags";
 
 export interface DuplicateCandidate {
   id: string;
@@ -624,6 +625,12 @@ export async function mergeBooksData(
     return { error: "One or more books to merge were not found" };
   }
 
+  // Hand-set tags (issue #116) from every merged book go onto the kept one
+  // first, so a book tagged "Jonathan's" doesn't lose it in a merge. Done
+  // through the same one-at-a-time queue as every other tag save, so a save
+  // close by can't be overwritten with a stale list.
+  await mergeShelfTagsInto(keepId, mergeIds);
+
   // Counted before the transaction (rather than inside it) since the array
   // form of $transaction can't read intermediate results of its own
   // operations -- this app is single-user, so nothing else concurrently
@@ -746,7 +753,11 @@ export async function mergeBooksData(
     }),
     prisma.book.update({
       where: { id: keepId },
-      data: { hasEbook, hasAudiobook, ...(keepIsbn ? { isbn: keepIsbn } : {}) },
+      data: {
+        hasEbook,
+        hasAudiobook,
+        ...(keepIsbn ? { isbn: keepIsbn } : {}),
+      },
     }),
     prisma.book.deleteMany({ where: { id: { in: mergeIds } } }),
   ]);

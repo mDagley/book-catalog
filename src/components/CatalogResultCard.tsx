@@ -73,6 +73,17 @@ export function buildMetaParts(result: SearchResult, density: Density): MetaPart
           },
         ]
       : []),
+    // Hand-set tags such as whose book it is (issue #116), in both
+    // densities, since they decide which books are whose.
+    ...(result.shelfTags.length > 0
+      ? [
+          {
+            key: "shelfTags",
+            label: `Tags: ${result.shelfTags.join(", ")}`,
+            ariaLabel: `Tags: ${result.shelfTags.join(", ")}`,
+          },
+        ]
+      : []),
   ];
 }
 

@@ -6,13 +6,16 @@
 //
 // A row's forms carry the view's genre and theme as viewGenre and viewTheme
 // (see TbrViewFields), since a row's own tag form already sends genre and
-// themes as the values to save.
+// themes as the values to save. The hand-set tag filters of issue #116
+// travel the same way, as viewTag and viewNotTag.
 export interface TbrReturnView {
   q?: string;
   pending?: string;
   viewGenre?: string;
   viewTheme?: string;
   viewGroup?: string;
+  viewTag?: string;
+  viewNotTag?: string;
 }
 
 export function tbrReturnUrl(input: TbrReturnView & { saved: string }): string {
@@ -25,6 +28,10 @@ export function tbrReturnUrl(input: TbrReturnView & { saved: string }): string {
   const theme = input.viewTheme?.trim();
   if (theme) params.set("theme", theme);
   if (input.viewGroup === "genre") params.set("group", "genre");
+  const tag = input.viewTag?.trim();
+  if (tag) params.set("tag", tag);
+  const notTag = input.viewNotTag?.trim();
+  if (notTag) params.set("notTag", notTag);
   params.set("saved", input.saved);
   return `/tbr?${params.toString()}`;
 }
@@ -41,5 +48,7 @@ export function tbrViewFromForm(formData: FormData): TbrReturnView {
     viewGenre: field("viewGenre"),
     viewTheme: field("viewTheme"),
     viewGroup: field("viewGroup"),
+    viewTag: field("viewTag"),
+    viewNotTag: field("viewNotTag"),
   };
 }

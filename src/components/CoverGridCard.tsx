@@ -24,6 +24,8 @@ export interface CoverGridCardData {
   physicalCopies?: unknown[];
   hasEbook?: boolean;
   hasAudiobook?: boolean;
+  // Hand-set tags such as whose book it is (issue #116).
+  shelfTags?: string[];
 }
 
 // Poster-style card for the grid view: full-bleed 2:3 cover with small
@@ -81,6 +83,9 @@ export function CoverGridCard({
           {result.title}
         </p>
         {result.author && <p className="line-clamp-1 text-xs text-foreground-muted">{result.author}</p>}
+        {result.shelfTags && result.shelfTags.length > 0 && (
+          <p className="line-clamp-1 text-xs text-foreground-muted">Tags: {result.shelfTags.join(", ")}</p>
+        )}
       </div>
     </TicketCard>
   );

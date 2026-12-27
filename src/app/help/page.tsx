@@ -709,6 +709,45 @@ export default function HelpPage() {
         </ul>
       </section>
 
+      <section className={sectionClass} aria-labelledby="shelf-tags">
+        <h2 id="shelf-tags" className={h2Class}>
+          Tags (whose book it is)
+        </h2>
+        <p>
+          Catalog books and TBR books can carry any number of tags of your own, set by hand. The first
+          use is whose book it is: for example Mine, Jonathan&apos;s or Shared. Tags are separate from
+          genres and themes, and no sync or import changes them.
+        </p>
+        <ul className={listClass}>
+          <li>
+            Set them on a book&apos;s edit page (field name=&quot;shelfTags&quot;) or in the Tags box on
+            each row of the <Link href="/tbr" className="text-link underline">TBR page</Link>, separated
+            by commas. A tag already in use keeps that spelling, and capital letters and apostrophes
+            don&apos;t count, so &quot;jonathans&quot; is saved as &quot;Jonathan&apos;s&quot; once that
+            tag exists.
+          </li>
+          <li>
+            Filter with the two tag menus on the home page search,{" "}
+            <Link href="/books" className="text-link underline">All Books</Link> and the TBR page: one
+            shows only books with a tag (URL parameter tag=; the value {NO_TAG} finds books with no tags
+            yet), the other leaves out books with a tag (notTag=), for example everything except
+            Jonathan&apos;s.
+          </li>
+          <li>
+            To tag many books at once, narrow All Books or the TBR page to them (for example search
+            &quot;Star Wars&quot;), then use &quot;Tag these books&quot; (
+            <Link href="/books/tag" className="text-link underline">/books/tag</Link> or{" "}
+            <Link href="/tbr/tag" className="text-link underline">/tbr/tag</Link>, with the same URL
+            parameters as the list). Every book is ticked; untick any to leave alone, then add or take
+            off one tag. Up to 500 books at a time.
+          </li>
+          <li>
+            The catalog and TBR downloads at <Link href="/export" className="text-link underline">/export</Link>{" "}
+            have a tags column, separated by &quot;; &quot;.
+          </li>
+        </ul>
+      </section>
+
       <section className={sectionClass} aria-labelledby="after-saving">
         <h2 id="after-saving" className={h2Class}>
           How to tell a save worked

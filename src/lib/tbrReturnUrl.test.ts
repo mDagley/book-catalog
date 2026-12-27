@@ -37,3 +37,15 @@ describe("tbrReturnUrl with genre and theme filters (issue #112)", () => {
     );
   });
 });
+
+describe("tbrReturnUrl with hand-set tag filters (issue #116)", () => {
+  it("keeps the tag filters, read from a row's form", () => {
+    const form = new FormData();
+    form.set("viewTag", "Shared");
+    form.set("viewNotTag", "Jonathan's");
+    form.set("shelfTags", "Mine");
+    expect(tbrReturnUrl({ ...tbrViewFromForm(form), saved: "tbr-shelf-tags" })).toBe(
+      "/tbr?tag=Shared&notTag=Jonathan%27s&saved=tbr-shelf-tags",
+    );
+  });
+});

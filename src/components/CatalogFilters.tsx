@@ -4,6 +4,7 @@ import type { OwnershipType, ReadStatusFilterValue, StatusFilterMode } from "@/l
 import type { Format } from "@prisma/client";
 import { TagFilterSelects } from "@/components/TagFilterSelects";
 import type { TagOptions } from "@/lib/tags";
+import { ShelfTagFilterSelects } from "@/components/ShelfTagFilterSelects";
 
 export const OWNERSHIP_TYPE_OPTIONS: { value: OwnershipType; label: string }[] = [
   { value: "physical", label: "Physical" },
@@ -21,6 +22,11 @@ interface CatalogFiltersProps {
   tagOptions?: TagOptions;
   genre?: string;
   theme?: string;
+  // Hand-set tag filters (issue #116): the catalog's tags to pick from, and
+  // the ones chosen. Left out, the two menus aren't shown.
+  shelfTagOptions?: string[];
+  shelfTag?: string;
+  notShelfTag?: string;
   // Whether at least one filter is currently active -- when true the
   // block renders expanded (a filtered list that LOOKS unfiltered is worse
   // than the height it saves); when false it collapses to a one-line
@@ -43,6 +49,9 @@ export function CatalogFilters({
   tagOptions,
   genre,
   theme,
+  shelfTagOptions,
+  shelfTag,
+  notShelfTag,
   defaultOpen = true,
 }: CatalogFiltersProps) {
   return (
@@ -110,6 +119,9 @@ export function CatalogFilters({
           ))}
         </select>
         {tagOptions && <TagFilterSelects options={tagOptions} genre={genre} theme={theme} />}
+        {shelfTagOptions && (
+          <ShelfTagFilterSelects options={shelfTagOptions} tag={shelfTag} notTag={notShelfTag} />
+        )}
       </div>
     </details>
   );

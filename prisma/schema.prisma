@@ -81,6 +81,12 @@ model Book {
   // Set once the genre or themes were set by hand or by the tag import, so
   // the Audiobookshelf sync never fills them again.
   tagsManual       Boolean     @default(false)
+  // Tags set by hand, any number, for sorting books into the owner's own
+  // groups, first of all whose book it is ("Mine", "Jonathan's", "Shared")
+  // (issue #116). Shown as "Tags" in the app; kept apart from genre and
+  // themes, which describe the book itself. Each tag is stored with the
+  // spelling already in use (see src/lib/shelfTags.ts). No sync touches them.
+  shelfTags        String[]    @default([])
 
   seriesName     String?
   seriesPosition Float?
@@ -268,6 +274,8 @@ model GoodreadsTbrItem {
   // Genre and themes (issue #112), like Book.genre and Book.themes.
   genre                   String?
   themes                  String[]     @default([])
+  // Tags set by hand (issue #116), like Book.shelfTags.
+  shelfTags               String[]     @default([])
   retailerMatches         RetailerMatch[]
   preorders               Preorder[]
   curatedShelfItems       CuratedShelfItem[]

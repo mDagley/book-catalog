@@ -15,11 +15,20 @@ function baseResult(overrides: Partial<SearchResult> = {}): SearchResult {
     coverImagePath: null,
     genre: null,
     themes: [],
+    shelfTags: [],
     ...overrides,
   };
 }
 
 describe("buildMetaParts", () => {
+  it("shows hand-set tags in both densities (issue #116)", () => {
+    for (const density of ["comfortable", "compact"] as const) {
+      const parts = buildMetaParts(baseResult({ shelfTags: ["Jonathan's", "Shared"] }), density);
+      expect(parts.find((p) => p.key === "shelfTags")?.label).toBe("Tags: Jonathan's, Shared");
+    }
+    expect(buildMetaParts(baseResult(), "comfortable").some((p) => p.key === "shelfTags")).toBe(false);
+  });
+
   it("includes publisher and year for a physical copy in comfortable density", () => {
     const parts = buildMetaParts(
       baseResult({

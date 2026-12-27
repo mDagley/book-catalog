@@ -272,7 +272,7 @@ describe("getTbrGap retailer matches", () => {
 
 describe("groupByGenre (issue #112)", () => {
   function item(title: string, genre: string | null): TbrGapItem {
-    return { id: title, title, author: null, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, onListTwice: false, genre, themes: [], retailerMatches: [] };
+    return { id: title, title, author: null, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, onListTwice: false, genre, themes: [], shelfTags: [], retailerMatches: [] };
   }
 
   it("groups by genre A to Z ignoring case, books with none last, keeping each group's order", () => {
@@ -292,7 +292,7 @@ describe("groupByGenre (issue #112)", () => {
 
 describe("groupByInitial", () => {
   function item(title: string, author: string | null): TbrGapItem {
-    return { id: title, title, author, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, onListTwice: false, genre: null, themes: [], retailerMatches: [] };
+    return { id: title, title, author, coverImagePath: null, isbn: null, addedManually: false, priority: null, releaseDate: null, onListTwice: false, genre: null, themes: [], shelfTags: [], retailerMatches: [] };
   }
 
   it("groups items by the uppercased first character of their sort key", () => {
