@@ -370,12 +370,16 @@ describe("tag import (DB)", () => {
         ebookCopies: 0,
         audiobookCopies: 0,
         genre: a.genre,
-        themes: [`@${G} At Theme`, `${G} Second`],
+        themes: [`'@${G} Apostrophe Theme`, `${G} Second`],
       },
     ]);
     const parsed = parseTagImportText(csv);
     if ("error" in parsed) throw new Error(parsed.error);
-    expect(parsed.rows[0]).toMatchObject({ genre: `-${G} Dash Genre`, themes: `@${G} At Theme; ${G} Second` });
+    expect(parsed.rows[0]).toMatchObject({
+      genre: `-${G} Dash Genre`,
+      // A theme that itself starts with an apostrophe keeps it.
+      themes: `'@${G} Apostrophe Theme; ${G} Second`,
+    });
   });
 
   it("refuses a file without an id column or any tag column", () => {

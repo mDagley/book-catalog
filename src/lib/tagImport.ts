@@ -42,10 +42,11 @@ export interface ParsedTagImport {
 
 // The downloads put an apostrophe in front of a cell that starts with =, +,
 // - or @ so a spreadsheet won't run it (see csvCell in csvExport.ts). That
-// apostrophe isn't part of the tag, so it comes off again here, and a
-// downloaded list reads back exactly as it was written.
+// apostrophe isn't part of the tag, so it comes off again here. A tag that
+// itself starts with apostrophes before one of those gets one more in the
+// download (see tagCell), so a downloaded list reads back exactly.
 function unguardCell(cell: string): string {
-  return /^'[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell;
+  return /^'+[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell;
 }
 
 export function parseTagImportList(value: string): TagList | null {

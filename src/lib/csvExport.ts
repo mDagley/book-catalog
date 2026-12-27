@@ -69,10 +69,18 @@ export interface CatalogExportBook {
   themes: string[];
 }
 
-// Themes in one cell, separated by "; " (issue #112). The tag import reads
-// them back, splitting on semicolons or commas.
+// A genre or themes cell (issue #112). The tag import takes one apostrophe
+// off a cell that starts with apostrophes and then =, +, - or @ (the formula
+// guard csvCell adds), so a tag that itself starts that way gets an extra
+// one here and reads back unchanged.
+export function tagCell(text: string | null): string | null {
+  return text !== null && /^'+[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+// Themes in one cell, separated by "; ". The tag import reads them back,
+// splitting on semicolons or commas.
 export function themesCell(themes: readonly string[]): string {
-  return themes.join("; ");
+  return tagCell(themes.join("; ")) ?? "";
 }
 
 export const CATALOG_HEADER = [
@@ -123,7 +131,7 @@ export function catalogCsv(books: readonly CatalogExportBook[]): string {
         b.audiobookCopies,
         print + b.ebookCopies + b.audiobookCopies,
         b.isbn,
-        b.genre,
+        tagCell(b.genre),
         themesCell(b.themes),
       ];
     }),
@@ -165,7 +173,7 @@ export function tbrCsv(items: readonly TbrExportItem[]): string {
       dateOnly(t.releaseDate),
       t.source === "MANUAL" ? "yes" : "no",
       t.isbn,
-      t.genre,
+      tagCell(t.genre),
       themesCell(t.themes),
     ]),
   );
@@ -209,7 +217,7 @@ export function readingCsv(entries: readonly ReadingExportEntry[]): string {
       dateOnly(e.finishedOn),
       e.source ? (READING_SOURCE_LABELS[e.source] ?? e.source) : "",
       e.bookId,
-      e.genre,
+      tagCell(e.genre),
       themesCell(e.themes),
     ]),
   );
