@@ -4,11 +4,22 @@ import { Sticker, READING_STATUS_TONE } from "@/components/Kawaii";
 import { prisma } from "@/lib/prisma";
 import { findCatalogMatches } from "@/lib/readingTracker";
 import {
+  clearReadingProgress,
   linkReadingEntryToBook,
   removeReadingEntry,
   saveReadingEntry,
+  saveReadingProgress,
   unlinkReadingEntryFromBook,
 } from "@/lib/actions/readingTracker";
+import { FormatProgressForm } from "@/components/FormatProgressForm";
+import { ProgressLine } from "@/components/ProgressBar";
+import {
+  PROGRESS_FORMAT_LABELS,
+  PROGRESS_UNITS_BY_FORMAT,
+  progressInputValues,
+  type ProgressFormatValue,
+  type ProgressInput,
+} from "@/lib/formatProgressFields";
 import { ReadingEntryForm } from "@/components/ReadingEntryForm";
 import { ReadingNav } from "@/components/ReadingEntryList";
 import { SavedNotice } from "@/components/SavedNotice";
@@ -41,9 +52,21 @@ export default async function ReadingEntryPage({
   const { saved } = await searchParams;
   const entry = await prisma.readingEntry.findUnique({
     where: { id },
-    include: { book: { select: { id: true, title: true, author: true } } },
+    include: {
+      book: { select: { id: true, title: true, author: true } },
+      progress: { orderBy: { updatedAt: "desc" } },
+    },
   });
   if (!entry) notFound();
+
+  // Each format's saved progress, for the form to switch between; the form
+  // starts on the format updated last, or Print when there is none.
+  const savedProgress: Partial<Record<ProgressFormatValue, ProgressInput>> = Object.fromEntries(
+    entry.progress.map((p) => [p.format, progressInputValues(p)]),
+  );
+  const progressDefaults: ProgressInput = entry.progress[0]
+    ? progressInputValues(entry.progress[0])
+    : { format: "PRINT", unit: PROGRESS_UNITS_BY_FORMAT.PRINT[0], position: "", total: "" };
 
   const matches = entry.book ? [] : await findCatalogMatches(entry);
 
@@ -64,6 +87,36 @@ export default async function ReadingEntryPage({
         )}
       </p>
       <ReadingNav current={null} />
+
+      <section className="mb-6 space-y-2" aria-labelledby="progress">
+        <h2 id="progress" className={h2Class}>
+          Progress
+        </h2>
+        {entry.progress.length > 0 ? (
+          <ul className="space-y-3" aria-label="Progress by format">
+            {entry.progress.map((p) => (
+              <li key={p.id} className="space-y-1">
+                <ProgressLine progress={p} />
+                <form action={clearReadingProgress.bind(null, entry.id, p.format)}>
+                  <button type="submit" className="text-xs text-link underline">
+                    Clear {PROGRESS_FORMAT_LABELS[p.format].toLowerCase()} progress
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-foreground-muted">
+            No progress saved yet. Count print and ebooks by pages or percent, and audiobooks by time
+            listened or percent.
+          </p>
+        )}
+        <FormatProgressForm
+          action={saveReadingProgress.bind(null, entry.id)}
+          defaults={progressDefaults}
+          saved={savedProgress}
+        />
+      </section>
 
       <section className="mb-6 space-y-2 text-sm" aria-labelledby="catalog-link">
         <h2 id="catalog-link" className={h2Class}>

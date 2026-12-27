@@ -56,6 +56,9 @@ export const SAVED_MESSAGES = {
     "Saved. The book was added to your reading tracker and linked to the same book in your catalog. Your catalog was not changed.",
   reading: "Saved. The reading tracker entry was updated.",
   "reading-diversity": "Saved. This book's diversity details were updated.",
+  "reading-progress": "Saved. Your progress was updated.",
+  "reading-progress-cleared": "Cleared. That format's progress was removed.",
+  "reading-progress-none": "Nothing was changed. That format had no progress saved.",
   "author-details": "Saved. The author's details were updated.",
   "reading-saved-linked":
     "Saved. The reading tracker entry was updated and is now linked to the same book in your catalog. Your catalog was not changed.",

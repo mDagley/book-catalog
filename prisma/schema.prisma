@@ -414,11 +414,49 @@ model ReadingEntry {
   leadDisability    Boolean   @default(false)
   diversityNote     String?
 
+  // Progress in each format read (issue #111): at most one record per
+  // format. See src/lib/formatProgressFields.ts.
+  progress          ReadingProgress[]
+
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
   @@index([status, updatedAt])
   @@index([bookId])
+}
+
+// The format a reading tracker entry's progress is for.
+enum ProgressFormat {
+  PRINT
+  EBOOK
+  AUDIOBOOK
+}
+
+// How that progress is counted. MINUTES is time listened, in whole minutes.
+enum ProgressUnit {
+  PAGES
+  PERCENT
+  MINUTES
+}
+
+// How far the owner is through one reading tracker entry in one format
+// (issue #111): print and ebooks by pages or percent, audiobooks by time or
+// percent. Set by hand on the entry's page. position is a page number, a
+// percent from 0 to 100, or minutes listened; total is the page count or
+// the audiobook's length in minutes, null when not known and always null
+// for percent.
+model ReadingProgress {
+  id        String         @id @default(cuid())
+  entryId   String
+  entry     ReadingEntry   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  format    ProgressFormat
+  unit      ProgressUnit
+  position  Float
+  total     Int?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@unique([entryId, format])
 }
 
 // What kind of book a reading tracker entry is, for the diversity stats.

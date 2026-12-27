@@ -3,6 +3,8 @@ import { Sticker, READING_STATUS_TONE } from "@/components/Kawaii";
 import { TicketCard } from "@/components/ui/TicketCard";
 import { formatDateOnly } from "@/lib/preorderFields";
 import type { ReadingEntryWithBook } from "@/lib/readingTracker";
+import { ProgressLine } from "@/components/ProgressBar";
+import { statusShowsProgress } from "@/lib/formatProgressFields";
 import {
   formatReadingRating,
   NEEDS_RATING_LABEL,
@@ -108,6 +110,11 @@ export function ReadingEntryCard({ entry }: { entry: ReadingEntryWithBook }) {
           </span>
         )}
       </p>
+      {entry.progress?.[0] && statusShowsProgress(entry.status) && (
+        <div className="my-1">
+          <ProgressLine progress={entry.progress[0]} />
+        </div>
+      )}
       {details.length > 0 && <p className="text-sm text-foreground-muted">{details.join(" · ")}</p>}
       {entry.book && (
         <p className="text-sm text-foreground-muted">
