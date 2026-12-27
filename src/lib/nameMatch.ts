@@ -72,10 +72,51 @@ const AUTHOR_PLACEHOLDERS = new Set(["unknown", "unknown author", "various", "va
 // Splits a field into its people: "A & B", "A and B", "A; B", "A / B".
 const PERSON_SEPARATOR = /\s*(?:&|;|\/|\+|\band\b|\bwith\b)\s*/i;
 
-// One person's name: its words in reading order (first name first), with
-// filler dropped. Single letters are initials.
+// Generational suffixes, kept apart from the surname they follow.
+const NAME_SUFFIXES = new Set(["jr", "sr", "ii", "iii", "iv"]);
+
+// Words that belong to the surname that follows them ("Le Guin", "van
+// Gogh", "de la Cruz").
+const SURNAME_PARTICLES = new Set([
+  "le", "la", "de", "del", "della", "di", "du", "des", "van", "von", "der", "den",
+  "da", "dos", "das", "st", "ten", "ter", "bin", "ibn", "al", "el",
+]);
+
+// One person's name, with filler dropped: all its words in reading order
+// (first name first), split into given names, surname and any generational
+// suffix. Single letters are initials.
 interface PersonKey {
   tokens: string[];
+  given: string[];
+  surname: string[];
+  suffix: string | null;
+}
+
+// "Ed." after a name is an editor credit ("Neil Gaiman (ed.)"); in front
+// it is a given name ("Ed Smith").
+const TRAILING_CREDITS = new Set(["ed", "eds"]);
+
+function makePerson(allTokens: string[]): PersonKey {
+  let tokens = allTokens;
+  while (tokens.length > 1 && TRAILING_CREDITS.has(tokens[tokens.length - 1])) tokens = tokens.slice(0, -1);
+  let end = tokens.length;
+  let suffix: string | null = null;
+  while (end > 1 && NAME_SUFFIXES.has(tokens[end - 1])) {
+    suffix = tokens[end - 1];
+    end--;
+  }
+  let start = end - 1;
+  while (start > 0 && SURNAME_PARTICLES.has(tokens[start - 1])) start--;
+  // A suffix can also land among the given names when a surname-first name
+  // carries it at the end ("Smith, John Jr.").
+  const given = tokens.slice(0, start).filter((t) => {
+    if (start > 1 && NAME_SUFFIXES.has(t)) {
+      suffix = t;
+      return false;
+    }
+    return true;
+  });
+  return { tokens, given, surname: tokens.slice(start, end), suffix };
 }
 
 // An author field prepared for couldBeSameAuthor: the people it names.
@@ -91,24 +132,24 @@ function personTokens(text: string): string[] {
 
 // Commas either separate people ("Cixin Liu, Ken Liu", "J. K. Rowling,
 // Stephen King", "John Smith, A. Jones") or put the surname first ("Ryan,
-// Anthony", "Le Guin, Ursula K.", "Tolkien, J.R.R.", "Le Guin, U."). A pair
-// reads as surname-first only when the first part looks like a surname (one
-// to three full words, no initials) and the second like given names: only
-// initials, or one full name followed by initials.
-function looksLikeSurname(tokens: string[]): boolean {
-  return tokens.length >= 1 && tokens.length <= 3 && tokens.every((t) => t.length > 1);
-}
-function looksLikeGivenNames(tokens: string[]): boolean {
-  if (tokens.length === 0) return false;
-  const rest = tokens[0].length > 1 ? tokens.slice(1) : tokens;
+// Anthony", "Clarke, Arthur Charles", "Le Guin, Ursula K.", "Tolkien,
+// J.R.R."). A pair reads as surname-first when the first part is one word
+// and the second a few names or initials, or when the first part is a
+// longer surname (full words, no initials) and the second only initials or
+// one name followed by initials.
+function looksSurnameFirst(first: string[], second: string[]): boolean {
+  if (second.length === 0 || first.some((t) => t.length === 1)) return false;
+  if (first.length === 1) return second.length <= 4;
+  if (first.length > 3) return false;
+  const rest = second[0].length > 1 ? second.slice(1) : second;
   return rest.every((t) => t.length === 1);
 }
 function peopleInPart(part: string): PersonKey[] {
   const pieces = part.split(",").map(personTokens).filter((t) => t.length > 0);
-  if (pieces.length === 2 && looksLikeSurname(pieces[0]) && looksLikeGivenNames(pieces[1])) {
-    return [{ tokens: [...pieces[1], ...pieces[0]] }];
+  if (pieces.length === 2 && looksSurnameFirst(pieces[0], pieces[1])) {
+    return [makePerson([...pieces[1], ...pieces[0]])];
   }
-  return pieces.map((tokens) => ({ tokens }));
+  return pieces.map(makePerson);
 }
 
 export function authorKey(name: string | null | undefined): AuthorKey | null {
@@ -116,8 +157,8 @@ export function authorKey(name: string | null | undefined): AuthorKey | null {
   const persons = (name ?? "")
     .split(PERSON_SEPARATOR)
     .flatMap(peopleInPart)
-    // A person needs at least one word longer than an initial.
-    .filter((p) => p.tokens.some((t) => t.length > 1));
+    // A person needs a surname longer than an initial.
+    .filter((p) => p.surname.some((t) => t.length > 1));
   return persons.length === 0 ? null : { persons };
 }
 
@@ -149,61 +190,47 @@ function withinOneEdit(a: string, b: string): boolean {
   return edits + (a.length - i) + (b.length - j) <= 1;
 }
 
-// Does every full word of person `a` appear in person `b`, with `a`'s
-// initials not clashing with `b`? Word order doesn't count, so "Liu Cixin"
-// fits "Cixin Liu", and `b` may have more words ("George Martin" fits
-// "George R. R. Martin"). A word may differ by one letter when both are
-// long ("Dostoyevsky" / "Dostoevsky"), and a run of initials written as one
-// word fits the same initials ("JRR" / "J. R. R."), and a given name (not the
-// surname) fits its own initial ("Arthur C. Clarke" / "A. Charles Clarke").
-// Once the full words are
-// matched, `a`'s initials are compared in order with `b`'s leftover words
-// and initials, and each pair must share a first letter: "M. Miller" fits
-// "Madeline Miller", but "S. Smith" doesn't fit "Kate Smith" and "J. R.
-// Smith" doesn't fit "John A. Smith". An initial with nothing left to
-// compare to is fine ("V. E. Schwab" / "Victoria Schwab").
-function personCovered(a: PersonKey, b: PersonKey): boolean {
-  const used = new Set<number>();
-  const bInitials = b.tokens.filter((t) => t.length === 1).join("");
-  const surnameAt = a.tokens.length - 1;
-  for (const [index, word] of a.tokens.entries()) {
-    if (word.length === 1) continue;
-    let found = b.tokens.findIndex((t, k) => !used.has(k) && t === word);
-    if (found === -1) {
-      found = b.tokens.findIndex(
-        (t, k) => !used.has(k) && word.length >= 6 && t.length >= 6 && withinOneEdit(word, t),
-      );
-    }
-    if (found !== -1) {
-      used.add(found);
-      continue;
-    }
-    if (bInitials.length > 1 && word === bInitials) {
-      b.tokens.forEach((t, k) => {
-        if (t.length === 1) used.add(k);
-      });
-      continue;
-    }
-    // A given name where `b` has only its initial ("Arthur" / "A."). Never
-    // the surname, so "John Smith" doesn't fit "John S. Jones".
-    found =
-      index === surnameAt ? -1 : b.tokens.findIndex((t, k) => !used.has(k) && t.length === 1 && t === word[0]);
-    if (found !== -1) {
-      used.add(found);
-      continue;
-    }
-    return false;
-  }
-  const aInitials = a.tokens.filter((t) => t.length === 1);
-  const leftover = b.tokens.filter((_, k) => !used.has(k));
-  for (let k = 0; k < Math.min(aInitials.length, leftover.length); k++) {
-    if (leftover[k][0] !== aInitials[k]) return false;
-  }
-  return true;
+// Two written-out words are the same, allowing a one-letter slip in long
+// ones ("Dostoyevsky" / "Dostoevsky").
+function sameWord(a: string, b: string): boolean {
+  return a === b || (a.length >= 6 && b.length >= 6 && withinOneEdit(a, b));
 }
 
+// Two given names (or initials) in the same place could be the same: equal
+// words, or an initial that is the other's first letter ("M." / "Madeline",
+// "JRR" / "J.").
+function sameGiven(a: string, b: string): boolean {
+  if (a.length > 1 && b.length > 1) return sameWord(a, b);
+  return a[0] === b[0];
+}
+
+function sortedFullWords(p: PersonKey): string {
+  return p.tokens.filter((t) => t.length > 1 && !NAME_SUFFIXES.has(t)).sort().join(" ");
+}
+
+// Could two people be the same person?
+// - Surnames must match ("John Smith" is never "John S. Jones"), and
+//   generational suffixes must agree when both have one ("John Romita Jr."
+//   isn't "John Romita Sr.", but is "John Romita").
+// - Given names are compared in order, place by place, and each place must
+//   agree: "Arthur C. Clarke" fits "A. Charles Clarke" and "George Martin"
+//   fits "George R. R. Martin" (missing names at the end are fine), but
+//   "John Smith" doesn't fit "Jane J. Smith", "J. R. Smith" doesn't fit
+//   "John A. Smith", and "John R. Smith" doesn't fit "R. J. Smith".
+// - The same full words in another order also match ("Liu Cixin" / "Cixin
+//   Liu").
 function samePerson(a: PersonKey, b: PersonKey): boolean {
-  return personCovered(a, b) || personCovered(b, a);
+  if (a.suffix !== null && b.suffix !== null && a.suffix !== b.suffix) return false;
+  const surnamesMatch =
+    a.surname.length === b.surname.length && a.surname.every((w, k) => sameWord(w, b.surname[k]));
+  if (!surnamesMatch) {
+    const words = sortedFullWords(a);
+    return words !== "" && words === sortedFullWords(b) && a.given.length === b.given.length;
+  }
+  for (let k = 0; k < Math.min(a.given.length, b.given.length); k++) {
+    if (!sameGiven(a.given[k], b.given[k])) return false;
+  }
+  return true;
 }
 
 // Every person one field names is also named by the other.
@@ -215,7 +242,7 @@ function peopleCovered(a: AuthorKey, b: AuthorKey): boolean {
 // different authors out of one duplicate group, while still matching one
 // author written two ways:
 // - "Ryan, Anthony" = "Anthony Ryan"; initials and a one-letter slip in a
-//   long name are allowed (see personCovered);
+//   long name are allowed (see samePerson);
 // - one field may name more people than the other ("Brandon Sanderson"
 //   fits "Brandon Sanderson and Dan Wells", "Cixin Liu" fits "Cixin Liu,
 //   Ken Liu (Translator)"), but each person is matched whole, so "John
