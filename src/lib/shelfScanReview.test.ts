@@ -24,6 +24,8 @@ describe("defaultRow", () => {
     expect(defaultRow(match()).include).toBe(true);
     expect(defaultRow(match({ confidence: "low" })).include).toBe(false);
     expect(defaultRow(match({ topIsSameBook: false })).include).toBe(false);
+    expect(defaultRow(match({ topIsSameBook: false })).choice).toBe(-1);
+    expect(defaultRow(match()).choice).toBe(0);
     expect(defaultRow(match({ suggestions: [] })).include).toBe(false);
     expect(defaultRow(match({ suggestions: [] })).choice).toBe(-1);
     expect(defaultRow(match({ inCatalog: { bookId: "b1", title: "Circe", author: null } })).include).toBe(false);

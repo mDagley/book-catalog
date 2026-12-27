@@ -14,7 +14,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { searchBooks, type BookSuggestion } from "@/lib/bookLookup";
-import { createTitleIndex } from "@/lib/matching";
+import { createTitleIndex, haveDifferentVolumes } from "@/lib/matching";
+import { authorsMatch, nameWords, sameFullTitle } from "@/lib/nameMatch";
 import { prisma } from "@/lib/prisma";
 
 // Readezvous' pitch is "up to ~10 books per snap"; a wide shelf photo can
@@ -260,32 +261,24 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) =>
   return results;
 }
 
-// A name as lowercase words, accents dropped, any script kept.
-function nameWords(name: string | null | undefined): string[] {
-  return (name ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+export { authorsMatch, sameFullTitle } from "@/lib/nameMatch";
+
+// A title's subtitle (after the first colon), or null when it has none.
+function subtitleOf(title: string): string | null {
+  const index = title.indexOf(":");
+  return index >= 0 ? title.slice(index + 1) : null;
 }
 
-// True when two author names are the same person as far as the text shows:
-// the same words, or the same last name where one first name is just an
-// initial that fits the other ("M. Miller" and "Madeline Miller", but never
-// "John Smith" and "Jane Smith"). Null when either name is missing.
-export function authorsMatch(a: string | null | undefined, b: string | null | undefined): boolean | null {
-  const x = nameWords(a);
-  const y = nameWords(b);
-  if (x.length === 0 || y.length === 0) return null;
-  if (x.join(" ") === y.join(" ")) return true;
-  if (x.length === 1 || y.length === 1) return false;
-  const initialFits = (x[0].length === 1 || y[0].length === 1) && x[0][0] === y[0][0];
-  return initialFits && x[x.length - 1] === y[y.length - 1];
-}
-
-// The whole title compared plainly: case, punctuation and a leading article
-// don't count, but subtitles and volume numbers do, so "Mistborn: The Final
-// Empire" never stands in for "Mistborn: The Well of Ascension".
-export function sameFullTitle(a: string, b: string): boolean {
-  const norm = (s: string) => nameWords(s).filter((w, i) => !(i === 0 && ["the", "a", "an"].includes(w))).join(" ");
-  const x = norm(a);
-  return x !== "" && x === norm(b);
+// The catalog warning starts from a fuzzy match (spines often leave off a
+// subtitle or series note), but never across two different subtitles or
+// volume numbers: "Mistborn: The Well of Ascension" isn't flagged as owned
+// because "Mistborn: The Final Empire" is.
+function couldBeSameBook(catalogTitle: string, title: string): boolean {
+  if (nameWords(catalogTitle).length === 0 || nameWords(title).length === 0) return false;
+  if (haveDifferentVolumes(catalogTitle, title)) return false;
+  const a = subtitleOf(catalogTitle);
+  const b = subtitleOf(title);
+  return !(a !== null && b !== null && !sameFullTitle(a, b));
 }
 
 // Looks up every line and checks each against the catalog. Never throws for
@@ -301,7 +294,9 @@ export async function matchShelfCandidates(
   const index = createTitleIndex(books);
   const findInCatalog = (title: string, author: string | null): CatalogHit | null => {
     // An unknown author on either side can't rule a catalog match out.
-    const hit = index.findAll(title).find((book) => authorsMatch(book.author, author) !== false);
+    const hit = index
+      .findAll(title)
+      .find((book) => couldBeSameBook(book.title, title) && authorsMatch(book.author, author) !== false);
     return hit ? { bookId: hit.id, title: hit.title, author: hit.author } : null;
   };
 

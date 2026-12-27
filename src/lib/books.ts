@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { prepareTags, type ParsedTags } from "@/lib/tags";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
-import { findBestTitleMatch, isSameListTitle } from "@/lib/matching";
+import { findBestTitleMatch } from "@/lib/matching";
+import { authorsMatch, sameShelfTitle } from "@/lib/nameMatch";
 import { normalizeIsbn } from "@/lib/isbn";
 import { bookHasIsbnWhere } from "@/lib/editions";
 import { markTbrItemsOwnedByTitle, recheckOwnedTbrItems } from "@/lib/tbrGap";
@@ -134,7 +135,11 @@ export async function createBookWithCopyData(
   const lookupAuthor =
     input.matchExistingTitle || input.strictMatch ? input.author.trim().toLowerCase() : "";
   const authorCompatible = (bookAuthor: string | null) =>
-    !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
+    input.strictMatch
+      ? // A known author on the shelf pick must be the book's author too; an
+        // older book with no author on record doesn't get the copy.
+        !lookupAuthor || authorsMatch(bookAuthor, input.author) === true
+      : !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
 
   if (input.matchExistingTitle) {
     const sameTitle = await prisma.book.findMany({
@@ -182,7 +187,7 @@ export async function createBookWithCopyData(
   });
   const titleMatch = findBestTitleMatch(
     candidates.filter(
-      (book) => authorCompatible(book.author) && (!input.strictMatch || isSameListTitle(book.title, title)),
+      (book) => authorCompatible(book.author) && (!input.strictMatch || sameShelfTitle(book.title, title)),
     ),
     title,
   );

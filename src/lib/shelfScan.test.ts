@@ -185,6 +185,9 @@ describe("sameFullTitle", () => {
     expect(sameFullTitle("Mistborn: The Final Empire", "Mistborn - the final empire")).toBe(true);
     expect(sameFullTitle("Mistborn: The Final Empire", "Mistborn: The Well of Ascension")).toBe(false);
     expect(sameFullTitle("Saga, Vol. 1", "Saga, Vol. 2")).toBe(false);
+    expect(sameFullTitle("Chronicle: 春", "Chronicle: 秋")).toBe(false);
+    expect(sameFullTitle("दिन", "दान")).toBe(false);
+    expect(sameFullTitle("Café Society", "cafe society")).toBe(true);
   });
 });
 
@@ -245,6 +248,15 @@ describe("matchShelfCandidates", () => {
       async () => [suggestion("Test Shelf Scan Home", null)],
     );
     expect(author[0].topIsSameBook).toBe(false);
+  });
+
+  it("doesn't flag another volume of an owned series as already in the catalog", async () => {
+    await prisma.book.create({ data: { title: "Test Shelf Scan Mistborn: The Final Empire", author: "Brandon Sanderson" } });
+    const matches = await matchShelfCandidates(
+      [{ title: "Test Shelf Scan Mistborn: The Well of Ascension", author: "Brandon Sanderson", confidence: "high" }],
+      async () => [],
+    );
+    expect(matches[0].inCatalog).toBeNull();
   });
 
   it("marks a top result with another title as not the same book", async () => {

@@ -29,7 +29,9 @@ export function defaultRow(match: ShelfMatch): ReviewRow {
     id: nextRowId++,
     match,
     include: hasMatch && match.topIsSameBook && match.confidence === "high" && !match.inCatalog,
-    choice: hasMatch ? 0 : -1,
+    // Preselect the top result only when it's the book that was read;
+    // otherwise the row stays on what was read until she picks a result.
+    choice: hasMatch && match.topIsSameBook ? 0 : -1,
     title: match.title,
     author: match.author,
     format: "",
