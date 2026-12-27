@@ -81,13 +81,13 @@ function ShelfItemView({ item }: { item: ShelfItem<ShelfBook> }) {
   switch (item.kind) {
     case "book":
       return (
-        <li className="shelf-slot">
+        <li role="listitem" className="shelf-slot">
           <Spine book={item.book} />
         </li>
       );
     case "stack":
       return (
-        <li className="shelf-slot shelf-stack">
+        <li role="listitem" className="shelf-slot shelf-stack">
           <ul aria-label="Books lying flat" className="shelf-stack-books">
             {item.books.map((book) => (
               <li key={book.id}>
@@ -99,7 +99,7 @@ function ShelfItemView({ item }: { item: ShelfItem<ShelfBook> }) {
       );
     case "label":
       return (
-        <li className="shelf-slot shelf-label">
+        <li role="listitem" className="shelf-slot shelf-label">
           <span className="shelf-plaque">
             <span className="sr-only">Section: </span>
             {item.name}
