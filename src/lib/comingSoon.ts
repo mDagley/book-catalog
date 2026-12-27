@@ -142,12 +142,19 @@ export function buildComingSoon(
     });
   }
 
+  // Title keys of preorders listed on their own below.
+  const listedPreorderTitles = new Set<string>();
   for (const p of openPreorders) {
     if (p.tbrItemId && listedTbrIds.has(p.tbrItemId)) continue;
     if (usedPreorderIds.has(p.id)) continue;
     if (!p.releaseDate || p.releaseDate.getTime() < today) continue;
-    // One entry per TBR book: a second open preorder for the same book is
-    // skipped, like the flag on /tbr (oldest first).
+    // One entry per book: a later open preorder for the same TBR book, or
+    // with the same title, is skipped, like the flag on /tbr (oldest first).
+    // That covers a linked and an unlinked preorder for one book whose TBR
+    // row has no date of its own (or one that has passed).
+    const key = titleKey(p.title);
+    if (listedPreorderTitles.has(key)) continue;
+    listedPreorderTitles.add(key);
     if (p.tbrItemId) listedTbrIds.add(p.tbrItemId);
     entries.push({
       key: `preorder-${p.id}`,

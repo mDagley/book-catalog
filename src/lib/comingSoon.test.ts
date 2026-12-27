@@ -156,6 +156,18 @@ describe("buildComingSoon", () => {
     expect(entries[0].preorder).toEqual({ id: "linked", status: "SHIPPED" });
   });
 
+  it("lists a book once when a linked and a same-title unlinked preorder both fall back", () => {
+    const entries = buildComingSoon(
+      [tbr("t1", "Gone Date", null)],
+      [
+        preorder({ id: "linked", title: "Gone Date", tbrItemId: "t1", status: "SHIPPED", createdAt: new Date("2026-12-02T00:00:00Z") }),
+        preorder({ id: "unlinked", title: "gone date", tbrItemId: null, createdAt: new Date("2026-12-10T00:00:00Z") }),
+      ],
+      NOW,
+    );
+    expect(entries.map((e) => e.key)).toEqual(["preorder-linked"]);
+  });
+
   it("counts today by the UTC calendar day, like the release date's DATE column", () => {
     const lateNight = new Date("2026-12-27T23:59:00Z");
     const entries = buildComingSoon([tbr("a", "Tomorrow", "2026-12-28")], [], lateNight);
