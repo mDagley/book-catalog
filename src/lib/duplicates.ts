@@ -284,8 +284,7 @@ export async function findDuplicateBookGroups(
     return [...volumesA].every((v) => volumesB.has(v)) && [...volumesB].every((v) => volumesA.has(v));
   }
   // Every author on one side has to be possibly the same as every author on
-  // the other. Only run once two titles already match (see union()), so it
-  // never runs over the many pairs of unrelated titles.
+  // the other.
   function authorsCanJoin(rootA: string, rootB: string): boolean {
     for (const [idA, a] of authorsByRoot.get(rootA)!) {
       for (const [idB, b] of authorsByRoot.get(rootB)!) {
@@ -409,10 +408,11 @@ export async function findDuplicateBookGroups(
       // Already grouped by tier 1 (or a prior tier-2 match) -- no need to
       // spend a fuzzy comparison confirming what's already known.
       if (find(a.id) === find(b.id)) continue;
-      // Different volumes, or an adaptation and its novel, never group
-      // (see union()), so don't spend a fuzzy comparison on them. Authors
-      // are checked in union(), only once the titles match.
-      if (!titlesCanJoin(find(a.id), find(b.id))) continue;
+      // Different volumes, an adaptation and its novel, or books by
+      // different authors never group (see union()), so don't spend a
+      // fuzzy comparison on them. Groups hold each distinct author once and
+      // author pairs are compared once per run, so this stays cheap.
+      if (!titlesCanJoin(find(a.id), find(b.id)) || !authorsCanJoin(find(a.id), find(b.id))) continue;
 
       const entriesA = formEntriesFor(a);
       const entriesB = formEntriesFor(b);

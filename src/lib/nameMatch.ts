@@ -89,15 +89,23 @@ function personTokens(text: string): string[] {
   return nameWords(text).filter((w) => !AUTHOR_FILLER.has(w));
 }
 
-// Commas either separate people ("Cixin Liu, Ken Liu") or put the surname
-// first ("Ryan, Anthony", "Tolkien, J.R.R."). Two parts where one is a
-// single word read as surname-first; anything else as separate people.
+// Commas either separate people ("Cixin Liu, Ken Liu", "J. K. Rowling,
+// Stephen King", "John Smith, A. Jones") or put the surname first ("Ryan,
+// Anthony", "Le Guin, Ursula K.", "Tolkien, J.R.R.", "Le Guin, U."). A pair
+// reads as surname-first only when the first part looks like a surname (one
+// to three full words, no initials) and the second like given names: only
+// initials, or one full name followed by initials.
+function looksLikeSurname(tokens: string[]): boolean {
+  return tokens.length >= 1 && tokens.length <= 3 && tokens.every((t) => t.length > 1);
+}
+function looksLikeGivenNames(tokens: string[]): boolean {
+  if (tokens.length === 0) return false;
+  const rest = tokens[0].length > 1 ? tokens.slice(1) : tokens;
+  return rest.every((t) => t.length === 1);
+}
 function peopleInPart(part: string): PersonKey[] {
   const pieces = part.split(",").map(personTokens).filter((t) => t.length > 0);
-  // Initials don't count as words here, so "Le Guin, Ursula K." is one
-  // person, not "Le Guin" and "Ursula K."
-  const fullWords = (tokens: string[]) => tokens.filter((t) => t.length > 1).length;
-  if (pieces.length === 2 && (fullWords(pieces[0]) === 1 || fullWords(pieces[1]) === 1)) {
+  if (pieces.length === 2 && looksLikeSurname(pieces[0]) && looksLikeGivenNames(pieces[1])) {
     return [{ tokens: [...pieces[1], ...pieces[0]] }];
   }
   return pieces.map((tokens) => ({ tokens }));
@@ -146,8 +154,9 @@ function withinOneEdit(a: string, b: string): boolean {
 // fits "Cixin Liu", and `b` may have more words ("George Martin" fits
 // "George R. R. Martin"). A word may differ by one letter when both are
 // long ("Dostoyevsky" / "Dostoevsky"), and a run of initials written as one
-// word fits the same initials ("JRR" / "J. R. R."), and a full name fits its
-// own initial ("Arthur C. Clarke" / "A. Charles Clarke"). Once the full words are
+// word fits the same initials ("JRR" / "J. R. R."), and a given name (not the
+// surname) fits its own initial ("Arthur C. Clarke" / "A. Charles Clarke").
+// Once the full words are
 // matched, `a`'s initials are compared in order with `b`'s leftover words
 // and initials, and each pair must share a first letter: "M. Miller" fits
 // "Madeline Miller", but "S. Smith" doesn't fit "Kate Smith" and "J. R.
@@ -156,7 +165,8 @@ function withinOneEdit(a: string, b: string): boolean {
 function personCovered(a: PersonKey, b: PersonKey): boolean {
   const used = new Set<number>();
   const bInitials = b.tokens.filter((t) => t.length === 1).join("");
-  for (const word of a.tokens) {
+  const surnameAt = a.tokens.length - 1;
+  for (const [index, word] of a.tokens.entries()) {
     if (word.length === 1) continue;
     let found = b.tokens.findIndex((t, k) => !used.has(k) && t === word);
     if (found === -1) {
@@ -174,8 +184,10 @@ function personCovered(a: PersonKey, b: PersonKey): boolean {
       });
       continue;
     }
-    // A full name where `b` has only its initial ("Arthur" / "A.").
-    found = b.tokens.findIndex((t, k) => !used.has(k) && t.length === 1 && t === word[0]);
+    // A given name where `b` has only its initial ("Arthur" / "A."). Never
+    // the surname, so "John Smith" doesn't fit "John S. Jones".
+    found =
+      index === surnameAt ? -1 : b.tokens.findIndex((t, k) => !used.has(k) && t.length === 1 && t === word[0]);
     if (found !== -1) {
       used.add(found);
       continue;

@@ -621,6 +621,24 @@ describe("findDuplicateBookGroups", () => {
     expect(elapsed).toBeLessThan(5000);
   });
 
+  it("does not spend fuzzy comparisons on big same-title groups by different authors (review finding on PR 132)", async () => {
+    await prisma.book.createMany({
+      data: Array.from({ length: 300 }, (_, i) => ({
+        title: "Test Duplicates Echo Chamber",
+        author: i % 2 === 0 ? "Anthony Ryan" : "Deborah Falaye",
+        hasEbook: true,
+      })),
+    });
+
+    // 150 x 150 cross-author pairs would blow through a small cap if they
+    // reached the fuzzy scorer.
+    const { groups, truncated } = await findDuplicateBookGroups(1000);
+
+    expect(truncated).toBe(false);
+    const mine = groups.filter((g) => g.books[0].title === "Test Duplicates Echo Chamber");
+    expect(mine.map((g) => g.books.length).sort()).toEqual([150, 150]);
+  });
+
   it("stops attempting further fuzzy comparisons once the cap is hit, and reports truncated", async () => {
     // Four digitally-owned books, each sharing enough letters with the
     // others (same word pool, shuffled) that scoreUpperBound() -- the
