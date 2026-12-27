@@ -65,6 +65,11 @@ export async function createBookWithCopyData(
     // have adds a copy instead of a duplicate Book. Kept off for hand-typed
     // titles so manual entry behaves exactly as before.
     matchExistingTitle?: boolean;
+    // Keeps the fuzzy match against owned ebooks/audiobooks from joining a
+    // book by a different author when the title wasn't a lookup pick (the
+    // shelf scan's "none of these" rows). Off by default, so manual entry on
+    // the add-book page behaves exactly as before.
+    authorMustMatch?: boolean;
   } & CopyFieldsInput,
 ): Promise<{ bookId: string } | { error: string }> {
   const title = input.title.trim();
@@ -112,7 +117,8 @@ export async function createBookWithCopyData(
   // Lookup picks carry a real author, so a book by someone else is never the
   // same book: used by the exact-title match below and by the fuzzy
   // fallback after it. A book with no author on either side still matches.
-  const lookupAuthor = input.matchExistingTitle ? input.author.trim().toLowerCase() : "";
+  const lookupAuthor =
+    input.matchExistingTitle || input.authorMustMatch ? input.author.trim().toLowerCase() : "";
   const authorCompatible = (bookAuthor: string | null) =>
     !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
 

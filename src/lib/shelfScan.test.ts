@@ -5,8 +5,10 @@ import type { BookSuggestion } from "@/lib/bookLookup";
 import {
   isPhotoReadingEnabled,
   matchShelfCandidates,
+  authorsMatch,
   countTypedBooks,
   parseShelfItems,
+  sameFullTitle,
   parseTypedList,
   parseVisionReply,
   readShelfPhoto,
@@ -38,6 +40,14 @@ describe("parseTypedList", () => {
       { title: "Circe", author: "Madeline Miller", confidence: "high" },
       { title: "The Seep", author: "", confidence: "high" },
       { title: "Beloved", author: "Toni Morrison", confidence: "high" },
+    ]);
+  });
+
+  it("splits at the last dash, and keeps a quoted title whole", () => {
+    expect(parseTypedList("Death by Black Hole - Neil deGrasse Tyson\n\"One by One\"\n\"One by One\" by Ruth Ware")).toEqual([
+      { title: "Death by Black Hole", author: "Neil deGrasse Tyson", confidence: "high" },
+      { title: "One by One", author: "", confidence: "high" },
+      { title: "One by One", author: "Ruth Ware", confidence: "high" },
     ]);
   });
 
@@ -155,6 +165,27 @@ describe("readShelfPhoto", () => {
   });
 });
 
+describe("authorsMatch", () => {
+  it("compares whole names in any script", () => {
+    expect(authorsMatch("Madeline Miller", "madeline  miller")).toBe(true);
+    expect(authorsMatch("M. Miller", "Madeline Miller")).toBe(true);
+    expect(authorsMatch("Gabriel García Márquez", "Gabriel Garcia Marquez")).toBe(true);
+    expect(authorsMatch("Ann Lee", "Joann Leech")).toBe(false);
+    expect(authorsMatch("余华", "莫言")).toBe(false);
+    expect(authorsMatch("余华", "余华")).toBe(true);
+    expect(authorsMatch("", "Someone")).toBeNull();
+  });
+});
+
+describe("sameFullTitle", () => {
+  it("keeps subtitles and volumes but ignores case, punctuation and a leading article", () => {
+    expect(sameFullTitle("The Seep", "seep")).toBe(true);
+    expect(sameFullTitle("Mistborn: The Final Empire", "Mistborn - the final empire")).toBe(true);
+    expect(sameFullTitle("Mistborn: The Final Empire", "Mistborn: The Well of Ascension")).toBe(false);
+    expect(sameFullTitle("Saga, Vol. 1", "Saga, Vol. 2")).toBe(false);
+  });
+});
+
 describe("matchShelfCandidates", () => {
   const TITLE = "Test Shelf Scan Owned Book";
 
@@ -199,6 +230,19 @@ describe("matchShelfCandidates", () => {
       async () => [suggestion(TITLE, "Someone Else")],
     );
     expect(matches[0].inCatalog).toBeNull();
+  });
+
+  it("won't treat another volume or another author as the same book", async () => {
+    const volume = await matchShelfCandidates(
+      [{ title: "Test Shelf Scan Mistborn: The Final Empire", author: "Brandon Sanderson", confidence: "high" }],
+      async () => [suggestion("Test Shelf Scan Mistborn: The Well of Ascension", "Brandon Sanderson")],
+    );
+    expect(volume[0].topIsSameBook).toBe(false);
+    const author = await matchShelfCandidates(
+      [{ title: "Test Shelf Scan Home", author: "Toni Morrison", confidence: "high" }],
+      async () => [suggestion("Test Shelf Scan Home", null)],
+    );
+    expect(author[0].topIsSameBook).toBe(false);
   });
 
   it("marks a top result with another title as not the same book", async () => {

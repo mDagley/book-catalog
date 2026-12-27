@@ -5,6 +5,8 @@ import type { BookSuggestion } from "@/lib/bookLookup";
 import type { ShelfAddItem, ShelfMatch } from "@/lib/shelfScan";
 
 export interface ReviewRow {
+  // Unique per scan, so a late search result finds its own row and no other.
+  id: number;
   match: ShelfMatch;
   include: boolean;
   // Index into match.suggestions, or -1 for "use what was read".
@@ -19,9 +21,12 @@ export interface ReviewRow {
 // A line starts ticked only when it was read clearly, the top match is the
 // same title (and author) as what was read, and it isn't already in the
 // catalog. Everything else waits for her to tick it.
+let nextRowId = 1;
+
 export function defaultRow(match: ShelfMatch): ReviewRow {
   const hasMatch = match.suggestions.length > 0;
   return {
+    id: nextRowId++,
     match,
     include: hasMatch && match.topIsSameBook && match.confidence === "high" && !match.inCatalog,
     choice: hasMatch ? 0 : -1,

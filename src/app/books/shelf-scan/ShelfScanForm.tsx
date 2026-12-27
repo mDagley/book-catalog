@@ -97,6 +97,16 @@ function ReviewRowCard({
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data: unknown = await response.json();
       const suggestions = (Array.isArray(data) ? data : []).slice(0, 3) as BookSuggestion[];
+      if (suggestions.length === 0) {
+        // The lookup answers the same way when the book sites are down, so an
+        // empty answer never wipes the picks she already has.
+        setSearchError(
+          match.suggestions.length > 0
+            ? "No matches came back for that. Your earlier matches are still here; try other words."
+            : "No matches came back for that. Try other words, or add it as typed.",
+        );
+        return;
+      }
       onUpdate((current) =>
         // Typed over since the search started: that search is out of date.
         current.title !== title || current.author !== author
@@ -104,7 +114,7 @@ function ReviewRowCard({
           : {
               ...current,
               match: { ...current.match, suggestions, topIsSameBook: false },
-              choice: suggestions.length > 0 ? 0 : -1,
+              choice: 0,
               // New results need a fresh look before this book is added.
               include: false,
             },
@@ -346,7 +356,7 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
         )}
         {failed.length > 0 && (
           <div role="alert" className="text-sm text-danger">
-            <p>These weren&apos;t added:</p>
+            <p>These need a look (check All Books before trying one again):</p>
             <ul className="list-disc pl-5">
               {failed.map((r, i) => (
                 <li key={`${r.title}-${i}`}>
@@ -403,11 +413,11 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
         <ol className="space-y-3">
           {rows.map((row, index) => (
             <ReviewRowCard
-              key={index}
+              key={row.id}
               row={row}
               index={index}
-              onChange={(next) => setRows((current) => current && current.map((r, i) => (i === index ? next : r)))}
-              onUpdate={(update) => setRows((current) => current && current.map((r, i) => (i === index ? update(r) : r)))}
+              onChange={(next) => setRows((current) => current && current.map((r) => (r.id === row.id ? next : r)))}
+              onUpdate={(update) => setRows((current) => current && current.map((r) => (r.id === row.id ? update(r) : r)))}
             />
           ))}
         </ol>
@@ -447,6 +457,7 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
               accept="image/*"
               capture="environment"
               aria-label="Shelf photo"
+              disabled={loading}
               onChange={(e) => void pickPhoto(e.target.files?.[0])}
               className="mt-2 block w-full text-sm"
             />
@@ -471,7 +482,8 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
           {photoReadingOn ? "Or type the titles" : "Type the titles"}
         </h2>
         <label htmlFor="shelf-typed" className={hintClass}>
-          One book per line, like &quot;Project Hail Mary by Andy Weir&quot;. The author is optional.
+          One book per line, like &quot;Project Hail Mary by Andy Weir&quot; or &quot;Circe - Madeline
+          Miller&quot;. The author is optional. Put a title in quotes if it has &quot;by&quot; or a dash in it.
         </label>
         <textarea
           id="shelf-typed"

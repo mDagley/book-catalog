@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { searchBooks, type BookSuggestion } from "@/lib/bookLookup";
-import { createTitleIndex, isTitleMatch } from "@/lib/matching";
+import { createTitleIndex } from "@/lib/matching";
 import { prisma } from "@/lib/prisma";
 
 // Readezvous' pitch is "up to ~10 books per snap"; a wide shelf photo can
@@ -113,12 +113,15 @@ function typedLines(text: string): ShelfCandidate[] {
   for (const rawLine of text.split(/\r?\n/)) {
     const line = clean(rawLine.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ""));
     if (!line) continue;
+    // A title in quotes is taken whole ("One by One" stays one title);
+    // otherwise split at the last dash or slash, or else the last " by ".
     const match =
-      /^(.+?)\s+by\s+(.+)$/i.exec(line) ??
-      /^(.+?)\s+[-–—/]\s+(.+)$/.exec(line);
+      /^["“](.+?)["”](?:\s*(?:by|[-–—/])\s*(.+))?$/i.exec(line) ??
+      /^(.+)\s+[-–—/]\s+(.+)$/.exec(line) ??
+      /^(.+)\s+by\s+(.+)$/i.exec(line);
     candidates.push({
       title: clean(match ? match[1] : line),
-      author: clean(match ? match[2] : ""),
+      author: clean(match?.[2] ?? ""),
       confidence: "high",
     });
   }
@@ -257,12 +260,30 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) =>
   return results;
 }
 
-function sameAuthor(a: string | null | undefined, b: string | null | undefined): boolean {
-  const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z]/g, "");
+// A name as lowercase words, accents dropped, any script kept.
+function nameWords(name: string | null | undefined): string[] {
+  return (name ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+// True when two author names are the same person as far as the text shows:
+// the same words, or the same last name with a matching first initial
+// ("M. Miller" and "Madeline Miller"). Null when either name is missing.
+export function authorsMatch(a: string | null | undefined, b: string | null | undefined): boolean | null {
+  const x = nameWords(a);
+  const y = nameWords(b);
+  if (x.length === 0 || y.length === 0) return null;
+  if (x.join(" ") === y.join(" ")) return true;
+  if (x.length === 1 || y.length === 1) return false;
+  return x[x.length - 1] === y[y.length - 1] && x[0][0] === y[0][0];
+}
+
+// The whole title compared plainly: case, punctuation and a leading article
+// don't count, but subtitles and volume numbers do, so "Mistborn: The Final
+// Empire" never stands in for "Mistborn: The Well of Ascension".
+export function sameFullTitle(a: string, b: string): boolean {
+  const norm = (s: string) => nameWords(s).filter((w, i) => !(i === 0 && ["the", "a", "an"].includes(w))).join(" ");
   const x = norm(a);
-  const y = norm(b);
-  // Unknown on either side can't rule a match out.
-  return !x || !y || x.includes(y) || y.includes(x);
+  return x !== "" && x === norm(b);
 }
 
 // Looks up every line and checks each against the catalog. Never throws for
@@ -277,7 +298,8 @@ export async function matchShelfCandidates(
   });
   const index = createTitleIndex(books);
   const findInCatalog = (title: string, author: string | null): CatalogHit | null => {
-    const hit = index.findAll(title).find((book) => sameAuthor(book.author, author));
+    // An unknown author on either side can't rule a catalog match out.
+    const hit = index.findAll(title).find((book) => authorsMatch(book.author, author) !== false);
     return hit ? { bookId: hit.id, title: hit.title, author: hit.author } : null;
   };
 
@@ -288,8 +310,12 @@ export async function matchShelfCandidates(
     const inCatalog =
       (top ? findInCatalog(top.title, top.author) : null) ??
       findInCatalog(candidate.title, candidate.author || null);
+    // Stricter than the catalog check: the exact title, and the author too
+    // when one was read, before a line may start ticked.
     const topIsSameBook = Boolean(
-      top && isTitleMatch(candidate.title, top.title) && sameAuthor(top.author, candidate.author || null),
+      top &&
+        sameFullTitle(candidate.title, top.title) &&
+        (!candidate.author || authorsMatch(top.author, candidate.author) === true),
     );
     return { ...candidate, suggestions, inCatalog, topIsSameBook };
   });

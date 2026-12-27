@@ -88,6 +88,15 @@ describe("addShelfBooks", () => {
     expect(await prisma.physicalCopy.count({ where: { bookId: existing.id } })).toBe(1);
   });
 
+  it("doesn't join a same-titled ebook by another author for a typed row", async () => {
+    const ebook = await prisma.book.create({ data: { title: `${PREFIX} Home`, author: "Marilynne Robinson", hasEbook: true } });
+
+    const state = await submit([item(`${PREFIX} Home`, { author: "Toni Morrison", fromLookup: false })]);
+
+    expect(state.results?.[0].bookId).toBeTruthy();
+    expect(state.results?.[0].bookId).not.toBe(ebook.id);
+  });
+
   it("saves the book without a cover when the cover won't download", async () => {
     vi.mocked(saveCoverFromUrl).mockResolvedValue({ error: "Unsupported cover image host" });
 
