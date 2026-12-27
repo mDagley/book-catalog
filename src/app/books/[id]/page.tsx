@@ -7,6 +7,7 @@ import {
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { sortSeriesMembers } from "@/lib/series";
+import { seriesSlug } from "@/lib/seriesProgress";
 import { deleteCopy } from "@/lib/actions/copies";
 import { FORMAT_LABELS } from "@/components/CopyFormFields";
 import { TicketCard } from "@/components/ui/TicketCard";
@@ -161,6 +162,10 @@ export default async function BookDetailPage({
               <p className="text-sm text-foreground-muted">
                 Series: {book.seriesName}
                 {book.seriesPosition !== null ? `, book ${book.seriesPosition}` : ""}
+                {" · "}
+                <Link href={`/series#${seriesSlug(book.seriesName)}`} className="text-link underline">
+                  Series progress
+                </Link>
               </p>
             )}
           </div>
@@ -184,6 +189,12 @@ export default async function BookDetailPage({
           <h2 className="section-title mb-2 font-display text-lg font-medium text-foreground-strong">
             Part of: {book.seriesName}
           </h2>
+          {/* What's read, next and skipped in this series (issue #105). */}
+          <p className="mb-2 text-sm">
+            <Link href={`/series#${seriesSlug(book.seriesName!)}`} className="text-link underline">
+              Series progress
+            </Link>
+          </p>
           <ol className="space-y-1 text-sm">
             {seriesMembers.map((member) => (
               <li key={member.id}>
