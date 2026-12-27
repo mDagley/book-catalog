@@ -1,5 +1,6 @@
 import type { PreorderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { normalizeTitle } from "@/lib/matching";
 import { OPEN_STATUSES, todayDateOnly } from "@/lib/preorderFields";
 
 // The Coming Soon list (issue #106): books that aren't out yet, earliest
@@ -11,7 +12,10 @@ import { OPEN_STATUSES, todayDateOnly } from "@/lib/preorderFields";
 //     today or later, for books that aren't on the TBR list that way, such as
 //     a preorder added straight on /preorders/new.
 // A TBR book with an open preorder is listed once, by the TBR book's date,
-// with the preorder's status beside it. Nothing here is ever written: the
+// with the preorder's status beside it. That includes a preorder added on
+// /preorders/new with no link to the TBR book: it counts as that book's when
+// the titles match the way findOpenPreorderFor (src/lib/preorders.ts) matches
+// them, so the book isn't listed twice. Nothing here is ever written: the
 // list is read fresh from the saved dates on each page load.
 
 export interface ComingSoonPreorder {
@@ -94,11 +98,26 @@ export function buildComingSoon(
     if (p.tbrItemId && !preorderByTbr.has(p.tbrItemId)) preorderByTbr.set(p.tbrItemId, p);
   }
 
+  // Open preorders with no TBR link, oldest first, by normalized title.
+  const unlinkedByTitle = new Map<string, ComingSoonPreorderRow[]>();
+  for (const p of openPreorders) {
+    if (p.tbrItemId) continue;
+    const key = normalizeTitle(p.title);
+    unlinkedByTitle.set(key, [...(unlinkedByTitle.get(key) ?? []), p]);
+  }
+
   const entries: ComingSoonEntry[] = [];
   const listedTbrIds = new Set<string>();
+  // Unlinked preorders already shown on a TBR book's entry.
+  const usedPreorderIds = new Set<string>();
   for (const row of tbrRows) {
     if (!row.releaseDate || row.releaseDate.getTime() < today) continue;
-    const preorder = preorderByTbr.get(row.id);
+    const titleMatches = unlinkedByTitle.get(normalizeTitle(row.title)) ?? [];
+    const preorder =
+      preorderByTbr.get(row.id) ?? titleMatches.find((p) => !usedPreorderIds.has(p.id));
+    // Every unlinked preorder with this title belongs to this book, so none
+    // of them is listed again on its own.
+    for (const p of titleMatches) usedPreorderIds.add(p.id);
     listedTbrIds.add(row.id);
     entries.push({
       key: `tbr-${row.id}`,
@@ -114,6 +133,7 @@ export function buildComingSoon(
 
   for (const p of openPreorders) {
     if (p.tbrItemId && listedTbrIds.has(p.tbrItemId)) continue;
+    if (usedPreorderIds.has(p.id)) continue;
     if (!p.releaseDate || p.releaseDate.getTime() < today) continue;
     // One entry per TBR book: a second open preorder for the same book is
     // skipped, like the flag on /tbr (oldest first).

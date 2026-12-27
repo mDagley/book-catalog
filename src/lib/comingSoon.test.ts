@@ -116,6 +116,33 @@ describe("buildComingSoon", () => {
     expect(entries.map((e) => e.key)).toEqual(["preorder-older"]);
   });
 
+  it("matches a preorder with no TBR link to the TBR book with the same title", () => {
+    const entries = buildComingSoon(
+      [tbr("t1", "The Long Book", "2027-01-10"), tbr("t2", "Other Book", "2027-01-11")],
+      [
+        preorder({ id: "p1", title: "the long book!", tbrItemId: null, status: "ORDERED", releaseDate: day("2027-01-12") }),
+        preorder({ id: "p2", title: "The Long Book", tbrItemId: null, status: "CANDIDATE", releaseDate: day("2027-01-14"), createdAt: new Date("2026-12-20T00:00:00Z") }),
+      ],
+      NOW,
+    );
+    expect(entries.map((e) => e.key)).toEqual(["tbr-t1", "tbr-t2"]);
+    expect(entries[0].preorder).toEqual({ id: "p1", status: "ORDERED" });
+    expect(entries[1].preorder).toBeNull();
+  });
+
+  it("prefers a TBR book's own linked preorder over a title match", () => {
+    const entries = buildComingSoon(
+      [tbr("t1", "Same Title", "2027-01-10")],
+      [
+        preorder({ id: "unlinked", title: "Same Title", tbrItemId: null, createdAt: new Date("2026-11-01T00:00:00Z") }),
+        preorder({ id: "linked", title: "Same Title", tbrItemId: "t1", status: "SHIPPED" }),
+      ],
+      NOW,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0].preorder).toEqual({ id: "linked", status: "SHIPPED" });
+  });
+
   it("counts today by the UTC calendar day, like the release date's DATE column", () => {
     const lateNight = new Date("2026-12-27T23:59:00Z");
     const entries = buildComingSoon([tbr("a", "Tomorrow", "2026-12-28")], [], lateNight);
