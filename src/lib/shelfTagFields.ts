@@ -58,10 +58,15 @@ function isReservedShelfTag(tag: string): boolean {
 const RESERVED_TAG_ERROR = `"${NO_TAG}" can't be used as a tag`;
 
 // The tags field of a form. "" clears every tag.
-export function parseShelfTagInput(raw: string): { tags: string[] } | { error: string } {
+// allowOverLimit skips the count check, for a caller that checks it against
+// the row's current tags itself (see src/lib/shelfTags.ts).
+export function parseShelfTagInput(
+  raw: string,
+  { allowOverLimit = false }: { allowOverLimit?: boolean } = {},
+): { tags: string[] } | { error: string } {
   const tags = splitShelfTags(raw);
   if (tags.some(isReservedShelfTag)) return { error: RESERVED_TAG_ERROR };
-  if (tags.length > MAX_SHELF_TAGS) return { error: `Use ${MAX_SHELF_TAGS} tags or fewer` };
+  if (!allowOverLimit && tags.length > MAX_SHELF_TAGS) return { error: `Use ${MAX_SHELF_TAGS} tags or fewer` };
   if (tags.some((tag) => tag.length > MAX_SHELF_TAG_LENGTH)) {
     return { error: `Each tag must be ${MAX_SHELF_TAG_LENGTH} characters or fewer` };
   }

@@ -182,6 +182,21 @@ describe("bulkChangeShelfTag", () => {
   });
 });
 
+describe("rows over 20 tags after a merge", () => {
+  it("can keep or drop tags they have, but not gain new ones", async () => {
+    const tags = Array.from({ length: 22 }, (_, i) => `${T} M${i}`);
+    const b = await book("Merged big", tags);
+    expect(await setBookShelfTags(b.id, tags.slice(1).join(", "))).toEqual({ ok: true });
+    expect((await prisma.book.findUniqueOrThrow({ where: { id: b.id } })).shelfTags).toEqual(tags.slice(1));
+    expect(await setBookShelfTags(b.id, [...tags.slice(1), `${T} Brand new`].join(", "))).toEqual({
+      error: "Use 20 tags or fewer",
+    });
+    expect(await setBookShelfTags(b.id, Array.from({ length: 21 }, (_, i) => `${T} N${i}`).join(","))).toEqual({
+      error: "Use 20 tags or fewer",
+    });
+  });
+});
+
 describe("merging duplicate books", () => {
   it("keeps the tags of every merged book on the kept one", async () => {
     const keep = await book("Keep", [`${T} Shared`]);

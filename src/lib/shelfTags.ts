@@ -4,6 +4,7 @@ import {
   MAX_SHELF_TAGS,
   NO_TAG,
   applyShelfTagChange,
+  mergeShelfTagLists,
   parseShelfTagInput,
   shelfTagKey,
   type ShelfTagFilter,
@@ -82,6 +83,43 @@ export async function prepareShelfTags(raw: string): Promise<{ tags: string[] } 
   return { tags: canonicalizeShelfTags(parsed.tags, await getShelfTagVocabulary()) };
 }
 
+// prepareShelfTags for a row that already has `current` tags. A row can be
+// over MAX_SHELF_TAGS after duplicate books were merged; it may then keep
+// any of the tags it has (so tags can be taken off one at a time) but not
+// gain new ones while over the limit.
+async function prepareShelfTagsFor(
+  raw: string,
+  current: readonly string[],
+): Promise<{ tags: string[] } | { error: string }> {
+  const parsed = parseShelfTagInput(raw, { allowOverLimit: true });
+  if ("error" in parsed) return parsed;
+  if (parsed.tags.length > MAX_SHELF_TAGS) {
+    const had = new Set(current.map(shelfTagKey));
+    if (!parsed.tags.every((tag) => had.has(shelfTagKey(tag)))) {
+      return { error: `Use ${MAX_SHELF_TAGS} tags or fewer` };
+    }
+  }
+  if (parsed.tags.length === 0) return parsed;
+  return { tags: canonicalizeShelfTags(parsed.tags, await getShelfTagVocabulary()) };
+}
+
+// Puts the tags of every book in `mergeIds` onto the book `keepId`, each tag
+// once, kept first (see mergeBooksData in src/lib/duplicates.ts). The
+// result may be over MAX_SHELF_TAGS; no hand-set tag is dropped.
+export function mergeShelfTagsInto(keepId: string, mergeIds: readonly string[]): Promise<void> {
+  return queued(async () => {
+    const rows = await prisma.book.findMany({
+      where: { id: { in: [keepId, ...mergeIds] } },
+      select: { id: true, shelfTags: true },
+    });
+    const keep = rows.find((row) => row.id === keepId);
+    if (!keep) return;
+    const merged = mergeShelfTagLists(keep.shelfTags, ...rows.filter((row) => row.id !== keepId).map((row) => row.shelfTags));
+    if (merged.length === keep.shelfTags.length) return;
+    await prisma.book.update({ where: { id: keepId }, data: { shelfTags: merged } });
+  });
+}
+
 function sortTags(values: string[]): string[] {
   return [...values].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
@@ -123,7 +161,9 @@ export function setBookShelfTags(bookId: string, raw: string): Promise<{ ok: tru
 }
 
 async function setBookShelfTagsNow(bookId: string, raw: string): Promise<{ ok: true } | { error: string }> {
-  const prepared = await prepareShelfTags(raw);
+  const current = await prisma.book.findUnique({ where: { id: bookId }, select: { shelfTags: true } });
+  if (!current) return { error: "That book is no longer in your catalog" };
+  const prepared = await prepareShelfTagsFor(raw, current.shelfTags);
   if ("error" in prepared) return prepared;
   const { count } = await prisma.book.updateMany({ where: { id: bookId }, data: { shelfTags: prepared.tags } });
   return count > 0 ? { ok: true } : { error: "That book is no longer in your catalog" };
@@ -135,7 +175,9 @@ export function setTbrShelfTagsById(id: string, raw: string): Promise<{ ok: true
 }
 
 async function setTbrShelfTagsByIdNow(id: string, raw: string): Promise<{ ok: true } | { error: string }> {
-  const prepared = await prepareShelfTags(raw);
+  const current = await prisma.goodreadsTbrItem.findUnique({ where: { id }, select: { shelfTags: true } });
+  if (!current) return { error: "That book is no longer on your TBR" };
+  const prepared = await prepareShelfTagsFor(raw, current.shelfTags);
   if ("error" in prepared) return prepared;
   const { count } = await prisma.goodreadsTbrItem.updateMany({ where: { id }, data: { shelfTags: prepared.tags } });
   return count > 0 ? { ok: true } : { error: "That book is no longer on your TBR" };
