@@ -418,6 +418,9 @@ model ReadingEntry {
   // format. See src/lib/formatProgressFields.ts.
   progress          ReadingProgress[]
 
+  // Reading sessions timed or added on the entry's page (issue #110).
+  sessions          ReadingSession[]
+
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
@@ -457,6 +460,30 @@ model ReadingProgress {
   updatedAt DateTime       @updatedAt
 
   @@unique([entryId, format])
+}
+
+// One stretch of reading on a reading tracker entry (issue #110), timed
+// with the timer on the entry's page or added afterwards by hand. endedAt is
+// null while the timer runs, and at most one session runs at a time (see
+// src/lib/readingTimer.ts). seconds is the time read, set when the timer
+// stops (null while it runs). day is the calendar day the session counts
+// for (YYYY-MM-DD) in timeZone, the browser's IANA time zone when it was
+// started, so the Reading days page groups sessions by the owner's own days.
+model ReadingSession {
+  id        String         @id @default(cuid())
+  entryId   String
+  entry     ReadingEntry   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  format    ProgressFormat
+  startedAt DateTime
+  endedAt   DateTime?
+  seconds   Int?
+  day       String
+  timeZone  String
+  createdAt DateTime       @default(now())
+
+  @@index([endedAt])
+  @@index([day])
+  @@index([entryId, startedAt])
 }
 
 // What kind of book a reading tracker entry is, for the diversity stats.
