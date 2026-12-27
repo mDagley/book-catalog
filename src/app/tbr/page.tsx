@@ -302,6 +302,9 @@ export default async function TbrGapPage({
           <Link href="/tbr/coming-soon" className="text-sm text-link underline">
             Coming soon
           </Link>
+          <Link href="/up-next" className="text-sm text-link underline">
+            Up next (short list)
+          </Link>
           <RecomputeOwnershipButton />
           <RunPriceTrackingButton />
           <Link href={toggleFilterHref} className="text-sm text-link underline">

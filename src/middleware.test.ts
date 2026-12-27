@@ -105,6 +105,32 @@ describe("middleware without a session", () => {
     }
   });
 
+  it("opens the login page for reads only", async () => {
+    const read = await middleware(request("/login"));
+    expect(isLoginRedirect(read)).toBe(false);
+    expect(read.headers.get("x-middleware-next")).toBe("1");
+
+    // A plain post goes back to the login form as a GET (303), never
+    // through to the page.
+    const post = await middleware(request("/login", { method: "POST" }));
+    expect(isLoginRedirect(post)).toBe(true);
+    expect(post.status).toBe(303);
+
+    // A server-action call is refused outright: fetch keeps the Next-Action
+    // header across redirects, so a redirect would loop.
+    for (const method of ["POST", "GET"]) {
+      const response = await middleware(
+        request("/login", { method, headers: { "Next-Action": "0123456789abcdef" } }),
+      );
+      expect(response.status, `${method} with Next-Action`).toBe(401);
+      expect(response.headers.get("x-middleware-next")).toBeNull();
+    }
+
+    // The login API itself still takes its POST.
+    const api = await middleware(request("/api/login", { method: "POST" }));
+    expect(isLoginRedirect(api)).toBe(false);
+  });
+
   it.each([
     "/shelfx",
     "/shelf/tbr/new",

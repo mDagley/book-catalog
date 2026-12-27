@@ -680,8 +680,47 @@ export async function mergeBooksData(
     }
   }
 
+  // Seasonal shelf and short list places (see below); none when there is
+  // nothing to merge.
+  const shelfPlaceMerge =
+    mergeIds.length === 0
+      ? []
+      : [
+          // Seasonal shelf and short list places follow the merged-away books to
+          // the kept one. A shelf holds a book once, so first lock every shelf
+          // that holds one of these books (an Add or Move there waits, see
+          // lockShelf in src/lib/curatedShelves.ts), then drop the places that
+          // would repeat the kept book: the kept book's own place stays, or else
+          // the one nearest the top of the list.
+          prisma.$queryRaw`
+            SELECT "id" FROM "CuratedShelf"
+            WHERE "id" IN (SELECT "shelfId" FROM "CuratedShelfItem" WHERE "bookId" IN (${Prisma.join([keepId, ...mergeIds])}))
+            ORDER BY "id" FOR UPDATE`,
+          prisma.$executeRaw`
+            DELETE FROM "CuratedShelfItem" AS m
+            WHERE m."bookId" IN (${Prisma.join(mergeIds)})
+              AND EXISTS (
+                SELECT 1 FROM "CuratedShelfItem" AS k
+                WHERE k."shelfId" = m."shelfId" AND k."bookId" = ${keepId}
+              )`,
+          prisma.$executeRaw`
+            DELETE FROM "CuratedShelfItem" AS m
+            WHERE m."bookId" IN (${Prisma.join(mergeIds)})
+              AND EXISTS (
+                SELECT 1 FROM "CuratedShelfItem" AS o
+                WHERE o."shelfId" = m."shelfId"
+                  AND o."bookId" IN (${Prisma.join(mergeIds)})
+                  AND (o."position", o."id") < (m."position", m."id")
+              )`,
+        ];
+
   await prisma.$transaction([
     ...carryIsbns,
+    ...shelfPlaceMerge,
+    prisma.curatedShelfItem.updateMany({
+      where: { bookId: { in: mergeIds } },
+      data: { bookId: keepId },
+    }),
     prisma.physicalCopy.updateMany({
       where: { bookId: { in: mergeIds } },
       data: { bookId: keepId },

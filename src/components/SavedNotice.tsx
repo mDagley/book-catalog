@@ -89,6 +89,24 @@ export const SAVED_MESSAGES = {
   "bookshelf-decor": "Saved. The bookshelf decor was updated.",
   "bookshelf-shuffled": "Saved. The decor was shuffled into a new arrangement.",
   "bookshelf-cleared": "Saved. All the decor was taken off the shelf.",
+  // Seasonal shelves and the short list (issue #113).
+  "shelf-created": "Saved. The new shelf is ready. Use the search on its page to add books.",
+  "shelf-updated": "Saved. The shelf's name, season and description were updated.",
+  "shelf-invalid":
+    "Nothing was saved. A shelf needs a name of 80 characters or fewer, and a description of 500 or fewer.",
+  "shelf-deleted":
+    "Deleted. The shelf was removed. Its books are still in your catalog, TBR and reading tracker.",
+  "shelf-not-found": "Nothing was changed. That shelf was already gone.",
+  "shelf-book-added":
+    "Added. The book is on this list. Your catalog, TBR and reading tracker were not changed.",
+  "shelf-book-removed":
+    "Removed. The book was taken off this list. It is still in your catalog, TBR or reading tracker.",
+  "shelf-book-moved": "Saved. The order of this list was updated.",
+  "shelf-book-gone": "Nothing was changed. That book was already off this list.",
+  "shelf-book-duplicate": "Nothing was added. That book is already on this list.",
+  "shelf-book-not-found": "Nothing was added. That book is no longer in the app.",
+  "short-list-full":
+    "Nothing was added. Your short list already holds 10 books. Take one off to make room.",
 } as const;
 
 export type SavedCode = keyof typeof SAVED_MESSAGES;

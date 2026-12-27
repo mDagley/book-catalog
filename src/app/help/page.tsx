@@ -24,6 +24,8 @@ import {
   PROGRESS_UNIT_LABELS,
   PROGRESS_UNITS_BY_FORMAT,
 } from "@/lib/formatProgressFields";
+import { SHORT_LIST_LIMIT } from "@/lib/curatedShelves";
+import { SHELF_FIELD_HINTS } from "@/components/ShelfDetailsFields";
 
 export const metadata: Metadata = {
   title: "How to use this site · Book Catalog",
@@ -559,6 +561,45 @@ export default function HelpPage() {
         </ul>
       </section>
 
+      <section className={sectionClass} aria-labelledby="shelves">
+        <h2 id="shelves" className={h2Class}>
+          Seasonal shelves and the Up next short list
+        </h2>
+        <p>
+          Both are lists the owner fills by hand with books already in the app: catalog books, TBR
+          books and reading tracker entries. Putting a book on one, or taking it off, never changes the
+          book anywhere else.
+        </p>
+        <ul className={listClass}>
+          <li>
+            <Link href="/up-next" className="text-link underline">/up-next</Link> is the short list: the
+            next few books the owner means to read, in order. It holds up to {SHORT_LIST_LIMIT} books;
+            Add is refused once it&apos;s full. A book marked Read or Did Not Finish shows a
+            &quot;Finished&quot; sticker as a hint to take it off.
+          </li>
+          <li>
+            <Link href="/seasonal" className="text-link underline">/seasonal</Link> lists the seasonal
+            shelves, the current season&apos;s first, with a <strong>Make shelf</strong> form below.
+            Each shelf has its own page at /seasonal/&lt;id&gt;, with &quot;Rename or delete this
+            shelf&quot; at the bottom.
+          </li>
+          <li>
+            To add a book on either page, type a title or author in the &quot;Add a book&quot; search
+            and press <strong>Search</strong>. Matches are grouped by where they are (catalog, TBR,
+            reading tracker); press the <strong>Add</strong> button beside one. Each book on a list has
+            Move up, Move down and &quot;Take off this list&quot; buttons.
+          </li>
+        </ul>
+        <p className="font-medium text-foreground-strong">Make shelf fields</p>
+        <FieldList
+          fields={[
+            { name: "name", label: "Name", hint: SHELF_FIELD_HINTS.name },
+            { name: "season", label: "Season", hint: SHELF_FIELD_HINTS.season },
+            { name: "description", label: "Description", hint: SHELF_FIELD_HINTS.description },
+          ]}
+        />
+      </section>
+
       <section className={sectionClass} aria-labelledby="download-lists">
         <h2 id="download-lists" className={h2Class}>
           Download the whole catalog, TBR or reading tracker
@@ -659,7 +700,7 @@ export default function HelpPage() {
         <ul className={listClass}>
           <li>
             Delete buttons, including &quot;Delete this preorder&quot;, &quot;Delete from the
-            reading tracker&quot; and the TBR page&apos;s &quot;Remove&quot; buttons. Deleting a book&apos;s last
+            reading tracker&quot;, &quot;Delete this shelf&quot; and the TBR page&apos;s &quot;Remove&quot; buttons. Deleting a book&apos;s last
             copy removes the book.
           </li>
           <li>Ordering or paying for a book. The site only records a preorder after the owner orders it.</li>
