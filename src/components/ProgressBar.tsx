@@ -18,7 +18,7 @@ export function ProgressLine({ progress }: { progress: ProgressRecord }) {
           aria-label={words}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(percent)}
+          aria-valuenow={percent}
           className="mt-1 h-2 w-full overflow-hidden rounded-full border border-perforation bg-surface"
         >
           <div className="h-full rounded-full bg-accent-strong" style={{ width: `${percent}%` }} />

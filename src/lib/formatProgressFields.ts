@@ -199,7 +199,8 @@ export interface ProgressRecord {
 export function progressPercent(progress: ProgressRecord): number | null {
   if (progress.unit === "PERCENT") return Math.min(100, Math.max(0, progress.position));
   if (progress.total === null || progress.total <= 0) return null;
-  return Math.min(100, Math.max(0, (progress.position / progress.total) * 100));
+  // Multiply first: 29 / 100 * 100 is 28.999... in floating point.
+  return Math.min(100, Math.max(0, (progress.position * 100) / progress.total));
 }
 
 // A percent in words, rounded down to a whole number so 99.6% never reads

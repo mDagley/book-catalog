@@ -146,6 +146,13 @@ describe("progress in words", () => {
     expect(describeProgress({ format: "PRINT", unit: "PAGES", position: 349, total: 350 })).toBe(
       "Page 349 of 350 (99%)",
     );
+    // 29 / 100 * 100 is 28.999... in floating point.
+    expect(describeProgress({ format: "PRINT", unit: "PAGES", position: 29, total: 100 })).toBe(
+      "Page 29 of 100 (29%)",
+    );
+    expect(describeProgress({ format: "PRINT", unit: "PAGES", position: 57, total: 100 })).toBe(
+      "Page 57 of 100 (57%)",
+    );
     expect(describeProgress({ format: "PRINT", unit: "PAGES", position: 1, total: 500 })).toBe(
       "Page 1 of 500 (under 1%)",
     );
