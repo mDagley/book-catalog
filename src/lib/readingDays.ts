@@ -139,7 +139,9 @@ function longest(runs: Run[]): Run | null {
 }
 
 export function summarizeReadingDays(dayTotals: DayTotal[], today: string): ReadingDaysSummary {
-  const totals = mergeDayTotals(dayTotals);
+  // A day after today (an added session dated tomorrow, or a clock a little
+  // ahead) counts once today reaches it, never before.
+  const totals = mergeDayTotals(dayTotals).filter((t) => t.day <= today);
   const days = totals.map((t) => t.day);
 
   const dayRuns = runsOf(days, 1);
@@ -160,7 +162,6 @@ export function summarizeReadingDays(dayTotals: DayTotal[], today: string): Read
   let daysThisMonth = 0;
   let secondsThisMonth = 0;
   for (const { day, seconds } of totals) {
-    if (day > today) continue;
     if (day >= thisWeek) {
       daysThisWeek += 1;
       secondsThisWeek += seconds;
@@ -184,6 +185,33 @@ export function summarizeReadingDays(dayTotals: DayTotal[], today: string): Read
     daysThisMonth,
     secondsThisMonth,
   };
+}
+
+export interface TimeSpan {
+  start: Date;
+  end: Date;
+}
+
+// Seconds of `span` that the other spans cover, counting time covered by
+// two of them only once.
+export function overlapSeconds(span: TimeSpan, others: TimeSpan[]): number {
+  const start = span.start.getTime();
+  const end = span.end.getTime();
+  if (!(end > start)) return 0;
+  const clipped = others
+    .map((o) => [Math.max(start, o.start.getTime()), Math.min(end, o.end.getTime())] as const)
+    .filter(([a, b]) => b > a)
+    .sort((x, y) => x[0] - y[0]);
+  let covered = 0;
+  let reach = start;
+  for (const [a, b] of clipped) {
+    const from = Math.max(a, reach);
+    if (b > from) {
+      covered += b - from;
+      reach = b;
+    }
+  }
+  return Math.floor(covered / 1000);
 }
 
 export interface CalendarDay {

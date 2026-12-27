@@ -427,8 +427,9 @@ export default function HelpPage() {
           <code>/reading/days</code> shows every day with reading: timed and added sessions plus
           Audiobookshelf listening. It shows days and time read this week and this month, how many days
           and weeks in a row you&apos;ve read lately, a calendar of the last 12 weeks, your longest runs,
-          and recent sessions. Today not read yet never ends a run. Days follow the time zone of the
-          browser the timer was started in.
+          and recent sessions. Today not read yet never ends a run. Days, Audiobookshelf listening
+          included, follow the time zone of the browser the timer was last started in. Time timed on a
+          book while Audiobookshelf was also logging that book counts once.
         </p>
       </section>
 

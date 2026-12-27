@@ -10,6 +10,7 @@ import {
   startTimer,
   stopTimer,
   stoppedSeconds,
+  TIMER_GONE_ERROR,
 } from "@/lib/readingTimer";
 
 // Titles unique to this file, so nothing here collides with other test files'
@@ -51,10 +52,11 @@ describe("the reading timer", () => {
       error: "The timer is already running. Stop it before starting another.",
     });
 
-    const stopped = await stopTimer("", at("2026-12-27T03:42:30Z"));
+    const id = (started as { id: string }).id;
+    const stopped = await stopTimer(id, "", at("2026-12-27T03:42:30Z"));
     expect(stopped).toMatchObject({ ok: true, entryId: a.id, format: "AUDIOBOOK", seconds: 42 * 60 + 30 });
     expect(await getRunningTimer()).toBeNull();
-    expect(await stopTimer("")).toEqual({ error: "The timer isn't running" });
+    expect(await stopTimer(id, "")).toEqual({ error: TIMER_GONE_ERROR });
 
     // Now another book can be timed.
     expect(await startTimer(b.id, "PRINT", "America/Chicago")).toMatchObject({ ok: true });
@@ -62,13 +64,16 @@ describe("the reading timer", () => {
 
   it("uses a typed time when given, and asks for one after a forgotten timer", async () => {
     const a = await entry();
-    await startTimer(a.id, "PRINT", "UTC", at("2026-12-26T08:00:00Z"));
+    const { id } = (await startTimer(a.id, "PRINT", "UTC", at("2026-12-26T08:00:00Z"))) as { id: string };
     // 20 hours later: left on by mistake.
-    expect(await stopTimer("", at("2026-12-27T04:00:00Z"))).toEqual({
+    expect(await stopTimer(id, "", at("2026-12-27T04:00:00Z"))).toEqual({
       error: expect.stringMatching(/probably left on/),
     });
     expect(await getRunningTimer()).not.toBeNull();
-    expect(await stopTimer("1:15", at("2026-12-27T04:00:00Z"))).toMatchObject({ ok: true, seconds: 75 * 60 });
+    expect(await stopTimer(id, "1:15", at("2026-12-27T04:00:00Z"))).toMatchObject({
+      ok: true,
+      seconds: 75 * 60,
+    });
   });
 
   it("refuses a bad time read", () => {
@@ -81,9 +86,10 @@ describe("the reading timer", () => {
 
   it("discards a timer without saving time", async () => {
     const a = await entry();
-    await startTimer(a.id, "EBOOK", "UTC");
-    expect(await discardTimer()).toBe(true);
-    expect(await discardTimer()).toBe(false);
+    const { id } = (await startTimer(a.id, "EBOOK", "UTC")) as { id: string };
+    expect(await discardTimer("")).toBe(false);
+    expect(await discardTimer(id)).toBe(true);
+    expect(await discardTimer(id)).toBe(false);
     expect((await listEntrySessions(a.id)).count).toBe(0);
   });
 
@@ -100,8 +106,8 @@ describe("the reading timer", () => {
 
   it("never changes the book's status or progress", async () => {
     const a = await entry();
-    await startTimer(a.id, "PRINT", "UTC");
-    await stopTimer("30m");
+    const { id } = (await startTimer(a.id, "PRINT", "UTC")) as { id: string };
+    await stopTimer(id, "30m");
     const after = await prisma.readingEntry.findUniqueOrThrow({
       where: { id: a.id },
       include: { progress: true },
@@ -186,8 +192,61 @@ describe("loadReadingDayTotals", () => {
     });
     await startTimer(a.id, "PRINT", "UTC", at("2026-12-21T10:00:00Z"));
 
-    const totals = await loadReadingDayTotals();
+    const totals = await loadReadingDayTotals("UTC");
     expect(totals.find((t) => t.day === "2026-12-20")?.seconds).toBeGreaterThanOrEqual(45 * 60);
     expect(totals.find((t) => t.day === "2026-12-21")).toBeUndefined();
+  });
+
+  it("files listening by the reader's own day, not Audiobookshelf's", async () => {
+    await prisma.listeningSession.create({
+      data: {
+        id: `${ABS_ITEM}-tz`,
+        absItemId: ABS_ITEM,
+        // Audiobookshelf (on UTC) filed it under Dec 27; in Chicago it was Dec 26.
+        day: "2026-12-27",
+        startedAt: at("2026-12-27T03:00:00Z"),
+        endedAt: at("2026-12-27T03:20:00Z"),
+        secondsListened: 1200,
+        startPosition: 0,
+        endPosition: 1200,
+      },
+    });
+    const totals = await loadReadingDayTotals("America/Chicago");
+    expect(totals.find((t) => t.day === "2026-12-26")?.seconds).toBeGreaterThanOrEqual(1200);
+    expect(totals.find((t) => t.day === "2026-12-27")).toBeUndefined();
+  });
+
+  it("counts time once when a timed audiobook session overlaps Audiobookshelf listening", async () => {
+    const book = await prisma.book.create({ data: { title: `${PREFIX} Linked Book` } });
+    await prisma.audiobookCopy.create({ data: { bookId: book.id, absItemId: ABS_ITEM } });
+    const a = await prisma.readingEntry.create({
+      data: { title: `${PREFIX} Linked`, status: "READING", bookId: book.id },
+    });
+    try {
+      // Timed 19:00-20:00; Audiobookshelf logged 19:30-20:15 on the same copy.
+      const { id } = (await startTimer(a.id, "AUDIOBOOK", "UTC", at("2026-12-15T19:00:00Z"))) as {
+        id: string;
+      };
+      await stopTimer(id, "", at("2026-12-15T20:00:00Z"));
+      await prisma.listeningSession.create({
+        data: {
+          id: `${ABS_ITEM}-overlap`,
+          absItemId: ABS_ITEM,
+          day: "2026-12-15",
+          startedAt: at("2026-12-15T19:30:00Z"),
+          endedAt: at("2026-12-15T20:15:00Z"),
+          secondsListened: 45 * 60,
+          startPosition: 0,
+          endPosition: 2700,
+        },
+      });
+      const totals = await loadReadingDayTotals("UTC");
+      // 30 minutes timed alone plus 45 listened, not 60 + 45.
+      expect(totals.find((t) => t.day === "2026-12-15")?.seconds).toBe(75 * 60);
+    } finally {
+      await prisma.readingEntry.delete({ where: { id: a.id } });
+      await prisma.audiobookCopy.deleteMany({ where: { absItemId: ABS_ITEM } });
+      await prisma.book.delete({ where: { id: book.id } });
+    }
   });
 });

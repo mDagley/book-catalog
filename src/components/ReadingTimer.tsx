@@ -100,10 +100,13 @@ export function StartTimerForm({
 // session format's progress.
 export function StopTimerForm({
   action,
+  sessionId,
   format,
   progressDefaults,
 }: {
   action: (state: StopTimerFormState, formData: FormData) => Promise<StopTimerFormState>;
+  // The timer this page shows, so the form never stops a newer one.
+  sessionId: string;
   format: ProgressFormatValue;
   progressDefaults: ProgressInput;
 }) {
@@ -111,6 +114,7 @@ export function StopTimerForm({
   const progress = state.progress ?? progressDefaults;
   return (
     <form key={JSON.stringify(state)} action={formAction} className="space-y-4">
+      <input type="hidden" name="sessionId" value={sessionId} />
       <div>
         <label htmlFor="timer-time-read" className="block text-sm font-medium text-foreground">
           Time read

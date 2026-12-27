@@ -10,7 +10,9 @@ import {
   getRunningTimer,
   startTimer,
   stopTimer,
+  TIMER_GONE_ERROR,
 } from "@/lib/readingTimer";
+import { prisma } from "@/lib/prisma";
 import { saveFormatProgress } from "@/lib/formatProgress";
 import { parseProgressInput, type ProgressInput } from "@/lib/formatProgressFields";
 
@@ -51,6 +53,7 @@ export async function stopReadingTimer(
   _prev: StopTimerFormState,
   formData: FormData,
 ): Promise<StopTimerFormState> {
+  const sessionId = stringField(formData, "sessionId");
   const timeRead = stringField(formData, "timeRead");
   const progress: ProgressInput = {
     format: stringField(formData, "format"),
@@ -62,13 +65,18 @@ export async function stopReadingTimer(
   if (withProgress) {
     // Progress is always for the running session's own format, whatever the
     // form sent.
-    const running = await getRunningTimer();
-    if (!running) return { error: "The timer isn't running", timeRead, progress };
+    const running = sessionId
+      ? await prisma.readingSession.findFirst({
+          where: { id: sessionId, endedAt: null },
+          select: { format: true },
+        })
+      : null;
+    if (!running) return { error: TIMER_GONE_ERROR, timeRead, progress };
     const parsed = parseProgressInput({ ...progress, format: running.format });
     if ("error" in parsed) return { error: parsed.error, timeRead, progress };
   }
 
-  const stopped = await stopTimer(timeRead);
+  const stopped = await stopTimer(sessionId, timeRead);
   if ("error" in stopped) return { error: stopped.error, timeRead, progress };
 
   let code = "timer-stopped";
@@ -80,8 +88,8 @@ export async function stopReadingTimer(
   redirect(`/reading/${stopped.entryId || entryId}?saved=${code}`);
 }
 
-export async function discardReadingTimer(entryId: string, _formData: FormData): Promise<void> {
-  const discarded = await discardTimer();
+export async function discardReadingTimer(entryId: string, formData: FormData): Promise<void> {
+  const discarded = await discardTimer(stringField(formData, "sessionId"));
   revalidateTimerPages(entryId);
   redirect(`/reading/${entryId}?saved=${discarded ? "timer-discarded" : "timer-not-running"}`);
 }

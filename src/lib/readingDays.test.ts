@@ -9,6 +9,7 @@ import {
   isDay,
   isTimeZone,
   mergeDayTotals,
+  overlapSeconds,
   readingLevel,
   summarizeReadingDays,
   weekStartOf,
@@ -149,5 +150,29 @@ describe("calendarWeeks", () => {
     expect(readingLevel(30)).toBe(1);
     expect(readingLevel(20 * 60)).toBe(2);
     expect(readingLevel(45 * 60)).toBe(3);
+  });
+});
+
+describe("future days and overlaps", () => {
+  it("leaves a day after today out of runs and history", () => {
+    const s = summarizeReadingDays([d("2026-12-26"), d("2026-12-28")], "2026-12-27");
+    expect(s.lastDay).toBe("2026-12-26");
+    expect(s.totalDays).toBe(1);
+    expect(describeCurrentDays(s)).toBe("You read yesterday.");
+  });
+
+  it("counts overlapping time once", () => {
+    const t = (iso: string) => new Date(`2026-12-15T${iso}:00Z`);
+    const span = { start: t("19:00"), end: t("20:00") };
+    expect(overlapSeconds(span, [])).toBe(0);
+    expect(overlapSeconds(span, [{ start: t("19:30"), end: t("20:15") }])).toBe(30 * 60);
+    expect(
+      overlapSeconds(span, [
+        { start: t("18:00"), end: t("19:10") },
+        { start: t("19:05"), end: t("19:20") },
+        { start: t("19:50"), end: t("19:55") },
+      ]),
+    ).toBe(25 * 60);
+    expect(overlapSeconds({ start: t("19:00"), end: t("19:00") }, [span])).toBe(0);
   });
 });

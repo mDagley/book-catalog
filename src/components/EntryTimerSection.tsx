@@ -129,10 +129,12 @@ export function EntryTimerSection({
           )}
           <StopTimerForm
             action={stopReadingTimer.bind(null, entryId)}
+            sessionId={runningHere.id}
             format={runningHere.format}
             progressDefaults={stopDefaults}
           />
           <form action={discardReadingTimer.bind(null, entryId)}>
+            <input type="hidden" name="sessionId" value={runningHere.id} />
             <button type="submit" className="text-xs text-link underline">
               Discard this timer without saving any time
             </button>

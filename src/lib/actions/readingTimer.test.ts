@@ -27,12 +27,19 @@ function form(fields: Record<string, string>): FormData {
 describe("stopReadingTimer", () => {
   it("stops the timer and saves the session format's progress", async () => {
     const e = await prisma.readingEntry.create({ data: { title: `${PREFIX} A`, status: "READING" } });
-    await startTimer(e.id, "AUDIOBOOK", "UTC");
+    const { id } = (await startTimer(e.id, "AUDIOBOOK", "UTC")) as { id: string };
     // The form's format is ignored: progress goes to the session's format.
     await stopReadingTimer(
       e.id,
       {},
-      form({ timeRead: "40m", format: "PRINT", unit: "MINUTES", position: "3:10", total: "9:00" }),
+      form({
+        sessionId: id,
+        timeRead: "40m",
+        format: "PRINT",
+        unit: "MINUTES",
+        position: "3:10",
+        total: "9:00",
+      }),
     );
     expect(redirect).toHaveBeenCalledWith(`/reading/${e.id}?saved=timer-stopped-progress`);
     expect(await getRunningTimer()).toBeNull();
@@ -44,11 +51,11 @@ describe("stopReadingTimer", () => {
 
   it("leaves progress alone when how far you are is blank", async () => {
     const e = await prisma.readingEntry.create({ data: { title: `${PREFIX} B`, status: "READING" } });
-    await startTimer(e.id, "PRINT", "UTC");
+    const { id } = (await startTimer(e.id, "PRINT", "UTC")) as { id: string };
     await stopReadingTimer(
       e.id,
       {},
-      form({ timeRead: "", format: "PRINT", unit: "PAGES", position: "", total: "300" }),
+      form({ sessionId: id, timeRead: "", format: "PRINT", unit: "PAGES", position: "", total: "300" }),
     );
     expect(redirect).toHaveBeenCalledWith(`/reading/${e.id}?saved=timer-stopped`);
     expect(await prisma.readingProgress.count({ where: { entryId: e.id } })).toBe(0);
@@ -56,15 +63,33 @@ describe("stopReadingTimer", () => {
 
   it("keeps the timer running when the progress has a mistake", async () => {
     const e = await prisma.readingEntry.create({ data: { title: `${PREFIX} C`, status: "READING" } });
-    await startTimer(e.id, "PRINT", "UTC");
+    const { id } = (await startTimer(e.id, "PRINT", "UTC")) as { id: string };
     const state = await stopReadingTimer(
       e.id,
       {},
-      form({ timeRead: "20m", format: "PRINT", unit: "PAGES", position: "400", total: "300" }),
+      form({ sessionId: id, timeRead: "20m", format: "PRINT", unit: "PAGES", position: "400", total: "300" }),
     );
     expect(state.error).toBe("Page can't be past the page count");
     expect(state.timeRead).toBe("20m");
     expect(redirect).not.toHaveBeenCalled();
     expect(await getRunningTimer()).not.toBeNull();
+  });
+
+  it("never stops a newer timer from a stop form left open on an earlier one", async () => {
+    const e = await prisma.readingEntry.create({ data: { title: `${PREFIX} D`, status: "READING" } });
+    const first = (await startTimer(e.id, "PRINT", "UTC")) as { id: string };
+    await prisma.readingSession.update({
+      where: { id: first.id },
+      data: { endedAt: new Date(), seconds: 60 },
+    });
+    const second = (await startTimer(e.id, "PRINT", "UTC")) as { id: string };
+    const state = await stopReadingTimer(
+      e.id,
+      {},
+      form({ sessionId: first.id, timeRead: "", format: "PRINT", unit: "PAGES", position: "12", total: "" }),
+    );
+    expect(state.error).toMatch(/already stopped/);
+    expect((await getRunningTimer())?.id).toBe(second.id);
+    expect(await prisma.readingProgress.count({ where: { entryId: e.id } })).toBe(0);
   });
 });

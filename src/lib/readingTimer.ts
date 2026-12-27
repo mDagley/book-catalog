@@ -1,6 +1,15 @@
 import { prisma } from "@/lib/prisma";
 import { isProgressFormat, parseDuration, type ProgressFormatValue } from "@/lib/formatProgressFields";
-import { addDays, dayInZone, isDay, isTimeZone, mergeDayTotals, type DayTotal } from "@/lib/readingDays";
+import {
+  addDays,
+  dayInZone,
+  isDay,
+  isTimeZone,
+  mergeDayTotals,
+  overlapSeconds,
+  type DayTotal,
+  type TimeSpan,
+} from "@/lib/readingDays";
 
 // The reading timer and reading sessions (issue #110). A session is started
 // with the timer on a reading tracker entry's page and stopped there, or
@@ -99,14 +108,21 @@ export function stoppedSeconds(
   return { seconds: minutes * 60 };
 }
 
-// Stops the running timer, saving the time read. `timeRead` may be blank
-// to use the time the timer ran.
+export const TIMER_GONE_ERROR =
+  "That timer was already stopped, maybe on another device. Nothing was changed. Refresh the page to see where things stand.";
+
+// Stops the running timer, saving the time read. `sessionId` is the timer
+// the page showed, so a stop form left open from an earlier timer never
+// stops a newer one. `timeRead` may be blank to use the time the timer ran.
 export async function stopTimer(
+  sessionId: string,
   timeRead: string,
   now: Date = new Date(),
 ): Promise<TimerResult<{ id: string; entryId: string; format: ProgressFormatValue; seconds: number }>> {
-  const running = await prisma.readingSession.findFirst({ where: { endedAt: null } });
-  if (!running) return { error: "The timer isn't running" };
+  const running = sessionId
+    ? await prisma.readingSession.findFirst({ where: { id: sessionId, endedAt: null } })
+    : null;
+  if (!running) return { error: TIMER_GONE_ERROR };
   const result = stoppedSeconds(running.startedAt, timeRead, now);
   if ("error" in result) return result;
   // Only a still-running session is stopped, in case it was stopped or
@@ -115,7 +131,7 @@ export async function stopTimer(
     where: { id: running.id, endedAt: null },
     data: { endedAt: now, seconds: result.seconds },
   });
-  if (count === 0) return { error: "The timer isn't running" };
+  if (count === 0) return { error: TIMER_GONE_ERROR };
   return {
     ok: true,
     id: running.id,
@@ -125,10 +141,11 @@ export async function stopTimer(
   };
 }
 
-// Throws the running timer away without saving any time. Returns false when
-// no timer was running.
-export async function discardTimer(): Promise<boolean> {
-  const { count } = await prisma.readingSession.deleteMany({ where: { endedAt: null } });
+// Throws the timer the page showed away without saving any time. Returns
+// false when that timer was no longer running.
+export async function discardTimer(sessionId: string): Promise<boolean> {
+  if (!sessionId) return false;
+  const { count } = await prisma.readingSession.deleteMany({ where: { id: sessionId, endedAt: null } });
   return count > 0;
 }
 
@@ -203,20 +220,57 @@ export async function listEntrySessions(entryId: string, take = 10) {
   return { sessions, totalSeconds: totals._sum.seconds ?? 0, count: totals._count };
 }
 
-// Every day with reading: timed and added sessions, plus Audiobookshelf
-// listening sessions (already filed by day there), with the time each day.
-export async function loadReadingDayTotals(): Promise<DayTotal[]> {
+// Every day with reading, with the time each day, in `timeZone`: timed and
+// added sessions, plus Audiobookshelf listening. Listening is filed by the
+// day it started in `timeZone`, not by Audiobookshelf's own day, so both
+// kinds of session share the owner's days. Time timed on a book while
+// Audiobookshelf was also logging that book's linked copy is counted once:
+// the overlap comes off the timed session.
+export async function loadReadingDayTotals(timeZone: string): Promise<DayTotal[]> {
   const [timed, listened] = await Promise.all([
-    prisma.readingSession.groupBy({
-      by: ["day"],
+    prisma.readingSession.findMany({
       where: { endedAt: { not: null } },
-      _sum: { seconds: true },
+      select: {
+        day: true,
+        startedAt: true,
+        endedAt: true,
+        seconds: true,
+        entry: {
+          select: {
+            book: {
+              select: {
+                audiobookCopies: { select: { absItemId: true } },
+                ebookCopies: { select: { absItemId: true } },
+              },
+            },
+          },
+        },
+      },
     }),
-    prisma.listeningSession.groupBy({ by: ["day"], _sum: { secondsListened: true } }),
+    prisma.listeningSession.findMany({
+      select: { absItemId: true, startedAt: true, endedAt: true, secondsListened: true },
+    }),
   ]);
+
+  const listenedByItem = new Map<string, TimeSpan[]>();
+  for (const l of listened) {
+    const spans = listenedByItem.get(l.absItemId) ?? [];
+    spans.push({ start: l.startedAt, end: l.endedAt });
+    listenedByItem.set(l.absItemId, spans);
+  }
+
+  const timedTotals = timed.map((t) => {
+    const book = t.entry.book;
+    const itemIds = book ? [...book.audiobookCopies, ...book.ebookCopies].map((c) => c.absItemId) : [];
+    const spans = itemIds.flatMap((id) => listenedByItem.get(id) ?? []);
+    const overlap =
+      t.endedAt && spans.length > 0 ? overlapSeconds({ start: t.startedAt, end: t.endedAt }, spans) : 0;
+    return { day: t.day, seconds: Math.max(0, (t.seconds ?? 0) - overlap) };
+  });
+
   return mergeDayTotals(
-    timed.map((row) => ({ day: row.day, seconds: row._sum.seconds ?? 0 })),
-    listened.map((row) => ({ day: row.day, seconds: row._sum.secondsListened ?? 0 })),
+    timedTotals,
+    listened.map((l) => ({ day: dayInZone(l.startedAt, timeZone), seconds: l.secondsListened })),
   );
 }
 

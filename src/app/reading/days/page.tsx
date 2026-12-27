@@ -51,9 +51,9 @@ export default async function ReadingDaysPage({
   searchParams: Promise<{ saved?: string }>;
 }) {
   const { saved } = await searchParams;
-  const [dayTotals, zone, recent, running] = await Promise.all([
-    loadReadingDayTotals(),
-    readingTimeZone(),
+  const zone = await readingTimeZone();
+  const [dayTotals, recent, running] = await Promise.all([
+    loadReadingDayTotals(zone),
     listRecentSessions(),
     getRunningTimer(),
   ]);
