@@ -265,6 +265,159 @@
 .sticker-button:active:not(:disabled) {
   transform: translateY(0);
 }
+
+/* ---------- The decoratable bookshelf (/bookshelf, issue #107) ----------
+   Books stand as spines on rows of shelves, with decor pieces between
+   them. The rows are one wrapping flex line of equal-height slots, and the
+   planks are a background that repeats every slot height, so the shelves
+   line up with however many spines fit across the screen. */
+.bookshelf {
+  --shelf-row: 11rem;
+  --shelf-plank: 14px;
+  border: 10px solid var(--shelf-frame);
+  border-bottom-width: 16px;
+  border-radius: 1rem;
+  background: var(--shelf-back);
+  padding: 0 0.75rem;
+  box-shadow: var(--paper-shadow), inset 0 6px 12px -8px rgba(74, 63, 69, 0.35);
+}
+.bookshelf-honey {
+  --shelf-frame: #c99a6e;
+  --shelf-plank-face: #d9ad7c;
+  --shelf-plank-top: #ebcb9f;
+  --shelf-back: #f6e6d2;
+}
+.bookshelf-white {
+  --shelf-frame: #e6ddd3;
+  --shelf-plank-face: #f1ebe4;
+  --shelf-plank-top: #ffffff;
+  --shelf-back: #fdfaf6;
+}
+.bookshelf-aqua {
+  --shelf-frame: #7cc4bf;
+  --shelf-plank-face: #9fd8d4;
+  --shelf-plank-top: #c8ece9;
+  --shelf-back: #eaf7f6;
+}
+.bookshelf-pink {
+  --shelf-frame: #e9a9c0;
+  --shelf-plank-face: #f4c3d4;
+  --shelf-plank-top: #fbdde8;
+  --shelf-back: #fdf0f4;
+}
+.bookshelf-rows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 2px;
+  row-gap: 0;
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(var(--shelf-row) - var(--shelf-plank)),
+    var(--shelf-plank-top) calc(var(--shelf-row) - var(--shelf-plank)),
+    var(--shelf-plank-top) calc(var(--shelf-row) - var(--shelf-plank) + 4px),
+    var(--shelf-plank-face) calc(var(--shelf-row) - var(--shelf-plank) + 4px),
+    var(--shelf-plank-face) calc(var(--shelf-row) - 2px),
+    rgba(74, 63, 69, 0.18) calc(var(--shelf-row) - 2px)
+  );
+  background-size: 100% var(--shelf-row);
+}
+.shelf-slot {
+  display: flex;
+  align-items: flex-end;
+  height: var(--shelf-row);
+  padding: 0.9rem 0 var(--shelf-plank);
+}
+.shelf-decor {
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
+}
+.shelf-decor svg {
+  height: 6.25rem;
+  width: 5rem;
+}
+.spine {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  border: 1.5px solid rgba(74, 63, 69, 0.4);
+  border-bottom: none;
+  border-radius: 4px 4px 1px 1px;
+  background-color: var(--spine);
+  box-shadow: inset -3px 0 0 rgba(255, 255, 255, 0.45), inset 3px 0 0 rgba(74, 63, 69, 0.06);
+  color: var(--foreground-strong);
+  text-decoration: none;
+  transition: transform 180ms ease;
+}
+.spine:hover,
+.spine:focus-visible {
+  transform: translateY(-5px);
+}
+.spine:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.spine-title {
+  writing-mode: vertical-rl;
+  max-height: calc(100% - 1.4rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.spine-aqua { --spine: #9fd8d4; }
+.spine-pink { --spine: #f7c8d8; }
+.spine-lavender { --spine: #d9cff2; }
+.spine-butter { --spine: #fbe8a6; }
+.spine-mint { --spine: #cdefd9; }
+.spine-peach { --spine: #fcd5c0; }
+.spine-sky { --spine: #cfe3f7; }
+.spine-cream { --spine: #fff3e0; }
+/* Patterns over the spine's color: two bands of washi near the ends, a
+   dot print, or a striped foot. */
+.spine-band {
+  background-image:
+    linear-gradient(to bottom, transparent 9%, rgba(255, 255, 255, 0.7) 9% 13%, transparent 13%),
+    linear-gradient(to top, transparent 9%, rgba(74, 63, 69, 0.14) 9% 13%, transparent 13%);
+}
+.spine-dots {
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.75) 1.2px, transparent 1.5px);
+  background-size: 7px 7px;
+}
+.spine-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 4px,
+    rgba(255, 255, 255, 0.55) 4px 6px
+  );
+  background-size: 100% 18%;
+  background-repeat: no-repeat;
+  background-position: bottom;
+}
+/* A bookmark ribbon peeking out of the top of a book being read now. */
+.spine-ribbon {
+  position: absolute;
+  top: -9px;
+  right: 22%;
+  width: 7px;
+  height: 20px;
+  background: var(--status-active);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .spine,
+  .spine:hover,
+  .spine:focus-visible {
+    transition: none;
+    transform: none;
+  }
+}
+
 }
 
 /* ---------- Falling sakura petals (slow, sparse, behind everything) ---------- */

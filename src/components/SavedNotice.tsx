@@ -68,6 +68,9 @@ export const SAVED_MESSAGES = {
   "reading-unlinked":
     "Saved. The reading tracker entry is no longer linked to a catalog book. The catalog book was not changed.",
   "reading-not-linked": "Nothing was changed. That book or reading tracker entry was already gone.",
+  "bookshelf-decor": "Saved. The bookshelf decor was updated.",
+  "bookshelf-shuffled": "Saved. The decor was shuffled into a new arrangement.",
+  "bookshelf-cleared": "Saved. All the decor was taken off the shelf.",
 } as const;
 
 export type SavedCode = keyof typeof SAVED_MESSAGES;
