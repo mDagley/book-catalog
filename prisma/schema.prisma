@@ -441,6 +441,10 @@ model ReadingEntry {
 
   curatedShelfItems CuratedShelfItem[]
 
+  // Favorite quotes saved on the entry's page (issue #109), typed or read
+  // from a photo of the page.
+  quotes            Quote[]
+
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
@@ -625,4 +629,24 @@ model CuratedShelfItem {
   @@index([bookId])
   @@index([tbrItemId])
   @@index([readingEntryId])
+}
+
+// A favorite quote from a book in the reading tracker (issue #109). The text
+// is always what the owner saved: a photo of the page is only read to fill
+// the form, and nothing is kept until she presses Save, so a misread never
+// becomes a quote by itself. The photo itself is never stored.
+model Quote {
+  id        String       @id @default(cuid())
+  entryId   String
+  entry     ReadingEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  text      String
+  // Where it is in the book, as she writes it ("p. 112", "Chapter 4", "38%").
+  location  String?
+  // Her own note about the quote.
+  note      String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([entryId, createdAt])
+  @@index([createdAt])
 }
