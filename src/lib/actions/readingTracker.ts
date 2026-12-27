@@ -31,6 +31,8 @@ function readingEntryInput(formData: FormData): ReadingEntryInput {
     source: stringField(formData, "source"),
     finishedOn: stringField(formData, "finishedOn"),
     notes: stringField(formData, "notes"),
+    genre: stringField(formData, "genre"),
+    themes: stringField(formData, "themes"),
   };
 }
 

@@ -31,8 +31,12 @@ export const SAVED_MESSAGES = {
   "read-status-synced": "Saved. Audiobookshelf will manage the read status again.",
   "read-date": "Saved. The read date was updated.",
   "read-date-invalid": "Nothing was saved. The read date wasn't a real date.",
-  "genre-language": "Saved. The genre and language were updated.",
-  "genre-invalid": "Nothing was saved. Genre and language must be 100 characters or fewer.",
+  "genre-language": "Saved. The genre, themes and language were updated.",
+  "tbr-tags": "Saved. The genre and themes were updated.",
+  "tbr-tags-not-saved":
+    "Nothing was saved. Genre must be 100 characters or fewer, and themes 20 or fewer of up to 50 characters each, or the book is no longer on your TBR.",
+  "genre-invalid":
+    "Nothing was saved. Genre and language must be 100 characters or fewer, and themes 20 or fewer of up to 50 characters each.",
   "tbr-priority": "Saved. The TBR priority was updated.",
   "tbr-priority-not-saved": "Nothing was saved. That book is no longer on your TBR.",
   "tbr-release-date": "Saved. The release date was updated.",

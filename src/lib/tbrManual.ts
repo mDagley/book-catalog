@@ -4,6 +4,7 @@ import { isSameListTitle, isTitleMatch } from "@/lib/matching";
 import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import { deleteCoverImage } from "@/lib/coverStorage";
 import { parseDateOnly } from "@/lib/preorderFields";
+import { prepareTags } from "@/lib/tags";
 
 // Adding and removing TBR books in the app. New rows live in the same
 // GoodreadsTbrItem table as the rows the Goodreads sync brought in before it
@@ -19,6 +20,9 @@ export interface ManualTbrInput {
   priority?: string;
   // "YYYY-MM-DD", or "" (or left out) when not known.
   releaseDate?: string;
+  // Genre and comma-separated themes (issue #112), optional.
+  genre?: string;
+  themes?: string;
 }
 
 export const TBR_PRIORITY_VALUES = ["HIGH", "MEDIUM", "LOW"] as const satisfies readonly TbrPriority[];
@@ -55,6 +59,24 @@ export async function setTbrReleaseDateById(id: string, raw: string): Promise<bo
   if (releaseDate !== null && !(releaseDate instanceof Date)) return false;
   const { count } = await prisma.goodreadsTbrItem.updateMany({ where: { id }, data: { releaseDate } });
   return count > 0;
+}
+
+// Sets one TBR row's genre and themes (issue #112); "" clears either. They
+// take the spelling already used elsewhere (see src/lib/tags.ts). Returns an
+// error for tags that are too long or too many, or false-ish when the row is
+// gone.
+export async function setTbrTagsById(
+  id: string,
+  rawGenre: string,
+  rawThemes: string,
+): Promise<{ ok: true } | { error: string }> {
+  const tags = await prepareTags(rawGenre, rawThemes);
+  if ("error" in tags) return tags;
+  const { count } = await prisma.goodreadsTbrItem.updateMany({
+    where: { id },
+    data: { genre: tags.genre, themes: tags.themes },
+  });
+  return count > 0 ? { ok: true } : { error: "That book is no longer on your TBR" };
 }
 
 export type AddManualTbrResult =
@@ -104,6 +126,10 @@ async function addManualTbrItemNow(input: ManualTbrInput): Promise<AddManualTbrR
   if (releaseDate !== null && !(releaseDate instanceof Date)) {
     return releaseDate;
   }
+  const tags = await prepareTags(input.genre ?? "", input.themes ?? "");
+  if ("error" in tags) {
+    return { error: `${tags.error}.` };
+  }
 
   // One TBR list, so no second row for a book that's already on it, whether
   // it came from Goodreads or was added here earlier. Exact checks only
@@ -128,7 +154,17 @@ async function addManualTbrItemNow(input: ManualTbrInput): Promise<AddManualTbrR
   const ownedMatch = books.find((book) => isTitleMatch(title, book.title)) ?? null;
 
   const created = await prisma.goodreadsTbrItem.create({
-    data: { title, author, isbn, priority, releaseDate, source: "MANUAL", owned: ownedMatch !== null },
+    data: {
+      title,
+      author,
+      isbn,
+      priority,
+      releaseDate,
+      genre: tags.genre,
+      themes: tags.themes,
+      source: "MANUAL",
+      owned: ownedMatch !== null,
+    },
     select: { id: true },
   });
   return { id: created.id, alreadyOwnedAs: ownedMatch?.title ?? null };

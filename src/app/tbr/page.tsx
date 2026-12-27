@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { getTbrGap, groupByInitial } from "@/lib/tbrGap";
+import { getTbrGap, groupByGenre, groupByInitial } from "@/lib/tbrGap";
+import { listTagOptions, matchesTagFilter, parseTagFilterParam, formatThemes } from "@/lib/tags";
+import { TagFilterSelects } from "@/components/TagFilterSelects";
 import { getViewMode } from "@/lib/viewMode";
 import { setViewMode } from "@/lib/actions/viewMode";
 import { CoverThumbnail } from "@/components/CoverThumbnail";
@@ -7,7 +9,7 @@ import { CoverGridCard } from "@/components/CoverGridCard";
 import { RecomputeOwnershipButton } from "@/components/RecomputeOwnershipButton";
 import { RetailerPriceBadge } from "@/components/RetailerPriceBadge";
 import { RunPriceTrackingButton } from "@/components/RunPriceTrackingButton";
-import { removeTbrItem, setTbrPriority, setTbrReleaseDate } from "@/lib/actions/tbr";
+import { removeTbrItem, setTbrPriority, setTbrReleaseDate, setTbrTags } from "@/lib/actions/tbr";
 import { TBR_PRIORITY_OPTIONS } from "@/components/TbrPriorityOptions";
 import type { TbrPriority } from "@prisma/client";
 import { SearchAutocomplete } from "@/components/SearchAutocomplete";
@@ -34,6 +36,43 @@ function anchorId(letter: string): string {
   return letter === "#" ? "letter-hash" : `letter-${letter}`;
 }
 
+// The view a row's forms send back, so saving or removing returns to it:
+// the search, the pending-match filter, and the genre and theme filters and
+// genre grouping (issue #112).
+interface TbrPageView {
+  query: string;
+  pendingOnly: boolean;
+  genre?: string;
+  theme?: string;
+  byGenre: boolean;
+}
+
+function TbrViewFields({ view }: { view: TbrPageView }) {
+  return (
+    <>
+      {view.query && <input type="hidden" name="q" value={view.query} />}
+      {view.pendingOnly && <input type="hidden" name="pending" value="1" />}
+      {view.genre && <input type="hidden" name="viewGenre" value={view.genre} />}
+      {view.theme && <input type="hidden" name="viewTheme" value={view.theme} />}
+      {view.byGenre && <input type="hidden" name="viewGroup" value="genre" />}
+    </>
+  );
+}
+
+// The /tbr URL for this view with a change applied, for the links that
+// switch a filter on or off.
+function tbrViewHref(view: TbrPageView, change: Partial<TbrPageView>): string {
+  const next = { ...view, ...change };
+  const params = new URLSearchParams();
+  if (next.query) params.set("q", next.query);
+  if (next.pendingOnly) params.set("pending", "1");
+  if (next.genre) params.set("genre", next.genre);
+  if (next.theme) params.set("theme", next.theme);
+  if (next.byGenre) params.set("group", "genre");
+  const search = params.toString();
+  return search ? `/tbr?${search}` : "/tbr";
+}
+
 // A Remove button on every TBR book -- the way to take one off the list short
 // of adding it to the catalog. Books that came from Goodreads can be removed
 // too, since no sync brings them back any more. Books added in the app also
@@ -47,8 +86,9 @@ function TbrItemControls({
   onListTwice,
   priority,
   releaseDate,
-  query,
-  pendingOnly,
+  genre,
+  themes,
+  view,
 }: {
   id: string;
   title: string;
@@ -56,8 +96,9 @@ function TbrItemControls({
   onListTwice: boolean;
   priority: TbrPriority | null;
   releaseDate: Date | null;
-  query: string;
-  pendingOnly: boolean;
+  genre: string | null;
+  themes: string[];
+  view: TbrPageView;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
@@ -65,8 +106,7 @@ function TbrItemControls({
       {/* The same book saved twice (issue #78): Remove takes one copy off. */}
       {onListTwice && <span className="sticker sticker-pink">On your list twice</span>}
       <form action={setTbrPriority.bind(null, id)} className="flex items-center gap-1">
-        {query && <input type="hidden" name="q" value={query} />}
-        {pendingOnly && <input type="hidden" name="pending" value="1" />}
+        <TbrViewFields view={view} />
         <label htmlFor={`priority-${id}`}>Priority</label>
         <select
           id={`priority-${id}`}
@@ -86,8 +126,7 @@ function TbrItemControls({
         </button>
       </form>
       <form action={setTbrReleaseDate.bind(null, id)} className="flex items-center gap-1">
-        {query && <input type="hidden" name="q" value={query} />}
-        {pendingOnly && <input type="hidden" name="pending" value="1" />}
+        <TbrViewFields view={view} />
         <label htmlFor={`release-${id}`}>Release date</label>
         <input
           id={`release-${id}`}
@@ -104,10 +143,37 @@ function TbrItemControls({
           Save
         </button>
       </form>
+      {/* Genre and themes (issue #112): one form for both, themes
+          separated by commas. */}
+      <form action={setTbrTags.bind(null, id)} className="flex flex-wrap items-center gap-1">
+        <TbrViewFields view={view} />
+        <label htmlFor={`genre-${id}`}>Genre</label>
+        <input
+          id={`genre-${id}`}
+          name="genre"
+          maxLength={100}
+          defaultValue={genre ?? ""}
+          className="w-28 rounded-xl border-2 border-perforation bg-surface px-1 py-0.5 text-xs text-foreground"
+        />
+        <label htmlFor={`themes-${id}`}>Themes</label>
+        <input
+          id={`themes-${id}`}
+          name="themes"
+          defaultValue={formatThemes(themes)}
+          placeholder="comma-separated"
+          className="w-40 rounded-xl border-2 border-perforation bg-surface px-1 py-0.5 text-xs text-foreground"
+        />
+        <button
+          type="submit"
+          className="text-link underline"
+          aria-label={`Save genre and themes for ${title}`}
+        >
+          Save
+        </button>
+      </form>
       <form action={removeTbrItem.bind(null, id)}>
         {/* Carried through so removing an item returns to this same view. */}
-        {query && <input type="hidden" name="q" value={query} />}
-        {pendingOnly && <input type="hidden" name="pending" value="1" />}
+        <TbrViewFields view={view} />
         <button type="submit" className="text-link underline" aria-label={`Remove ${title} from TBR`}>
           Remove
         </button>
@@ -129,15 +195,13 @@ function PreorderFlag({
   title,
   releaseDate,
   open,
-  query,
-  pendingOnly,
+  view,
 }: {
   tbrItemId: string;
   title: string;
   releaseDate: Date | null;
   open: { id: string; status: PreorderStatus } | undefined;
-  query: string;
-  pendingOnly: boolean;
+  view: TbrPageView;
 }) {
   if (!open && !isUnreleased(releaseDate)) {
     return null;
@@ -156,8 +220,7 @@ function PreorderFlag({
       action={toggleTbrCandidate.bind(null, tbrItemId, open?.id ?? null)}
       className="flex flex-wrap items-center gap-2 text-xs text-foreground-muted"
     >
-      {query && <input type="hidden" name="q" value={query} />}
-      {pendingOnly && <input type="hidden" name="pending" value="1" />}
+      <TbrViewFields view={view} />
       {open && (
         <Link href={`/preorders/${open.id}`} className="sticker sticker-pink sticker-button">
           Preorder candidate
@@ -180,23 +243,44 @@ function PreorderFlag({
 export default async function TbrGapPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; pending?: string; saved?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    pending?: string;
+    saved?: string;
+    genre?: string;
+    theme?: string;
+    group?: string;
+  }>;
 }) {
-  const { q, pending, saved } = await searchParams;
+  const { q, pending, saved, genre: genreParam, theme: themeParam, group } = await searchParams;
   const query = q?.trim() ?? "";
   const pendingOnly = pending === "1";
+  const view: TbrPageView = {
+    query,
+    pendingOnly,
+    genre: parseTagFilterParam(genreParam),
+    theme: parseTagFilterParam(themeParam),
+    byGenre: group === "genre",
+  };
+  const tagFilterActive = Boolean(view.genre || view.theme);
   const fullGap = await getTbrGap(query);
   // retailerMatches already excludes rejected matches (see getTbrGap), so
   // any remaining confirmed:false entry is a genuine pending decision.
-  const gap = pendingOnly
-    ? fullGap.filter((item) => item.retailerMatches.some((match) => !match.confirmed))
-    : fullGap;
-  const groups = groupByInitial(gap);
-  const openPreorders = await openPreordersByTbrItem(gap.map((item) => item.id));
+  const gap = fullGap.filter(
+    (item) =>
+      (!pendingOnly || item.retailerMatches.some((match) => !match.confirmed)) &&
+      matchesTagFilter(item, view),
+  );
+  const groups = view.byGenre ? groupByGenre(gap) : groupByInitial(gap);
+  // Genre headings can hold any text, so their anchors go by position.
+  const groupAnchor = (letter: string, index: number) =>
+    view.byGenre ? `genre-${index}` : anchorId(letter);
+  const [openPreorders, tagOptions] = await Promise.all([
+    openPreordersByTbrItem(gap.map((item) => item.id)),
+    listTagOptions("tbr"),
+  ]);
   const viewMode = await getViewMode("tbr");
-  const toggleFilterHref = pendingOnly
-    ? `/tbr${query ? `?q=${encodeURIComponent(query)}` : ""}`
-    : `/tbr?${[query && `q=${encodeURIComponent(query)}`, "pending=1"].filter(Boolean).join("&")}`;
+  const toggleFilterHref = tbrViewHref(view, { pendingOnly: !pendingOnly });
 
   return (
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
@@ -229,7 +313,7 @@ export default async function TbrGapPage({
         </div>
       </div>
 
-      <form action="/tbr" method="get" className="mb-4">
+      <form action="/tbr" method="get" className="mb-4 space-y-2">
         {pendingOnly && <input type="hidden" name="pending" value="1" />}
         <SearchAutocomplete
           scope="tbr"
@@ -237,12 +321,41 @@ export default async function TbrGapPage({
           defaultValue={query}
           placeholder="Search by title, author, or ISBN"
         />
+        {/* Genre and theme filters and grouping (issue #112). */}
+        <div className="flex flex-wrap items-center gap-3 text-sm text-foreground">
+          <TagFilterSelects options={tagOptions} genre={view.genre} theme={view.theme} />
+          <label className="flex items-center gap-1 text-foreground-muted">
+            Group by
+            <select
+              name="group"
+              defaultValue={view.byGenre ? "genre" : ""}
+              className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link"
+            >
+              <option value="">Author A–Z</option>
+              <option value="genre">Genre</option>
+            </select>
+          </label>
+          <button type="submit" className="text-link underline">
+            Apply
+          </button>
+          {(tagFilterActive || view.byGenre) && (
+            <Link
+              href={tbrViewHref(view, { genre: undefined, theme: undefined, byGenre: false })}
+              className="text-foreground-muted underline"
+            >
+              Clear genre and theme
+            </Link>
+          )}
+        </div>
       </form>
 
       {groups.length > 0 && (
-        <nav className="mb-4 flex flex-wrap gap-2 text-sm" aria-label="Jump to letter">
-          {groups.map((group) => (
-            <a key={group.letter} href={`#${anchorId(group.letter)}`} className="text-link underline">
+        <nav
+          className="mb-4 flex flex-wrap gap-2 text-sm"
+          aria-label={view.byGenre ? "Jump to genre" : "Jump to letter"}
+        >
+          {groups.map((group, index) => (
+            <a key={group.letter} href={`#${groupAnchor(group.letter, index)}`} className="text-link underline">
               {group.letter}
             </a>
           ))}
@@ -255,15 +368,15 @@ export default async function TbrGapPage({
             ? query
               ? "No matches found with a pending confirmation."
               : "No items have a pending match confirmation right now."
-            : query
+            : query || tagFilterActive
               ? "No matches found."
               : "Everything on your to-read shelf is already owned in some form."}
         </EmptyState>
       ) : (
-        groups.map((group) => (
+        groups.map((group, index) => (
           <section key={group.letter} className="mb-4">
             <h2
-              id={anchorId(group.letter)}
+              id={groupAnchor(group.letter, index)}
               className="section-title mb-2 font-display text-lg font-semibold text-foreground-strong"
             >
               {group.letter}
@@ -285,8 +398,7 @@ export default async function TbrGapPage({
                         title={item.title}
                         releaseDate={item.releaseDate}
                         open={openPreorders.get(item.id)}
-                        query={query}
-                        pendingOnly={pendingOnly}
+                        view={view}
                       />
                     </div>
                     <div className="mt-1 px-1">
@@ -297,8 +409,9 @@ export default async function TbrGapPage({
                         onListTwice={item.onListTwice}
                         priority={item.priority}
                         releaseDate={item.releaseDate}
-                        query={query}
-                        pendingOnly={pendingOnly}
+                        genre={item.genre}
+                        themes={item.themes}
+                        view={view}
                       />
                     </div>
                   </CoverGridCard>
@@ -324,8 +437,7 @@ export default async function TbrGapPage({
                         title={item.title}
                         releaseDate={item.releaseDate}
                         open={openPreorders.get(item.id)}
-                        query={query}
-                        pendingOnly={pendingOnly}
+                        view={view}
                       />
                     </div>
                     <div className="mt-1">
@@ -336,8 +448,9 @@ export default async function TbrGapPage({
                         onListTwice={item.onListTwice}
                         priority={item.priority}
                         releaseDate={item.releaseDate}
-                        query={query}
-                        pendingOnly={pendingOnly}
+                        genre={item.genre}
+                        themes={item.themes}
+                        view={view}
                       />
                     </div>
                   </TicketCard>

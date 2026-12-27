@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { addTbrItem, type AddTbrFormState } from "@/lib/actions/tbr";
 import { BookFormFields } from "@/components/BookFormFields";
+import { BookTagFields } from "@/components/BookTagFields";
 import { Button } from "@/components/ui/Button";
 import { TBR_PRIORITY_OPTIONS } from "@/components/TbrPriorityOptions";
 
@@ -68,8 +69,9 @@ export default function NewTbrItemPage() {
             className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link"
           />
         </div>
+        <BookTagFields defaultGenre={state.values?.genre} defaultThemes={state.values?.themes} />
         <p className="text-xs text-foreground-muted">
-          Author, ISBN, priority and release date are optional. A book can be flagged as a preorder
+          Author, ISBN, priority, release date, genre and themes are optional. A book can be flagged as a preorder
           candidate only once it has a release date after today. With an ISBN, a cover is fetched
           at the next sync.
         </p>

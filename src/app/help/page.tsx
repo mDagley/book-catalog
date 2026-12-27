@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NO_TAG } from "@/lib/tagFields";
 import { BOOK_FIELD_HINTS } from "@/components/BookFormFields";
 import { COPY_FIELD_HINTS, FORMAT_OPTIONS } from "@/components/CopyFormFields";
 import { SAVED_MESSAGES } from "@/components/SavedNotice";
@@ -163,7 +164,7 @@ export default function HelpPage() {
             The <strong>Edit</strong> button at the top of a book&apos;s page (named &quot;Edit book
             details&quot;) opens its edit page. There, each part saves on its own:
             the book&apos;s title, author and ISBN; its series name and position in the series; its
-            read status, rating and read date; its genre and language; and each copy. Each part has
+            read status, rating and read date; its genre, themes and language; and each copy. Each part has
             its own Save button.
           </li>
           <li>
@@ -184,8 +185,10 @@ export default function HelpPage() {
             <Link href="/stats" className="text-link underline">Stats page</Link> counts finished
             books by year and month from it. Its{" "}
             <Link href="/covers" className="text-link underline">Missing covers</Link> page counts
-            books and to-buy rows with no cover, grouped by why, and changes nothing. Genre and language (name=&quot;genre&quot; and
-            name=&quot;language&quot;) are free text, saved together with one Save button.
+            books and to-buy rows with no cover, grouped by why, and changes nothing. Genre, themes and
+            language (name=&quot;genre&quot;, name=&quot;themes&quot; and name=&quot;language&quot;)
+            are free text, saved together with one Save button. See{" "}
+            <a href="#tags" className="text-link underline">Genres and themes</a>.
           </li>
           <li>
             <strong>+ Add a copy</strong> on the book&apos;s page adds another physical copy, using
@@ -558,6 +561,52 @@ export default function HelpPage() {
           are separated by &quot;; &quot;. A cell that starts with =, +, - or @ has an apostrophe added
           in front.
         </p>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="tags">
+        <h2 id="tags" className={h2Class}>
+          Genres and themes
+        </h2>
+        <p>
+          Catalog books, TBR books and reading tracker entries each have one genre (for example
+          Fantasy) and any number of themes (for example found family, enemies to lovers). Each list
+          keeps its own, so tagging a catalog book doesn&apos;t tag its reading tracker entry.
+        </p>
+        <ul className={listClass}>
+          <li>
+            Set them on a book&apos;s edit page, on each row of the{" "}
+            <Link href="/tbr" className="text-link underline">TBR page</Link>, on a reading tracker
+            entry&apos;s page, or when adding a book (fields name=&quot;genre&quot; and
+            name=&quot;themes&quot;). Themes are separated by commas. A genre or theme already used
+            anywhere keeps that spelling, so &quot;found family&quot; and &quot;Found Family&quot; are
+            one theme.
+          </li>
+          <li>
+            When adding a book, the title lookup or ISBN scan may suggest a genre from the
+            book&apos;s subjects. It is only a suggestion and can be changed or cleared.
+          </li>
+          <li>
+            The Audiobookshelf sync gives a catalog book with no genre and no themes its
+            Audiobookshelf genres: the first as the genre, the rest as themes. It never changes a
+            book whose tags were set by hand or by the import.
+          </li>
+          <li>
+            Filter by genre or theme with the menus on the home page search,{" "}
+            <Link href="/books" className="text-link underline">All Books</Link>, the TBR page and the{" "}
+            <Link href="/reading" className="text-link underline">reading tracker</Link> (URL
+            parameters genre= and theme=; the value {NO_TAG} finds books with none yet). All Books and
+            the reading tracker can sort by genre (sort=genre), and the TBR page can group by genre
+            (group=genre).
+          </li>
+          <li>
+            To tag many books at once, download a list from{" "}
+            <Link href="/export" className="text-link underline">/export</Link>, fill in its genre and
+            themes columns, and bring it back at{" "}
+            <Link href="/tags/import" className="text-link underline">/tags/import</Link>. Rows match
+            by id. A blank cell changes nothing, and &quot;Only fill blanks&quot; (on by default) leaves
+            tags a book already has. Press Preview before Apply.
+          </li>
+        </ul>
       </section>
 
       <section className={sectionClass} aria-labelledby="after-saving">

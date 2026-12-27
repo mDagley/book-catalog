@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { prepareTags } from "@/lib/tags";
 import type { ReadStatus } from "@prisma/client";
 import { isReadingRating } from "@/lib/readingTrackerFields";
 
@@ -103,20 +104,31 @@ export async function updateFinishedOnData(
   return { ok: true };
 }
 
-// Genre and language: free text, trimmed, "" clears it.
+// Genre, themes and language: free text, trimmed, "" clears it. Themes are
+// comma-separated (issue #112); left out (undefined), they stay as they are.
+// The genre and themes take the spelling already used on other books (see
+// src/lib/tags.ts), and the book is marked tagsManual so the Audiobookshelf
+// sync never fills them again.
 export async function updateGenreLanguageData(
   bookId: string,
   rawGenre: string,
   rawLanguage: string,
+  rawThemes?: string,
 ): Promise<{ ok: true } | { error: string }> {
-  const genre = rawGenre.trim();
   const language = rawLanguage.trim();
-  if (genre.length > 100 || language.length > 100) {
+  if (rawGenre.trim().length > 100 || language.length > 100) {
     return { error: "Genre and language must be 100 characters or fewer" };
   }
+  const tags = await prepareTags(rawGenre, rawThemes ?? "");
+  if ("error" in tags) return tags;
   await prisma.book.update({
     where: { id: bookId },
-    data: { genre: genre || null, language: language || null },
+    data: {
+      genre: tags.genre,
+      ...(rawThemes !== undefined ? { themes: tags.themes } : {}),
+      language: language || null,
+      tagsManual: true,
+    },
   });
   return { ok: true };
 }
