@@ -89,9 +89,12 @@ function ReviewRowCard({
     const title = row.title;
     const author = row.author;
     const query = [title, author].map((s) => s.trim()).filter(Boolean).join(" ");
-    if (query.length < 2) return;
+    // One search per row at a time, whether from the button or Enter.
+    if (query.length < 2 || searching) return;
     setSearching(true);
     setSearchError(null);
+    // Untick while searching, so the old pick can't be added mid-search.
+    onUpdate((current) => ({ ...current, include: false }));
     try {
       const response = await fetch(`/api/book-lookup?q=${encodeURIComponent(query)}`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -142,6 +145,7 @@ function ReviewRowCard({
           type="checkbox"
           checked={row.include}
           onChange={(e) => onChange({ ...row, include: e.target.checked })}
+          disabled={searching}
           className="mt-1"
         />
         <span>
@@ -155,11 +159,11 @@ function ReviewRowCard({
 
       {match.inCatalog && (
         <p className="mt-2 text-sm text-foreground">
-          This looks like{" "}
+          From the first lookup, this may be{" "}
           <Link href={`/books/${match.inCatalog.bookId}`} className="text-link underline" target="_blank">
             {match.inCatalog.title}
           </Link>
-          , already in your catalog. Ticking it adds another copy.
+          , already in your catalog. If it is, adding it gives that book another copy.
         </p>
       )}
 
@@ -489,6 +493,7 @@ export function ShelfScanForm({ photoReadingOn }: { photoReadingOn: boolean }) {
           id="shelf-typed"
           rows={6}
           value={typed}
+          readOnly={loading}
           onChange={(e) => setTyped(e.target.value)}
           className={fieldClass}
         />
