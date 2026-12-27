@@ -4,12 +4,15 @@ import { stringField } from "@/lib/formData";
 import { seriesKey } from "@/lib/seriesProgress";
 import { authorPeople } from "@/lib/readingTracker";
 import { lastNameFirst } from "@/lib/tbrGap";
+import { tagKey } from "@/lib/tagFields";
 
-// The decoratable bookshelf view (/bookshelf, issue #107): every catalog
-// book as a spine on a cozy shelf, with decor the owner can swap whenever
-// the mood strikes. Purely cosmetic: nothing here changes a book. The decor
-// choices live in one BookshelfDecor row (see prisma/schema.prisma), saved
-// by hand from the page, so the shelf looks the same on every device.
+// The decoratable bookshelf view (/bookshelf, issue #107 and its follow-up):
+// every catalog book on a cozy shelf, in sections with label plaques, some
+// lying flat in little stacks, with decor scattered between them. Purely
+// cosmetic: nothing here changes a book. The look (finish, backdrop, how
+// much decor, which built-in pieces, the arrangement's seed) lives in one
+// BookshelfDecor row and the owner's own decor pictures in DecorAsset rows
+// (see prisma/schema.prisma), so the shelf looks the same on every device.
 
 // ---------- Decor pieces ----------
 
@@ -19,30 +22,29 @@ export interface DecorPiece {
   id: string;
   label: string;
   kind: DecorKind;
+  // Theme, genre or vibe words, lower case. The shuffle puts a piece in the
+  // shelf sections whose books' genres or themes match one of them (see
+  // decorTagMatches), so the crystal lands among the fantasy books.
+  tags: readonly string[];
 }
 
-// The order here is the order of the Decorate form's dropdowns. Each id has
-// a drawing in src/components/BookshelfDecorArt.tsx.
+// The built-in set. Each id has a drawing in
+// src/components/BookshelfDecorArt.tsx. The owner's own pieces (uploaded
+// pictures) are DecorAsset rows; see src/lib/decorAssets.ts.
 export const DECOR_PIECES: readonly DecorPiece[] = [
-  { id: "fern", label: "Potted fern", kind: "plant" },
-  { id: "succulent", label: "Little succulent", kind: "plant" },
-  { id: "cactus", label: "Cactus with a flower", kind: "plant" },
-  { id: "sakura-vase", label: "Sakura branch in a vase", kind: "plant" },
-  { id: "pillar-candle", label: "Pillar candle", kind: "candle" },
-  { id: "tea-lights", label: "Three tea lights", kind: "candle" },
-  { id: "lantern", label: "Paper lantern", kind: "candle" },
-  { id: "panda", label: "Panda figurine", kind: "treasure" },
-  { id: "cat", label: "Sleeping cat figurine", kind: "treasure" },
-  { id: "crystal", label: "Crystal cluster", kind: "treasure" },
-  { id: "teacup", label: "Cup of tea", kind: "treasure" },
-  { id: "snow-globe", label: "Snow globe", kind: "treasure" },
+  { id: "fern", label: "Potted fern", kind: "plant", tags: ["botanical", "cozy", "nature"] },
+  { id: "succulent", label: "Little succulent", kind: "plant", tags: ["botanical", "cute", "desert"] },
+  { id: "cactus", label: "Cactus with a flower", kind: "plant", tags: ["botanical", "desert", "western"] },
+  { id: "sakura-vase", label: "Sakura branch in a vase", kind: "plant", tags: ["botanical", "romance", "spring", "japan"] },
+  { id: "pillar-candle", label: "Pillar candle", kind: "candle", tags: ["cozy", "witchy", "gothic"] },
+  { id: "tea-lights", label: "Three tea lights", kind: "candle", tags: ["cozy", "romance"] },
+  { id: "lantern", label: "Paper lantern", kind: "candle", tags: ["fantasy", "japan", "cozy"] },
+  { id: "panda", label: "Panda figurine", kind: "treasure", tags: ["cute", "japan", "manga"] },
+  { id: "cat", label: "Sleeping cat figurine", kind: "treasure", tags: ["cozy", "cute", "mystery"] },
+  { id: "crystal", label: "Crystal cluster", kind: "treasure", tags: ["fantasy", "magic", "witchy"] },
+  { id: "teacup", label: "Cup of tea", kind: "treasure", tags: ["cozy", "mystery", "historical"] },
+  { id: "snow-globe", label: "Snow globe", kind: "treasure", tags: ["winter", "holiday", "cozy"] },
 ];
-
-export const DECOR_KIND_LABELS: Record<DecorKind, string> = {
-  plant: "Plants",
-  candle: "Candles",
-  treasure: "Treasures",
-};
 
 const PIECE_BY_ID = new Map(DECOR_PIECES.map((piece) => [piece.id, piece]));
 
@@ -50,7 +52,23 @@ export function decorPiece(id: string): DecorPiece | null {
   return PIECE_BY_ID.get(id) ?? null;
 }
 
-// ---------- Shelf finishes ----------
+// One piece the shelf can show: a built-in drawing or one of the owner's own
+// pictures.
+export interface ShelfDecor {
+  // The built-in piece's id ("fern"), or "custom:<DecorAsset id>".
+  id: string;
+  label: string;
+  tags: readonly string[];
+  // The stored picture's file name (served from /api/decor/<file>), or null
+  // for a built-in drawing.
+  image: string | null;
+}
+
+export function builtInDecor(piece: DecorPiece): ShelfDecor {
+  return { id: piece.id, label: piece.label, tags: piece.tags, image: null };
+}
+
+// ---------- Shelf finishes, backdrop and how much decor ----------
 
 export interface ShelfFinish {
   id: string;
@@ -58,9 +76,13 @@ export interface ShelfFinish {
 }
 
 // The colors of the shelf itself. The colors are in globals.css
-// (.bookshelf-<id>).
+// (.bookshelf-<id>). Walnut, birch and pastel floral are the BookZen-style
+// finishes from issue #107's design notes.
 export const SHELF_FINISHES: readonly ShelfFinish[] = [
   { id: "honey", label: "Honey wood" },
+  { id: "walnut", label: "Dark walnut wood" },
+  { id: "birch", label: "Light birch wood" },
+  { id: "floral", label: "Pastel floral boards" },
   { id: "white", label: "White painted" },
   { id: "aqua", label: "Aqua painted" },
   { id: "pink", label: "Sakura pink painted" },
@@ -72,114 +94,201 @@ export function isShelfFinish(id: string): boolean {
   return SHELF_FINISHES.some((finish) => finish.id === id);
 }
 
-// ---------- Decor spots ----------
+export type ShelfBackdrop = "light" | "dark";
 
-// A decor spot sits before every BOOKS_PER_SPOT-th book on the page: spot 1
-// before the first book, spot 2 after book 10, and so on. A page holds
-// SPOT_COUNT * BOOKS_PER_SPOT books, so every spot has a place on a full page.
-export const SPOT_COUNT = 12;
-export const BOOKS_PER_SPOT = 10;
-export const BOOKS_PER_PAGE = SPOT_COUNT * BOOKS_PER_SPOT;
-
-// What a shelf looks like before the owner has decorated it.
-export const DEFAULT_SPOTS: readonly string[] = [
-  "fern",
-  "",
-  "pillar-candle",
-  "panda",
-  "",
-  "succulent",
-  "teacup",
-  "",
-  "sakura-vase",
-  "tea-lights",
-  "cat",
-  "crystal",
+export const BACKDROP_OPTIONS: { value: ShelfBackdrop; label: string }[] = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark (covers and decor stand out)" },
 ];
+
+export type DecorDensity = "none" | "few" | "some" | "lots";
+
+// About how many books stand between decor pieces. "some" (one piece every
+// handful of books) matches the BookZen shelf in issue #107.
+export const DENSITY_OPTIONS: { value: DecorDensity; label: string; booksPerPiece: number }[] = [
+  { value: "none", label: "No decor", booksPerPiece: 0 },
+  { value: "few", label: "A little (about one piece per 12 books)", booksPerPiece: 12 },
+  { value: "some", label: "Some (about one piece per 7 books)", booksPerPiece: 7 },
+  { value: "lots", label: "Lots (about one piece per 4 books)", booksPerPiece: 4 },
+];
+
+function booksPerPiece(density: DecorDensity): number {
+  return DENSITY_OPTIONS.find((o) => o.value === density)?.booksPerPiece ?? 0;
+}
 
 export interface BookshelfDecorSettings {
   finish: string;
-  // Exactly SPOT_COUNT entries, each a decor piece id or "" for empty.
-  spots: string[];
+  backdrop: ShelfBackdrop;
+  density: DecorDensity;
+  // A label plaque at the start of each shelf section.
+  labels: boolean;
+  // A few books lying flat in a small stack in each longer section.
+  stacks: boolean;
+  // Built-in piece ids the owner took off the shelf. The owner's own pieces
+  // carry their own onShelf flag instead.
+  hiddenPieces: string[];
+  // Picks the random arrangement, so the shelf looks the same on every visit
+  // until Shuffle saves a new one.
+  seed: number;
 }
 
 export const DEFAULT_DECOR: BookshelfDecorSettings = {
   finish: DEFAULT_FINISH,
-  spots: [...DEFAULT_SPOTS],
+  backdrop: "light",
+  density: "some",
+  labels: true,
+  stacks: true,
+  hiddenPieces: [],
+  seed: 1,
 };
 
-// Exactly SPOT_COUNT spots, with anything that isn't a known piece id left
-// empty. Shorter lists are padded with empty spots, longer ones cut.
-export function normalizeSpots(raw: readonly unknown[]): string[] {
-  return Array.from({ length: SPOT_COUNT }, (_, i) => {
-    const value = raw[i];
-    return typeof value === "string" && PIECE_BY_ID.has(value) ? value : "";
-  });
+const MAX_SEED = 2_147_483_647;
+
+function isSeed(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_SEED;
 }
 
-export function normalizeDecor(raw: { finish?: unknown; spots?: readonly unknown[] }): BookshelfDecorSettings {
+export function normalizeDecor(raw: {
+  finish?: unknown;
+  backdrop?: unknown;
+  density?: unknown;
+  labels?: unknown;
+  stacks?: unknown;
+  hiddenPieces?: readonly unknown[];
+  seed?: unknown;
+}): BookshelfDecorSettings {
   const finish = typeof raw.finish === "string" && isShelfFinish(raw.finish) ? raw.finish : DEFAULT_FINISH;
-  return { finish, spots: normalizeSpots(raw.spots ?? []) };
+  const backdrop = BACKDROP_OPTIONS.some((o) => o.value === raw.backdrop)
+    ? (raw.backdrop as ShelfBackdrop)
+    : DEFAULT_DECOR.backdrop;
+  const density = DENSITY_OPTIONS.some((o) => o.value === raw.density)
+    ? (raw.density as DecorDensity)
+    : DEFAULT_DECOR.density;
+  const hiddenPieces = [
+    ...new Set(
+      (raw.hiddenPieces ?? []).filter((id): id is string => typeof id === "string" && PIECE_BY_ID.has(id)),
+    ),
+  ];
+  return {
+    finish,
+    backdrop,
+    density,
+    labels: typeof raw.labels === "boolean" ? raw.labels : DEFAULT_DECOR.labels,
+    stacks: typeof raw.stacks === "boolean" ? raw.stacks : DEFAULT_DECOR.stacks,
+    hiddenPieces,
+    seed: isSeed(raw.seed) ? raw.seed : DEFAULT_DECOR.seed,
+  };
 }
 
-export function spotFieldName(index: number): string {
-  return `spot${index + 1}`;
-}
-
-// Reads the Decorate form: a "finish" radio group and one "spotN" dropdown
-// per spot. Unknown values are dropped rather than saved.
-export function parseDecorForm(formData: FormData): BookshelfDecorSettings {
+// Reads the Decorate form: finish, backdrop and density radio groups and the
+// labels and stacks checkboxes. Which pieces are on the shelf and the
+// arrangement's seed aren't on that form, so they are kept from `current`.
+export function parseDecorForm(formData: FormData, current: BookshelfDecorSettings): BookshelfDecorSettings {
   return normalizeDecor({
+    ...current,
     finish: stringField(formData, "finish"),
-    spots: Array.from({ length: SPOT_COUNT }, (_, i) => stringField(formData, spotFieldName(i))),
+    backdrop: stringField(formData, "backdrop"),
+    density: stringField(formData, "density"),
+    labels: stringField(formData, "labels") === "on",
+    stacks: stringField(formData, "stacks") === "on",
   });
 }
 
-// Where spot `index` (0-based) sits, in the words the Decorate form uses.
-export function spotLabel(index: number): string {
-  return index === 0
-    ? "Spot 1, before the first book"
-    : `Spot ${index + 1}, after book ${index * BOOKS_PER_SPOT}`;
-}
-
-// A fresh random arrangement for the Shuffle button: every piece at most
-// once, about two in three spots filled and spot 1 always filled. `random`
-// is injectable for tests.
-export function shuffledDecor(finish: string, random: () => number = Math.random): BookshelfDecorSettings {
-  const pool = DECOR_PIECES.map((piece) => piece.id);
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  let next = 0;
-  const spots: string[] = Array.from({ length: SPOT_COUNT }, () =>
-    random() < 2 / 3 ? (pool[next++] ?? "") : "",
-  );
-  // Spot 1 is the only spot a short shelf (fewer than BOOKS_PER_SPOT books)
-  // shows, so it always gets a piece: one the shuffle hasn't used yet.
-  if (!spots[0]) spots[0] = pool[next] ?? pool[0];
-  return normalizeDecor({ finish, spots });
+// A new arrangement for the Shuffle button, different from the current one.
+// `random` is injectable for tests.
+export function newSeed(current: number, random: () => number = Math.random): number {
+  const seed = 1 + Math.floor(random() * (MAX_SEED - 1));
+  return seed === current ? (seed % (MAX_SEED - 1)) + 1 : seed;
 }
 
 export async function getBookshelfDecor(): Promise<BookshelfDecorSettings> {
   const row = await prisma.bookshelfDecor.findUnique({ where: { id: "main" } });
-  return row ? normalizeDecor(row) : { ...DEFAULT_DECOR, spots: [...DEFAULT_DECOR.spots] };
+  return row ? normalizeDecor(row) : { ...DEFAULT_DECOR, hiddenPieces: [] };
+}
+
+type DecorPatch = Partial<Omit<BookshelfDecorSettings, "hiddenPieces">>;
+
+// Saves only the given settings, cleaned, leaving the rest of the row as it
+// is. Each Decorate button changes just its own settings this way, so two
+// saves at once (say, Shuffle while a piece is being taken off in the
+// collection) can't put back each other's old values.
+// Makes the one settings row if it isn't there yet. ON CONFLICT DO NOTHING,
+// so saves arriving together never trip over each other making it.
+async function ensureDecorRow(): Promise<void> {
+  await prisma.$executeRaw`
+    INSERT INTO "BookshelfDecor" (id, "updatedAt") VALUES ('main', now())
+    ON CONFLICT (id) DO NOTHING`;
+}
+
+export async function updateBookshelfDecor(patch: DecorPatch): Promise<void> {
+  const clean = normalizeDecor({ ...DEFAULT_DECOR, ...patch });
+  const data: DecorPatch = {};
+  for (const key of Object.keys(patch) as (keyof DecorPatch)[]) {
+    (data as Record<string, unknown>)[key] = clean[key];
+  }
+  await ensureDecorRow();
+  await prisma.bookshelfDecor.update({ where: { id: "main" }, data });
+}
+
+// Takes one built-in piece off the shelf or puts it back, in one statement
+// on the stored list, so pieces changed at the same moment are all kept.
+export async function setPieceHidden(pieceId: string, hidden: boolean): Promise<void> {
+  if (!PIECE_BY_ID.has(pieceId)) return;
+  await ensureDecorRow();
+  await prisma.$executeRaw`
+    UPDATE "BookshelfDecor"
+    SET "hiddenPieces" = CASE
+          WHEN ${hidden} THEN array_append(array_remove(coalesce("hiddenPieces", '{}'), ${pieceId}), ${pieceId})
+          ELSE array_remove(coalesce("hiddenPieces", '{}'), ${pieceId})
+        END,
+        "updatedAt" = now()
+    WHERE id = 'main'`;
+}
+
+// Saves a new arrangement seed. An empty shelf (no decor) comes back at the
+// usual amount; any other amount stays as stored, worked out in the same
+// statement so a look saved at the same moment isn't undone.
+export async function shuffleBookshelfDecor(seed: number): Promise<void> {
+  if (!isSeed(seed)) return;
+  await ensureDecorRow();
+  await prisma.$executeRaw`
+    UPDATE "BookshelfDecor"
+    SET "seed" = ${seed},
+        "density" = CASE WHEN "density" = 'none' THEN 'some' ELSE "density" END,
+        "updatedAt" = now()
+    WHERE id = 'main'`;
+}
+
+// Replaces the list of built-in pieces taken off the shelf.
+export async function setHiddenPieces(pieceIds: readonly string[]): Promise<void> {
+  const { hiddenPieces } = normalizeDecor({ hiddenPieces: pieceIds });
+  await ensureDecorRow();
+  await prisma.bookshelfDecor.update({ where: { id: "main" }, data: { hiddenPieces } });
 }
 
 export async function saveBookshelfDecor(input: BookshelfDecorSettings): Promise<BookshelfDecorSettings> {
   const decor = normalizeDecor(input);
-  await prisma.bookshelfDecor.upsert({
-    where: { id: "main" },
-    create: { id: "main", finish: decor.finish, spots: decor.spots },
-    update: { finish: decor.finish, spots: decor.spots },
-  });
+  const data = {
+    finish: decor.finish,
+    backdrop: decor.backdrop,
+    density: decor.density,
+    labels: decor.labels,
+    stacks: decor.stacks,
+    hiddenPieces: decor.hiddenPieces,
+    seed: decor.seed,
+  };
+  await prisma.bookshelfDecor.upsert({ where: { id: "main" }, create: { id: "main", ...data }, update: data });
   return decor;
 }
 
 // ---------- Which books, in what order ----------
 
+// Books on one shelf page.
+export const BOOKS_PER_PAGE = 120;
+
+
 export type ShelfShow = "all" | "reading" | "read" | "unread" | "favorites";
-export type ShelfSort = "author" | "title" | "added";
+export type ShelfSort = "author" | "genre" | "title" | "added";
 
 export const SHELF_SHOW_OPTIONS: { value: ShelfShow; label: string }[] = [
   { value: "all", label: "All books" },
@@ -190,7 +299,8 @@ export const SHELF_SHOW_OPTIONS: { value: ShelfShow; label: string }[] = [
 ];
 
 export const SHELF_SORT_OPTIONS: { value: ShelfSort; label: string }[] = [
-  { value: "author", label: "Author" },
+  { value: "author", label: "Author (a plaque for each series)" },
+  { value: "genre", label: "Genre (a plaque for each genre)" },
   { value: "title", label: "Title" },
   { value: "added", label: "Newest added first" },
 ];
@@ -262,6 +372,8 @@ export interface ShelfBook {
   rating: number | null;
   seriesName: string | null;
   seriesPosition: number | null;
+  genre: string | null;
+  themes: string[];
   createdAt: Date;
 }
 
@@ -273,16 +385,23 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
   const keyed = books.map((book) => ({
     book,
     title: titleSortKey(book.title),
-    author: sort === "author" ? authorSortKey(book.author) : "",
+    author: sort === "author" || sort === "genre" ? authorSortKey(book.author) : "",
     // The same grouping key as /series, so "Wings of Fire" and "wings of
     // fire " stand together, in order.
-    series: sort === "author" && book.seriesName ? seriesKey(book.seriesName) : "",
+    series: (sort === "author" || sort === "genre") && book.seriesName ? seriesKey(book.seriesName) : "",
+    // Books with no genre go last.
+    genre: sort === "genre" ? (book.genre?.trim() ? tagKey(book.genre) : "\uffff") : "",
   }));
   type Keyed = (typeof keyed)[number];
   const byTitle = (a: Keyed, b: Keyed) => collator.compare(a.title, b.title) || a.book.id.localeCompare(b.book.id);
   keyed.sort((a, b) => {
     if (sort === "added") return b.book.createdAt.getTime() - a.book.createdAt.getTime() || byTitle(a, b);
     if (sort === "title") return byTitle(a, b);
+    // Genre first when arranged by genre, then as by author.
+    if (sort === "genre") {
+      const byGenre = collator.compare(a.genre, b.genre) || (a.genre < b.genre ? -1 : a.genre > b.genre ? 1 : 0);
+      if (byGenre) return byGenre;
+    }
     // Author, then each series in order, then title: a series stands
     // together on the shelf like it would at home.
     const byAuthor = collator.compare(a.author, b.author);
@@ -300,30 +419,300 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
   return keyed.map((entry) => entry.book);
 }
 
+// ---------- Shelf sections ----------
+
+// A run of books that belong together on the shelf, like a series or a
+// genre, with the name its label plaque shows. A section with no name is a
+// run of small groups (say, single books by different authors) that share
+// the shelf without a plaque.
+export interface ShelfSection<T> {
+  key: string;
+  name: string | null;
+  books: T[];
+}
+
+// When the shelf is arranged by author, a series or an author gets its own
+// plaque only with at least this many books on the page.
+export const MIN_NAMED_SECTION = 3;
+
+function firstAuthorName(author: string | null): string {
+  const first = authorPeople((author ?? "").replace(SUFFIX_AFTER_COMMA, " "))[0];
+  return first ?? "No author";
+}
+
+function titleLetter(title: string): string {
+  const first = titleSortKey(title)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .charAt(0)
+    .toUpperCase();
+  return /[A-Z]/.test(first) ? first : "#";
+}
+
+const MONTH_FORMAT = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+
+// Groups a page of already sorted books into sections. Each book stays in
+// its place: sections only mark where one group ends and the next begins.
+//   author: each series, or each author's books outside a series, with
+//           small groups gathered into unnamed runs
+//   genre:  each genre ("No genre yet" for books without one)
+//   title:  each first letter
+//   added:  each month the books were added
+export function sectionsFor<T extends ShelfBook>(books: readonly T[], sort: ShelfSort): ShelfSection<T>[] {
+  const groups: ShelfSection<T>[] = [];
+  for (const book of books) {
+    let key: string;
+    let name: string;
+    if (sort === "author") {
+      const series = book.seriesName?.trim();
+      key = series ? `series:${seriesKey(series)}` : `author:${authorSortKey(book.author)}`;
+      name = series || firstAuthorName(book.author);
+    } else if (sort === "genre") {
+      const genre = book.genre?.trim();
+      key = `genre:${genre ? tagKey(genre) : ""}`;
+      name = genre || "No genre yet";
+    } else if (sort === "title") {
+      name = titleLetter(book.title);
+      key = `title:${name}`;
+    } else {
+      name = MONTH_FORMAT.format(book.createdAt);
+      key = `added:${name}`;
+    }
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.books.push(book);
+    else groups.push({ key, name, books: [book] });
+  }
+  if (sort !== "author") return groups;
+
+  // Arranged by author, a plaque for every single-book author would crowd
+  // the shelf, so small groups share one unnamed run.
+  const sections: ShelfSection<T>[] = [];
+  for (const group of groups) {
+    if (group.books.length >= MIN_NAMED_SECTION) {
+      sections.push(group);
+      continue;
+    }
+    const last = sections[sections.length - 1];
+    if (last && last.name === null) last.books.push(...group.books);
+    else sections.push({ key: `mixed:${group.key}`, name: null, books: [...group.books] });
+  }
+  return sections;
+}
+
+// The lower-case genre and theme words of a section's books, plus the
+// section's own name when it is a genre. Decor tags are matched against
+// these.
+export function sectionTags(section: ShelfSection<ShelfBook>, sort: ShelfSort): Set<string> {
+  const tags = new Set<string>();
+  for (const book of section.books) {
+    if (book.genre?.trim()) tags.add(tagKey(book.genre));
+    for (const theme of book.themes) if (theme.trim()) tags.add(tagKey(theme));
+  }
+  if (sort === "genre" && section.name && section.books.some((b) => b.genre?.trim())) {
+    tags.add(tagKey(section.name));
+  }
+  return tags;
+}
+
+// ---------- Matching decor to sections ----------
+
+// Words a decor tag also stands for, so a piece tagged "spooky" finds the
+// horror shelf and one tagged "space" finds the science fiction shelf.
+// Decor tags are vibe words; books carry genre and theme words.
+export const DECOR_TAG_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  spooky: ["horror", "gothic", "paranormal", "halloween", "thriller", "ghosts"],
+  gothic: ["horror", "dark academia", "vampires"],
+  space: ["science fiction", "sci-fi", "scifi", "space opera", "aliens"],
+  magic: ["fantasy", "romantasy", "witches", "magic", "paranormal"],
+  witchy: ["witches", "magic", "paranormal", "fantasy", "romantasy"],
+  fantasy: ["romantasy", "fae", "dragons"],
+  romance: ["romantasy", "love story", "rom-com", "romantic comedy", "love"],
+  ocean: ["sea", "mermaids", "pirates", "beach"],
+  botanical: ["gardening", "plants", "nature", "cottagecore"],
+  nature: ["outdoors", "cottagecore"],
+  cozy: ["cozy mystery", "cozy fantasy", "comfort read", "cottagecore"],
+  mystery: ["crime", "detective", "thriller", "whodunit", "suspense"],
+  japan: ["manga", "anime", "japanese"],
+  manga: ["graphic novel", "comics", "anime"],
+  historical: ["historical fiction", "history", "regency"],
+  winter: ["christmas", "holiday", "snow"],
+  holiday: ["christmas"],
+  western: ["cowboys"],
+};
+
+// Pieces with no tags, or with one of these, suit any section: they are
+// the shuffle's next choice when nothing matches a section.
+export const GENERAL_DECOR_TAGS: ReadonlySet<string> = new Set(["cozy", "cute", "any", "everyday"]);
+
+function containsPhrase(tag: string, phrase: string): boolean {
+  return ` ${tag} `.includes(` ${phrase} `);
+}
+
+// Whether a decor tag fits a section with these book tags: the same word,
+// one of its aliases, or either as a whole word inside a longer tag
+// ("fantasy" fits "epic fantasy").
+export function decorTagMatches(decorTag: string, bookTags: ReadonlySet<string>): boolean {
+  const key = tagKey(decorTag);
+  if (!key) return false;
+  // Own keys only: a tag like "constructor" must not find Object's.
+  const aliases = Object.hasOwn(DECOR_TAG_ALIASES, key) ? DECOR_TAG_ALIASES[key] : [];
+  const words = [key, ...aliases];
+  for (const bookTag of bookTags) {
+    if (words.some((word) => bookTag === word || containsPhrase(bookTag, word))) return true;
+  }
+  return false;
+}
+
+function fitsSection(decor: ShelfDecor, bookTags: ReadonlySet<string>): boolean {
+  return decor.tags.some((tag) => decorTagMatches(tag, bookTags));
+}
+
+function suitsAnySection(decor: ShelfDecor): boolean {
+  return decor.tags.length === 0 || decor.tags.some((tag) => GENERAL_DECOR_TAGS.has(tagKey(tag)));
+}
+
+// Picks a piece for one spot in a section. A piece whose tags fit the
+// section comes first, then a general piece, each time preferring one not
+// used yet on this page, so a piece repeats before a piece themed for
+// other books lands here. Pieces themed for other books are used only when
+// no piece fits and no general piece is on the shelf, or the section's
+// books have no genres or themes at all. Returns null for an empty pool.
+export function pickDecor(
+  pool: readonly ShelfDecor[],
+  bookTags: ReadonlySet<string>,
+  used: ReadonlySet<string>,
+  random: () => number,
+): ShelfDecor | null {
+  const choose = (list: readonly ShelfDecor[]) => list[Math.floor(random() * list.length)];
+  const fitting = pool.filter((d) => fitsSection(d, bookTags));
+  const general = pool.filter((d) => !fitsSection(d, bookTags) && suitsAnySection(d));
+  // A section with no genres or themes has no theme to clash with, so any
+  // piece suits it.
+  const tiers = bookTags.size > 0 && (fitting.length > 0 || general.length > 0) ? [fitting, general] : [pool];
+  for (const tier of tiers) {
+    const unused = tier.filter((d) => !used.has(d.id));
+    if (unused.length > 0) return choose(unused);
+  }
+  for (const tier of tiers) {
+    if (tier.length > 0) return choose(tier);
+  }
+  return null;
+}
+
 // ---------- Laying out the shelf ----------
 
-export type ShelfItem<T> =
-  | { kind: "book"; book: T }
-  | { kind: "decor"; spot: number; piece: DecorPiece };
-
-// The page's books with the decor spots slotted in: spot i sits before book
-// i * BOOKS_PER_SPOT. A spot whose place is past the last book sits at the
-// end only if it's the first such spot, so a short shelf (say, three books
-// being read now) gets one piece after its books rather than a pile of them.
-export function layOutShelf<T>(books: readonly T[], spots: readonly string[]): ShelfItem<T>[] {
-  const items: ShelfItem<T>[] = [];
-  const decorAt = (spot: number) => {
-    const piece = decorPiece(spots[spot] ?? "");
-    if (piece) items.push({ kind: "decor", spot, piece });
+// mulberry32: a small seeded random number generator, so one seed always
+// gives the same shelf.
+export function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  books.forEach((book, i) => {
-    if (i % BOOKS_PER_SPOT === 0) decorAt(i / BOOKS_PER_SPOT);
-    items.push({ kind: "book", book });
-  });
-  if (books.length > 0 && books.length % BOOKS_PER_SPOT === 0) {
-    const endSpot = books.length / BOOKS_PER_SPOT;
-    if (endSpot < SPOT_COUNT) decorAt(endSpot);
+}
+
+export type ShelfItem<T> =
+  | { kind: "label"; key: string; name: string }
+  | { kind: "book"; book: T }
+  | { kind: "stack"; key: string; books: T[] }
+  | { kind: "decor"; key: string; decor: ShelfDecor };
+
+export interface ShelfLayoutOptions {
+  sort: ShelfSort;
+  seed: number;
+  page: number;
+  density: DecorDensity;
+  labels: boolean;
+  stacks: boolean;
+}
+
+// A section needs this many books before some of them lie flat, and gets
+// one more stack for about every STACK_EVERY books.
+export const STACK_MIN_SECTION = 5;
+export const STACK_EVERY = 15;
+
+function shuffleInPlace<T>(items: T[], random: () => number): T[] {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
   }
+  return items;
+}
+
+// Splits a section's books into standing books and flat stacks of two or
+// three. Each stack is inside its own stretch of the section and never
+// takes the section's first book, so the plaque stands next to a spine.
+function stackUp<T>(books: readonly T[], random: () => number): (T | T[])[] {
+  const count = Math.max(1, Math.round(books.length / STACK_EVERY));
+  const stretch = Math.ceil(books.length / count);
+  const units: (T | T[])[] = [];
+  for (let from = 0; from < books.length; from += stretch) {
+    const part = books.slice(from, from + stretch);
+    if (part.length < STACK_MIN_SECTION) {
+      units.push(...part);
+      continue;
+    }
+    const size = random() < 0.5 ? 2 : 3;
+    const start = 1 + Math.floor(random() * (part.length - size));
+    units.push(...part.slice(0, start), part.slice(start, start + size), ...part.slice(start + size));
+  }
+  return units;
+}
+
+// The page's books in sections, each starting with its label plaque, with
+// some books lying flat and decor scattered into the gaps between books.
+// Everything random comes from the seed, the page and the section, so the
+// shelf only changes when the books, the settings or the seed do.
+export function layOutShelf<T extends ShelfBook>(
+  books: readonly T[],
+  pool: readonly ShelfDecor[],
+  options: ShelfLayoutOptions,
+): ShelfItem<T>[] {
+  const items: ShelfItem<T>[] = [];
+  const used = new Set<string>();
+  const every = booksPerPiece(options.density);
+  // A fixed order, so the same seed picks the same pieces however the pool
+  // was listed.
+  const sortedPool = [...pool].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  sectionsFor(books, options.sort).forEach((section, index) => {
+    const random = seededRandom(hashString(`${options.seed}:${options.page}:${index}:${section.key}`));
+    if (options.labels && section.name) items.push({ kind: "label", key: `label-${index}`, name: section.name });
+
+    const units =
+      options.stacks && section.books.length >= STACK_MIN_SECTION
+        ? stackUp(section.books, random)
+        : [...section.books];
+
+    let pieces = 0;
+    if (every > 0 && sortedPool.length > 0) {
+      const expected = section.books.length / every;
+      pieces = Math.floor(expected) + (random() < expected - Math.floor(expected) ? 1 : 0);
+    }
+    // Gaps between books first, so decor sits among the books; the ends
+    // only when a short section has more pieces than gaps.
+    const inner = Array.from({ length: Math.max(0, units.length - 1) }, (_, i) => i + 1);
+    const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)];
+    const decorAt = new Set(gaps.slice(0, Math.min(pieces, gaps.length)));
+    const bookTags = sectionTags(section, options.sort);
+
+    for (let i = 0; i <= units.length; i++) {
+      if (decorAt.has(i)) {
+        const decor = pickDecor(sortedPool, bookTags, used, random);
+        if (decor) {
+          used.add(decor.id);
+          items.push({ kind: "decor", key: `decor-${index}-${i}`, decor });
+        }
+      }
+      const unit = units[i];
+      if (unit === undefined) continue;
+      if (Array.isArray(unit)) items.push({ kind: "stack", key: `stack-${index}-${i}`, books: unit });
+      else items.push({ kind: "book", book: unit });
+    }
+  });
   return items;
 }
 

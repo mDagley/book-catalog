@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import {
+  BACKDROP_OPTIONS,
   BOOKS_PER_PAGE,
-  DECOR_KIND_LABELS,
-  DECOR_PIECES,
+  DENSITY_OPTIONS,
   getBookshelfDecor,
   layOutShelf,
   parseShelfPage,
@@ -17,37 +17,40 @@ import {
   sortShelfBooks,
   spineLabel,
   spineLook,
-  spotFieldName,
-  spotLabel,
-  type DecorKind,
   type ShelfBook,
   type ShelfShow,
   type ShelfSort,
 } from "@/lib/bookshelf";
+import { listDecorAssets, shelfDecorPool } from "@/lib/decorAssets";
 import { clearDecor, saveDecor, shuffleDecor } from "@/lib/actions/bookshelf";
-import { DecorArt } from "@/components/BookshelfDecorArt";
+import { DecorPicture } from "@/components/BookshelfDecorArt";
 import { EmptyState } from "@/components/Kawaii";
 import { SavedNotice } from "@/components/SavedNotice";
 import { Button } from "@/components/ui/Button";
 
-// The decoratable bookshelf (issue #107): every catalog book as a spine on a
-// cozy shelf, with plants, candles and little treasures the owner can swap
-// from the Decorate form below the shelf. Purely cosmetic: the shelf only
-// reads books, and the decor is the one thing it saves.
+// The decoratable bookshelf (issue #107 and its follow-up): every catalog
+// book on a cozy shelf, in sections with label plaques, a few lying flat in
+// little stacks, with built-in and the owner's own decor scattered between
+// them. The look is set in the Decorate panel below the shelf and the
+// pieces in the decor collection (/bookshelf/decor). Purely cosmetic: the
+// shelf only reads books.
 export const dynamic = "force-dynamic";
 
-const KINDS: DecorKind[] = ["plant", "candle", "treasure"];
-
-function Spine({ book }: { book: ShelfBook }) {
+function Spine({ book, flat = false }: { book: ShelfBook; flat?: boolean }) {
   const look = spineLook(book);
   const label = spineLabel(book);
+  // A book lying flat shows its spine sideways: as long as a standing book
+  // is tall, and as thick as it is wide.
+  const style = flat
+    ? { width: `${Math.round(look.heightPercent * 0.95)}px`, height: Math.max(16, Math.round(look.width * 0.62)) }
+    : { height: `${look.heightPercent}%`, width: look.width };
   return (
     <Link
       href={`/books/${book.id}`}
       aria-label={label}
       title={label}
-      className={`spine spine-${look.tone} spine-${look.pattern}`}
-      style={{ height: `${look.heightPercent}%`, width: look.width }}
+      className={`spine spine-${look.tone} spine-${look.pattern}${flat ? " spine-flat" : ""}`}
+      style={style}
     >
       {book.readStatus === "READING" && <span aria-hidden="true" className="spine-ribbon" />}
       <span aria-hidden="true" className="spine-title">
@@ -79,7 +82,7 @@ export default async function BookshelfPage({
   const sort = parseShelfSort(params.sort);
   const requestedPage = parseShelfPage(params.page);
 
-  const [rows, decor] = await Promise.all([
+  const [rows, decor, assets] = await Promise.all([
     prisma.book.findMany({
       where: showWhere(show),
       select: {
@@ -90,16 +93,27 @@ export default async function BookshelfPage({
         rating: true,
         seriesName: true,
         seriesPosition: true,
+        genre: true,
+        themes: true,
         createdAt: true,
       },
     }),
     getBookshelfDecor(),
+    listDecorAssets(),
   ]);
   const books = sortShelfBooks(rows, sort);
   const pageCount = Math.max(1, Math.ceil(books.length / BOOKS_PER_PAGE));
   const page = Math.min(requestedPage, pageCount);
   const pageBooks = books.slice((page - 1) * BOOKS_PER_PAGE, page * BOOKS_PER_PAGE);
-  const items = layOutShelf(pageBooks, decor.spots);
+  const pool = shelfDecorPool(decor, assets);
+  const items = layOutShelf(pageBooks, pool, {
+    sort,
+    seed: decor.seed,
+    page,
+    density: decor.density,
+    labels: decor.labels,
+    stacks: decor.stacks,
+  });
   const showLabel = SHELF_SHOW_OPTIONS.find((o) => o.value === show)?.label ?? "All books";
 
   return (
@@ -114,9 +128,14 @@ export default async function BookshelfPage({
       <SavedNotice code={params.saved} />
 
       <p className="mb-3 text-sm text-foreground-muted">
-        Your catalog as spines on a cozy shelf. Press a spine to open that book. A pink ribbon marks a
-        book you&apos;re reading now. Swap the plants, candles and treasures, or change the shelf&apos;s
-        color, with <strong>Decorate the shelf</strong> below.
+        Your catalog on a cozy shelf, in sections with a little plaque for each. Press a spine to open
+        that book. A pink ribbon marks a book you&apos;re reading now. Change the shelf&apos;s finish,
+        backdrop and how much decor with <strong>Decorate the shelf</strong> below, and add your own
+        decor pictures in your{" "}
+        <Link href="/bookshelf/decor" className="text-link underline">
+          decor collection
+        </Link>
+        .
       </p>
 
       <form action="/bookshelf" method="get" className="mb-4 flex flex-wrap items-end gap-3 text-sm">
@@ -157,21 +176,49 @@ export default async function BookshelfPage({
             {showLabel}: {books.length} {books.length === 1 ? "book" : "books"}
             {pageCount > 1 && `, shelf ${page} of ${pageCount}`}.
           </p>
-          <section aria-label="Bookshelf" className={`bookshelf bookshelf-${decor.finish}`}>
-            <ul className="bookshelf-rows">
-              {items.map((item) =>
-                item.kind === "book" ? (
-                  <li key={item.book.id} className="shelf-slot">
-                    <Spine book={item.book} />
-                  </li>
-                ) : (
-                  <li key={`decor-${item.spot}`} aria-hidden="true" title={item.piece.label} className="shelf-slot shelf-decor">
-                    <DecorArt id={item.piece.id} />
-                  </li>
-                ),
-              )}
-            </ul>
-          </section>
+          <div className={`shelf-backdrop shelf-backdrop-${decor.backdrop}`}>
+            <section aria-label="Bookshelf" className={`bookshelf bookshelf-${decor.finish}`}>
+              <ul className="bookshelf-rows">
+                {items.map((item) => {
+                  switch (item.kind) {
+                    case "book":
+                      return (
+                        <li key={item.book.id} className="shelf-slot">
+                          <Spine book={item.book} />
+                        </li>
+                      );
+                    case "stack":
+                      return (
+                        <li key={item.key} className="shelf-slot shelf-stack">
+                          <ul aria-label="Books lying flat" className="shelf-stack-books">
+                            {item.books.map((book) => (
+                              <li key={book.id}>
+                                <Spine book={book} flat />
+                              </li>
+                            ))}
+                          </ul>
+                        </li>
+                      );
+                    case "label":
+                      return (
+                        <li key={item.key} className="shelf-slot shelf-label">
+                          <span className="shelf-plaque">
+                            <span className="sr-only">Section: </span>
+                            {item.name}
+                          </span>
+                        </li>
+                      );
+                    case "decor":
+                      return (
+                        <li key={item.key} aria-hidden="true" title={item.decor.label} className="shelf-slot shelf-decor">
+                          <DecorPicture decor={item.decor} />
+                        </li>
+                      );
+                  }
+                })}
+              </ul>
+            </section>
+          </div>
           {pageCount > 1 && (
             <nav aria-label="Shelves" className="mt-3 flex flex-wrap justify-between gap-2 text-sm">
               {page > 1 ? (
@@ -196,22 +243,31 @@ export default async function BookshelfPage({
           Decorate the shelf
         </summary>
 
-        <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12" aria-label="Decor pieces">
-          {DECOR_PIECES.map((piece) => (
-            <li key={piece.id} className="flex flex-col items-center text-center text-xs text-foreground">
-              <DecorArt id={piece.id} className="h-14 w-12" />
-              {piece.label}
-            </li>
-          ))}
-        </ul>
+        <p className="mt-3 text-sm text-foreground">
+          {pool.length === 0
+            ? "No decor pieces are on the shelf right now. "
+            : `${pool.length} decor ${pool.length === 1 ? "piece is" : "pieces are"} on the shelf${
+                assets.some((asset) => asset.onShelf) ? ", including your own" : ""
+              }. `}
+          Decor is scattered between the books, and a piece tagged with a theme (like fantasy or
+          cozy) goes to the sections whose books carry that genre or theme. Add your own pictures,
+          or pick which pieces are on the shelf, in your{" "}
+          <Link href="/bookshelf/decor" className="text-link underline">
+            decor collection
+          </Link>
+          .
+        </p>
 
-        {/* Keyed by the saved decor, so after Shuffle or Take all decor off
-            the dropdowns show the new arrangement instead of keeping the
-            old choices (and a later Save putting them back). */}
-        <form key={`${decor.finish}:${decor.spots.join(",")}`} action={saveDecor} className="mt-4 space-y-4 text-sm">
+        {/* Keyed by the saved look, so after Shuffle or Take all decor off
+            the form shows what was saved instead of keeping old choices. */}
+        <form
+          key={`${decor.finish}:${decor.backdrop}:${decor.density}:${decor.labels}:${decor.stacks}`}
+          action={saveDecor}
+          className="mt-4 space-y-4 text-sm"
+        >
           <ViewFields show={show} sort={sort} page={page} />
           <fieldset>
-            <legend className="mb-1 font-bold text-foreground-strong">Shelf color</legend>
+            <legend className="mb-1 font-bold text-foreground-strong">Shelf finish</legend>
             <div className="flex flex-wrap gap-4">
               {SHELF_FINISHES.map((finish) => (
                 <label key={finish.id} className="flex items-center gap-2">
@@ -222,36 +278,50 @@ export default async function BookshelfPage({
             </div>
           </fieldset>
           <fieldset>
-            <legend className="mb-1 font-bold text-foreground-strong">Decor spots</legend>
-            <p className="mb-2 text-foreground-muted">
-              A spot sits before every tenth book on a shelf page. Pick a piece for each spot, or leave it
-              empty. The same piece can go in more than one spot.
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {decor.spots.map((pieceId, index) => (
-                <label key={spotFieldName(index)} className="flex flex-col gap-1">
-                  <span>{spotLabel(index)}</span>
-                  <select
-                    name={spotFieldName(index)}
-                    defaultValue={pieceId}
-                    className="rounded-xl border-2 border-perforation bg-surface px-2 py-1"
-                  >
-                    <option value="">Empty</option>
-                    {KINDS.map((kind) => (
-                      <optgroup key={kind} label={DECOR_KIND_LABELS[kind]}>
-                        {DECOR_PIECES.filter((piece) => piece.kind === kind).map((piece) => (
-                          <option key={piece.id} value={piece.id}>
-                            {piece.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
+            <legend className="mb-1 font-bold text-foreground-strong">Backdrop</legend>
+            <div className="flex flex-wrap gap-4">
+              {BACKDROP_OPTIONS.map((option) => (
+                <label key={option.value} className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="backdrop"
+                    value={option.value}
+                    defaultChecked={decor.backdrop === option.value}
+                  />
+                  {option.label}
                 </label>
               ))}
             </div>
           </fieldset>
-          <Button type="submit">Save decor</Button>
+          <fieldset>
+            <legend className="mb-1 font-bold text-foreground-strong">How much decor</legend>
+            <div className="flex flex-wrap gap-4">
+              {DENSITY_OPTIONS.map((option) => (
+                <label key={option.value} className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="density"
+                    value={option.value}
+                    defaultChecked={decor.density === option.value}
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="mb-1 font-bold text-foreground-strong">Books and plaques</legend>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="labels" defaultChecked={decor.labels} />
+              A label plaque at the start of each section (each series or author with 3 or more books
+              when arranged by author, each genre, letter or month otherwise)
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="stacks" defaultChecked={decor.stacks} />
+              Lay a few books flat in a small stack in sections of 5 or more books
+            </label>
+          </fieldset>
+          <Button type="submit">Save the look</Button>
         </form>
 
         <div className="mt-4 flex flex-wrap gap-3">

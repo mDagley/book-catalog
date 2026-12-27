@@ -1,0 +1,298 @@
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { prisma } from "@/lib/prisma";
+import { SAFE_COVER_FILENAME } from "@/lib/coverStorage";
+import { sniffImageType } from "@/lib/photoUpload";
+import {
+  builtInDecor,
+  DECOR_PIECES,
+  type BookshelfDecorSettings,
+  type ShelfDecor,
+} from "@/lib/bookshelf";
+
+// The owner's own bookshelf decor (issue #107 follow-up): pictures of cute
+// things (plants, candles, figurines) uploaded on /bookshelf/decor and shown
+// on the shelf beside the built-in drawings. Each picture is saved in the
+// uploads folder's decor/ subfolder, as covers are saved in the uploads
+// folder, and its label, tags and on-shelf flag in a DecorAsset row.
+//
+// Muse prepares the pictures as clean sticker-style PNGs with a see-through
+// background. A file named "Lotus candle [cozy, botanical].png" comes in as
+// a piece labeled "Lotus candle" with the tags cozy and botanical.
+
+export const MAX_DECOR_BYTES = 5 * 1024 * 1024;
+export const MAX_DECOR_FILES = 20;
+export const MAX_DECOR_LABEL = 60;
+export const MAX_DECOR_TAGS = 10;
+export const MAX_DECOR_TAG_LENGTH = 30;
+
+// Same shape as a stored cover: a UUID plus png, jpg or webp. Checked
+// before a file name is ever used as a path.
+export const SAFE_DECOR_FILENAME = SAFE_COVER_FILENAME;
+
+const TYPE_TO_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
+
+export const DECOR_EXT_TO_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+};
+
+// Read when used rather than at import, so tests can point it at a
+// scratch folder.
+export function decorDir(): string {
+  return path.join(process.env.UPLOADS_DIR ?? "./uploads", "decor");
+}
+
+// Tags as typed: separated by commas, semicolons or new lines, lower case,
+// inner spaces squeezed. Tags longer than MAX_DECOR_TAG_LENGTH are dropped,
+// repeats kept once and at most MAX_DECOR_TAGS kept.
+export function parseDecorTags(raw: string): string[] {
+  const tags: string[] = [];
+  for (const piece of raw.split(/[,;\n]/)) {
+    const tag = piece.replace(/\s+/g, " ").trim().toLowerCase();
+    if (!tag || tag.length > MAX_DECOR_TAG_LENGTH || tags.includes(tag)) continue;
+    tags.push(tag);
+    if (tags.length === MAX_DECOR_TAGS) break;
+  }
+  return tags;
+}
+
+export function mergeDecorTags(...lists: readonly string[][]): string[] {
+  return parseDecorTags(lists.flat().join(","));
+}
+
+// A label as typed: inner spaces squeezed, cut to MAX_DECOR_LABEL.
+export function cleanDecorLabel(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim().slice(0, MAX_DECOR_LABEL).trim();
+}
+
+// "lotus_candle [cozy, botanical].png" -> label "Lotus candle", tags
+// cozy and botanical. Dashes and underscores become spaces and the first
+// letter is capitalized. A name with nothing left becomes "My decor".
+export function labelFromFilename(filename: string): { label: string; tags: string[] } {
+  const base = path.basename(filename).replace(/\.[a-z0-9]+$/i, "");
+  const bracket = /^(.*?)\s*\[([^\]]*)\]\s*$/.exec(base);
+  const words = (bracket ? bracket[1] : base).replace(/[_-]+/g, " ");
+  const cleaned = cleanDecorLabel(words);
+  const label = cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : "My decor";
+  return { label, tags: bracket ? parseDecorTags(bracket[2]) : [] };
+}
+
+export class DecorUploadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DecorUploadError";
+  }
+}
+
+// Saves one picture after checking its real type from its first bytes, so a
+// file only named .png is refused. SVG and other formats are refused too.
+export async function saveDecorImage(bytes: Uint8Array): Promise<string> {
+  if (bytes.length === 0) throw new DecorUploadError("empty");
+  if (bytes.length > MAX_DECOR_BYTES) throw new DecorUploadError("too large");
+  const type = sniffImageType(bytes);
+  const ext = type ? TYPE_TO_EXT[type] : undefined;
+  if (!ext) throw new DecorUploadError("not a PNG, JPEG or WebP picture");
+  await mkdir(decorDir(), { recursive: true });
+  const filename = `${randomUUID()}.${ext}`;
+  await writeFile(path.join(decorDir(), filename), bytes);
+  return filename;
+}
+
+// Best effort, like deleting a cover: never throws.
+export async function deleteDecorImage(filename: string): Promise<void> {
+  if (!SAFE_DECOR_FILENAME.test(filename)) return;
+  try {
+    await rm(path.join(decorDir(), filename), { force: true });
+  } catch {
+    // Ignore: cleanup only.
+  }
+}
+
+export interface DecorImportResult {
+  added: number;
+  // Each refused file's name and why, for the page to sum up.
+  skipped: { name: string; reason: string }[];
+}
+
+// Adds each uploaded picture as a piece of decor on the shelf. Its label
+// and tags come from its file name, plus `batchTags` (typed once for the
+// whole upload). A file that can't be saved is skipped, not fatal.
+export async function importDecorFiles(files: readonly File[], batchTags: string): Promise<DecorImportResult> {
+  const extra = parseDecorTags(batchTags);
+  const result: DecorImportResult = { added: 0, skipped: [] };
+  for (const [index, file] of files.entries()) {
+    if (index >= MAX_DECOR_FILES) {
+      result.skipped.push({ name: file.name, reason: `more than ${MAX_DECOR_FILES} files at once` });
+      continue;
+    }
+    if (file.size > MAX_DECOR_BYTES) {
+      result.skipped.push({ name: file.name, reason: "too large" });
+      continue;
+    }
+    let filename: string;
+    try {
+      filename = await saveDecorImage(new Uint8Array(await file.arrayBuffer()));
+    } catch (e) {
+      if (e instanceof DecorUploadError) {
+        result.skipped.push({ name: file.name, reason: e.message });
+        continue;
+      }
+      throw e;
+    }
+    const { label, tags } = labelFromFilename(file.name);
+    try {
+      // The typed tags first, so they always fit under the limit.
+      await prisma.decorAsset.create({ data: { label, filename, tags: mergeDecorTags(extra, tags) } });
+    } catch (e) {
+      await deleteDecorImage(filename);
+      throw e;
+    }
+    result.added++;
+  }
+  return result;
+}
+
+export interface DecorAssetRow {
+  id: string;
+  label: string;
+  filename: string;
+  tags: string[];
+  onShelf: boolean;
+  createdAt: Date;
+}
+
+export async function listDecorAssets(): Promise<DecorAssetRow[]> {
+  return prisma.decorAsset.findMany({
+    select: { id: true, label: true, filename: true, tags: true, onShelf: true, createdAt: true },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+  });
+}
+
+export const CUSTOM_DECOR_PREFIX = "custom:";
+
+export function assetDecor(asset: Pick<DecorAssetRow, "id" | "label" | "filename" | "tags">): ShelfDecor {
+  return { id: `${CUSTOM_DECOR_PREFIX}${asset.id}`, label: asset.label, tags: asset.tags, image: asset.filename };
+}
+
+export function decorImageSrc(filename: string): string {
+  return `/api/decor/${filename}`;
+}
+
+// What the shuffle may put on the shelf: the built-in pieces not taken off,
+// and the owner's own pieces marked on the shelf.
+export function shelfDecorPool(
+  settings: Pick<BookshelfDecorSettings, "hiddenPieces">,
+  assets: readonly DecorAssetRow[],
+): ShelfDecor[] {
+  const hidden = new Set(settings.hiddenPieces);
+  return [
+    ...DECOR_PIECES.filter((piece) => !hidden.has(piece.id)).map(builtInDecor),
+    ...assets.filter((asset) => asset.onShelf).map(assetDecor),
+  ];
+}
+
+// ---------- Browsing the collection ----------
+
+export type DecorSource = "all" | "builtin" | "mine";
+export type DecorSort = "name" | "newest";
+
+export interface CollectionEntry {
+  decor: ShelfDecor;
+  source: "builtin" | "mine";
+  onShelf: boolean;
+  // The DecorAsset id for the owner's own pieces, the piece id for built-in.
+  ref: string;
+  createdAt: Date | null;
+}
+
+export function collectionEntries(
+  settings: Pick<BookshelfDecorSettings, "hiddenPieces">,
+  assets: readonly DecorAssetRow[],
+): CollectionEntry[] {
+  const hidden = new Set(settings.hiddenPieces);
+  return [
+    ...assets.map((asset) => ({
+      decor: assetDecor(asset),
+      source: "mine" as const,
+      onShelf: asset.onShelf,
+      ref: asset.id,
+      createdAt: asset.createdAt,
+    })),
+    ...DECOR_PIECES.map((piece) => ({
+      decor: builtInDecor(piece),
+      source: "builtin" as const,
+      onShelf: !hidden.has(piece.id),
+      ref: piece.id,
+      createdAt: null,
+    })),
+  ];
+}
+
+// Every tag in the collection with how many pieces carry it, by name.
+export function decorTagCounts(entries: readonly CollectionEntry[]): { tag: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const entry of entries) for (const tag of entry.decor.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  return [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => a.tag.localeCompare(b.tag));
+}
+
+const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+// The collection filtered by tag and source, then sorted by name or newest
+// first (built-in pieces, which have no upload date, after the owner's).
+export function browseDecor(
+  entries: readonly CollectionEntry[],
+  filter: { tag?: string; source?: DecorSource; sort?: DecorSort },
+): CollectionEntry[] {
+  const tag = filter.tag?.trim().toLowerCase();
+  const shown = entries.filter(
+    (entry) =>
+      (!tag || entry.decor.tags.includes(tag)) &&
+      (!filter.source || filter.source === "all" || entry.source === filter.source),
+  );
+  return shown.sort((a, b) => {
+    if (filter.sort === "newest") {
+      const at = a.createdAt?.getTime() ?? -Infinity;
+      const bt = b.createdAt?.getTime() ?? -Infinity;
+      if (at !== bt) return bt - at;
+    }
+    return collator.compare(a.decor.label, b.decor.label) || a.decor.id.localeCompare(b.decor.id);
+  });
+}
+
+export function parseDecorSource(value: string | undefined): DecorSource {
+  return value === "builtin" || value === "mine" ? value : "all";
+}
+
+export function parseDecorSort(value: string | undefined): DecorSort {
+  return value === "newest" ? "newest" : "name";
+}
+
+// The href for a collection view, dropping defaults. The tag is the one
+// free-text part and goes through URLSearchParams.
+export function decorCollectionHref(params: {
+  tag?: string;
+  source?: DecorSource;
+  sort?: DecorSort;
+  saved?: string;
+  added?: number;
+  skipped?: number;
+}): string {
+  const search = new URLSearchParams();
+  if (params.tag) search.set("tag", params.tag);
+  if (params.source && params.source !== "all") search.set("source", params.source);
+  if (params.sort && params.sort !== "name") search.set("sort", params.sort);
+  if (params.saved) search.set("saved", params.saved);
+  if (params.added !== undefined) search.set("added", String(params.added));
+  if (params.skipped !== undefined) search.set("skipped", String(params.skipped));
+  const query = search.toString();
+  return query ? `/bookshelf/decor?${query}` : "/bookshelf/decor";
+}

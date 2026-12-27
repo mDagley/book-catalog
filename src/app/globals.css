@@ -305,6 +305,58 @@
   --shelf-plank-top: #fbdde8;
   --shelf-back: #fdf0f4;
 }
+/* BookZen-style finishes (issue #107 follow-up): dark and light wood, and
+   pastel floral boards between dark wood uprights. */
+.bookshelf-walnut {
+  --shelf-frame: #5b3a29;
+  --shelf-plank-face: #74503a;
+  --shelf-plank-top: #94694d;
+  --shelf-back: #efe3d6;
+}
+.bookshelf-birch {
+  --shelf-frame: #dcc49b;
+  --shelf-plank-face: #e9d6b2;
+  --shelf-plank-top: #f6ead2;
+  --shelf-back: #fcf6ea;
+}
+.bookshelf-floral {
+  --shelf-frame: #5b3a29;
+  --shelf-plank-face: #f4c3d4;
+  --shelf-plank-top: #fbdde8;
+  --shelf-back: #fbeff3;
+}
+/* Little blossoms along each floral board: white and butter dots centered
+   in the plank, repeating with the rows. */
+.bookshelf-floral .bookshelf-rows {
+  background-image:
+    radial-gradient(circle at 7px calc(var(--shelf-row) - 7px), #ffffff 0 2.2px, transparent 2.8px),
+    radial-gradient(circle at 19px calc(var(--shelf-row) - 6px), #fbe8a6 0 1.8px, transparent 2.4px),
+    linear-gradient(
+      to bottom,
+      transparent calc(var(--shelf-row) - var(--shelf-plank)),
+      var(--shelf-plank-top) calc(var(--shelf-row) - var(--shelf-plank)),
+      var(--shelf-plank-top) calc(var(--shelf-row) - var(--shelf-plank) + 4px),
+      var(--shelf-plank-face) calc(var(--shelf-row) - var(--shelf-plank) + 4px),
+      var(--shelf-plank-face) calc(var(--shelf-row) - 2px),
+      rgba(74, 63, 69, 0.18) calc(var(--shelf-row) - 2px)
+    );
+  background-size: 24px var(--shelf-row), 24px var(--shelf-row), 100% var(--shelf-row);
+}
+/* The backdrop the shelf stands against. Dark makes covers and decor pop,
+   as on the BookZen shelf: the shelf's back panel goes dark too. */
+.shelf-backdrop-dark {
+  border-radius: 1.25rem;
+  padding: 1rem;
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.12) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 78% 9%, rgba(255, 255, 255, 0.1) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 55% 92%, rgba(255, 255, 255, 0.08) 0 1px, transparent 1.5px),
+    #2a2330;
+}
+.shelf-backdrop-dark .bookshelf {
+  --shelf-back: #362d3c;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 6px 12px -8px rgba(0, 0, 0, 0.6);
+}
 .bookshelf-rows {
   display: flex;
   flex-wrap: wrap;
@@ -335,6 +387,98 @@
 .shelf-decor svg {
   height: 6.25rem;
   width: 5rem;
+}
+/* The owner's own decor pictures: kept whole, never taller than the
+   drawings, with a soft shadow so a sticker-style cutout sits on the
+   board. */
+.shelf-decor .decor-picture {
+  max-height: 6.5rem;
+  max-width: 6rem;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgba(74, 63, 69, 0.25));
+}
+/* A piece's picture on the decor collection page. */
+.decor-card-picture {
+  max-height: 7rem;
+  max-width: 100%;
+  height: 7rem;
+  width: 5.5rem;
+  object-fit: contain;
+}
+img.decor-card-picture {
+  width: auto;
+}
+/* A label plaque at the start of a section: a little paper card with a
+   strip of washi, standing on the board. */
+.shelf-label {
+  padding-left: 0.3rem;
+  padding-right: 0.4rem;
+}
+.shelf-plaque {
+  position: relative;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  max-width: 6.5rem;
+  margin-bottom: 2px;
+  border: 1.5px solid rgba(74, 63, 69, 0.45);
+  border-radius: 6px;
+  background: #fffaf2;
+  padding: 0.45rem 0.45rem 0.3rem;
+  box-shadow: 0 2px 0 rgba(74, 63, 69, 0.18);
+  color: #4a3f45;
+  font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.shelf-plaque::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 2rem;
+  height: 0.4rem;
+  transform: translateX(-50%) rotate(-3deg);
+  background: rgba(159, 216, 212, 0.85);
+}
+/* A few books lying flat, one on another, spines facing out. */
+.shelf-stack {
+  padding-left: 0.2rem;
+  padding-right: 0.2rem;
+}
+.shelf-stack-books {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+.spine.spine-flat {
+  border-bottom: 1.5px solid rgba(74, 63, 69, 0.4);
+  border-radius: 2px 4px 4px 2px;
+}
+.spine.spine-flat .spine-title {
+  writing-mode: horizontal-tb;
+  max-height: none;
+  max-width: calc(100% - 0.6rem);
+  font-size: 0.6rem;
+}
+.spine.spine-flat .spine-ribbon {
+  top: auto;
+  right: -9px;
+  bottom: 22%;
+  width: 20px;
+  height: 7px;
+  clip-path: polygon(0 0, 100% 0, 78% 50%, 100% 100%, 0 100%);
+}
+.spine.spine-flat:hover,
+.spine.spine-flat:focus-visible {
+  transform: translateX(4px);
 }
 .spine {
   position: relative;
@@ -412,7 +556,9 @@
 @media (prefers-reduced-motion: reduce) {
   .spine,
   .spine:hover,
-  .spine:focus-visible {
+  .spine:focus-visible,
+  .spine.spine-flat:hover,
+  .spine.spine-flat:focus-visible {
     transition: none;
     transform: none;
   }

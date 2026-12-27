@@ -341,3 +341,29 @@ export function DecorArt({ id, className }: { id: string; className?: string }) 
     </svg>
   );
 }
+
+// One piece of shelf decor: a built-in drawing, or the owner's own picture
+// (served from /api/decor/<file>, see src/lib/decorAssets.ts). Decoration
+// only, like the drawings: the page names each piece in text.
+export function DecorPicture({
+  decor,
+  className,
+}: {
+  decor: { id: string; image: string | null };
+  className?: string;
+}) {
+  if (decor.image) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={`/api/decor/${decor.image}`}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        className={`decor-picture ${className ?? ""}`}
+      />
+    );
+  }
+  return <DecorArt id={decor.id} className={className} />;
+}

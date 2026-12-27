@@ -338,20 +338,44 @@ export default function HelpPage() {
         </h2>
         <p>
           <Link href="/bookshelf" className="text-link underline">/bookshelf</Link> shows catalog books
-          as spines on shelves, 120 to a shelf page, with decor pieces (plants, candles and small
-          treasures) between them. Each spine is a link named with the book&apos;s title and author,
-          plus &quot;reading now&quot; for a book being read. <strong>Show</strong> picks All books,
+          as spines on shelves, 120 to a shelf page, in sections with decor pieces scattered between
+          the books. Each spine is a link named with the book&apos;s title and author, plus
+          &quot;reading now&quot; for a book being read. <strong>Show</strong> picks All books,
           Reading now, Read, Not read yet or Favorites (rated 4½ stars or more); <strong>Arrange
-          by</strong> picks Author (by last name, each series in order), Title or Newest added first.
-          Press <strong>Show these books</strong> to apply them. The shelf only reads books.
+          by</strong> picks Author (by last name, each series in order), Genre, Title or Newest added
+          first. Press <strong>Show these books</strong> to apply them. The shelf only reads books.
         </p>
         <p>
-          Under <strong>Decorate the shelf</strong>, pick a <strong>Shelf color</strong> and a decor
-          piece (or Empty) for each of the 12 spots, then press <strong>Save decor</strong>. Spot 1 is
-          before the first book on a shelf page and each later spot comes after another 10 books.{" "}
-          <strong>Shuffle the decor</strong> picks a new random arrangement and{" "}
-          <strong>Take all decor off</strong> empties every spot; both keep the shelf color. The decor
-          is saved once for the whole site, so it is the same on every device.
+          Each section starts with a label plaque, which a screen reader reads as &quot;Section:&quot;
+          and its name. Arranged by author, a series or an author with 3 or more books on the page
+          gets its own section and smaller groups share an unnamed run; arranged by genre, title or
+          newest added, each genre, first letter or month is a section. In sections of 5 or more
+          books, two or three books lie flat in a small stack, listed as &quot;Books lying
+          flat&quot;.
+        </p>
+        <p>
+          Under <strong>Decorate the shelf</strong>, pick a <strong>Shelf finish</strong> (including
+          dark walnut, light birch and pastel floral boards), a <strong>Backdrop</strong> (light or
+          dark), <strong>How much decor</strong> (none, or about one piece per 12, 7 or 4 books) and
+          whether to show plaques and flat stacks, then press <strong>Save the look</strong>.{" "}
+          <strong>Shuffle the decor</strong> picks a new random arrangement of decor and stacks;{" "}
+          <strong>Take all decor off</strong> sets the amount of decor to none. Decor is placed at
+          random, but a piece tagged with a theme, genre or vibe goes to the sections whose books
+          carry a matching genre or theme (for example a piece tagged spooky goes to horror books and
+          one tagged space to science fiction); a piece with no tags, or tagged cozy or cute, suits
+          any section. All of this is saved once for the whole site, so it is the same on every
+          device.
+        </p>
+        <p>
+          <Link href="/bookshelf/decor" className="text-link underline">/bookshelf/decor</Link> is the
+          decor collection: the 12 built-in drawings and the owner&apos;s own pictures. Filter it by
+          tag, by own pictures or built-in drawings, and sort it by name or newest added. Each piece
+          can be put on or taken off the shelf; the owner&apos;s own pieces can also be renamed,
+          retagged or deleted under <strong>Edit</strong>. To add pictures, pick up to 20 PNG, JPEG or
+          WebP files of 5 MB or less each (10 MB in all per upload) under <strong>Add your own decor</strong> and press{" "}
+          <strong>Add to my decor</strong>. A file named &quot;Lotus candle [cozy, botanical].png&quot;
+          comes in named Lotus candle with the tags cozy and botanical; tags typed in the form go on
+          every picture in that upload. PNGs with a see-through background look best.
         </p>
       </section>
 
