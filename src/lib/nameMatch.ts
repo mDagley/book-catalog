@@ -94,7 +94,10 @@ function personTokens(text: string): string[] {
 // single word read as surname-first; anything else as separate people.
 function peopleInPart(part: string): PersonKey[] {
   const pieces = part.split(",").map(personTokens).filter((t) => t.length > 0);
-  if (pieces.length === 2 && (pieces[0].length === 1 || pieces[1].length === 1)) {
+  // Initials don't count as words here, so "Le Guin, Ursula K." is one
+  // person, not "Le Guin" and "Ursula K."
+  const fullWords = (tokens: string[]) => tokens.filter((t) => t.length > 1).length;
+  if (pieces.length === 2 && (fullWords(pieces[0]) === 1 || fullWords(pieces[1]) === 1)) {
     return [{ tokens: [...pieces[1], ...pieces[0]] }];
   }
   return pieces.map((tokens) => ({ tokens }));
@@ -108,6 +111,11 @@ export function authorKey(name: string | null | undefined): AuthorKey | null {
     // A person needs at least one word longer than an initial.
     .filter((p) => p.tokens.some((t) => t.length > 1));
   return persons.length === 0 ? null : { persons };
+}
+
+// A key's written-out form: two keys with the same id are the same.
+export function authorKeyId(key: AuthorKey): string {
+  return key.persons.map((p) => p.tokens.join(" ")).join(" | ");
 }
 
 // Edit distance of at most one (one letter added, dropped or changed).
@@ -138,7 +146,8 @@ function withinOneEdit(a: string, b: string): boolean {
 // fits "Cixin Liu", and `b` may have more words ("George Martin" fits
 // "George R. R. Martin"). A word may differ by one letter when both are
 // long ("Dostoyevsky" / "Dostoevsky"), and a run of initials written as one
-// word fits the same initials ("JRR" / "J. R. R."). Once the full words are
+// word fits the same initials ("JRR" / "J. R. R."), and a full name fits its
+// own initial ("Arthur C. Clarke" / "A. Charles Clarke"). Once the full words are
 // matched, `a`'s initials are compared in order with `b`'s leftover words
 // and initials, and each pair must share a first letter: "M. Miller" fits
 // "Madeline Miller", but "S. Smith" doesn't fit "Kate Smith" and "J. R.
@@ -163,6 +172,12 @@ function personCovered(a: PersonKey, b: PersonKey): boolean {
       b.tokens.forEach((t, k) => {
         if (t.length === 1) used.add(k);
       });
+      continue;
+    }
+    // A full name where `b` has only its initial ("Arthur" / "A.").
+    found = b.tokens.findIndex((t, k) => !used.has(k) && t.length === 1 && t === word[0]);
+    if (found !== -1) {
+      used.add(found);
       continue;
     }
     return false;

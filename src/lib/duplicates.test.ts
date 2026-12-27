@@ -601,6 +601,26 @@ describe("findDuplicateBookGroups", () => {
     }
   });
 
+  it("stays quick with many rows by one author (review finding on PR 131)", async () => {
+    // Two big groups by the same author used to repeat every author-to-
+    // author comparison for every pair of rows.
+    await prisma.book.createMany({
+      data: Array.from({ length: 240 }, (_, i) => ({
+        title: i % 2 === 0 ? "Test Duplicates Many Copies Alpha" : "Test Duplicates Many Copies Omega Story",
+        author: i % 3 === 0 ? "Sanderson, Brandon" : "Brandon Sanderson",
+        hasEbook: true,
+      })),
+    });
+
+    const start = Date.now();
+    const { groups } = await findDuplicateBookGroups();
+    const elapsed = Date.now() - start;
+
+    const mine = groups.filter((g) => g.books[0].title.startsWith("Test Duplicates Many Copies"));
+    expect(mine.map((g) => g.books.length).sort()).toEqual([120, 120]);
+    expect(elapsed).toBeLessThan(5000);
+  });
+
   it("stops attempting further fuzzy comparisons once the cap is hit, and reports truncated", async () => {
     // Four digitally-owned books, each sharing enough letters with the
     // others (same word pool, shuffled) that scoreUpperBound() -- the

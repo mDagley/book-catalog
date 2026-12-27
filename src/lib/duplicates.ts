@@ -14,7 +14,7 @@ import {
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { resolveListingCover } from "@/lib/listingCover";
 import { mergeShelfTagsInto } from "@/lib/shelfTags";
-import { authorKey, authorKeysCompatible, type AuthorKey } from "@/lib/nameMatch";
+import { authorKey, authorKeyId, authorKeysCompatible, type AuthorKey } from "@/lib/nameMatch";
 
 export interface DuplicateCandidate {
   id: string;
@@ -250,32 +250,58 @@ export async function findDuplicateBookGroups(
   // authorKeysCompatible in nameMatch.ts.
   const volumesByRoot = new Map<string, Set<string>>();
   const adaptationByRoot = new Map<string, boolean>();
-  const authorsByRoot = new Map<string, AuthorKey[]>();
+  // Each group's distinct authors, keyed by their written-out form, so a
+  // group of many rows by one author holds that author once.
+  const authorsByRoot = new Map<string, Map<string, AuthorKey>>();
   for (const c of candidates) {
     const volume = volumeNumber(c.title);
     volumesByRoot.set(c.id, new Set(volume === null ? [] : [volume]));
     adaptationByRoot.set(c.id, isAdaptation(c.title));
     const key = authorKey(c.author);
-    authorsByRoot.set(c.id, key === null ? [] : [key]);
+    authorsByRoot.set(c.id, new Map(key === null ? [] : [[authorKeyId(key), key]]));
   }
-  function canJoin(rootA: string, rootB: string): boolean {
+  // Author pairs already compared, so the same two authors are only
+  // compared once per run.
+  const compatibleAuthors = new Map<string, boolean>();
+  function authorsCompatible(idA: string, a: AuthorKey, idB: string, b: AuthorKey): boolean {
+    if (idA === idB) return true;
+    const pairId = idA < idB ? `${idA}\u0000${idB}` : `${idB}\u0000${idA}`;
+    let result = compatibleAuthors.get(pairId);
+    if (result === undefined) {
+      result = authorKeysCompatible(a, b);
+      compatibleAuthors.set(pairId, result);
+    }
+    return result;
+  }
+  // The cheap title checks: an adaptation and its novel, or different
+  // volumes, never join.
+  function titlesCanJoin(rootA: string, rootB: string): boolean {
     if (adaptationByRoot.get(rootA) !== adaptationByRoot.get(rootB)) return false;
-    const authorsA = authorsByRoot.get(rootA)!;
-    const authorsB = authorsByRoot.get(rootB)!;
-    if (!authorsA.every((a) => authorsB.every((b) => authorKeysCompatible(a, b)))) return false;
     const volumesA = volumesByRoot.get(rootA)!;
     const volumesB = volumesByRoot.get(rootB)!;
     if (volumesA.size === 0 || volumesB.size === 0) return true;
     // Both groups name volumes: only join when they name the same one(s).
     return [...volumesA].every((v) => volumesB.has(v)) && [...volumesB].every((v) => volumesA.has(v));
   }
+  // Every author on one side has to be possibly the same as every author on
+  // the other. Only run once two titles already match (see union()), so it
+  // never runs over the many pairs of unrelated titles.
+  function authorsCanJoin(rootA: string, rootB: string): boolean {
+    for (const [idA, a] of authorsByRoot.get(rootA)!) {
+      for (const [idB, b] of authorsByRoot.get(rootB)!) {
+        if (!authorsCompatible(idA, a, idB, b)) return false;
+      }
+    }
+    return true;
+  }
   function union(a: string, b: string): void {
     const rootA = find(a);
     const rootB = find(b);
-    if (rootA === rootB || !canJoin(rootA, rootB)) return;
+    if (rootA === rootB || !titlesCanJoin(rootA, rootB) || !authorsCanJoin(rootA, rootB)) return;
     parent.set(rootA, rootB);
     for (const v of volumesByRoot.get(rootA)!) volumesByRoot.get(rootB)!.add(v);
-    authorsByRoot.get(rootB)!.push(...authorsByRoot.get(rootA)!);
+    const authorsB = authorsByRoot.get(rootB)!;
+    for (const [id, key] of authorsByRoot.get(rootA)!) authorsB.set(id, key);
   }
 
   // Tier 1: bucket every candidate under each of its titleForms() variants.
@@ -383,10 +409,10 @@ export async function findDuplicateBookGroups(
       // Already grouped by tier 1 (or a prior tier-2 match) -- no need to
       // spend a fuzzy comparison confirming what's already known.
       if (find(a.id) === find(b.id)) continue;
-      // Different volumes, an adaptation and its novel, or books by
-      // different authors never group (see union()), so don't spend a
-      // fuzzy comparison on them.
-      if (!canJoin(find(a.id), find(b.id))) continue;
+      // Different volumes, or an adaptation and its novel, never group
+      // (see union()), so don't spend a fuzzy comparison on them. Authors
+      // are checked in union(), only once the titles match.
+      if (!titlesCanJoin(find(a.id), find(b.id))) continue;
 
       const entriesA = formEntriesFor(a);
       const entriesB = formEntriesFor(b);
