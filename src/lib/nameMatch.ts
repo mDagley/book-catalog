@@ -242,34 +242,48 @@ function samePersonAsWritten(a: PersonKey, b: PersonKey): boolean {
 }
 
 // The same person with the surname written first ("Liu Cixin"): the first
-// word moved to the end. Null when the first word is only an initial.
-function surnameFirstReading(p: PersonKey): PersonKey | null {
+// word, or a surname with particles ("Le Guin Ursula K."), moved to the
+// end. Both are tried, since a particle-like word can be a surname of its
+// own ("Lê Minh Khuê"). None when the first word is only an initial.
+function surnameFirstReadings(p: PersonKey): PersonKey[] {
+  // Take off the suffix wherever the first reading found it ("Smith, John
+  // Jr." / "King Jr. Martin Luther"); a "JR" that wasn't read as a suffix
+  // stays.
   let base = p.tokens;
-  while (p.suffix !== null && base.length > 1 && NAME_SUFFIXES.has(base[base.length - 1])) base = base.slice(0, -1);
-  if (base.length < 2 || base[0].length === 1) return null;
-  // A surname with particles moves whole ("Le Guin Ursula K.").
+  if (p.suffix !== null) {
+    const at = base.lastIndexOf(p.suffix);
+    if (at !== -1) base = [...base.slice(0, at), ...base.slice(at + 1)];
+  }
+  if (base.length < 2 || base[0].length === 1) return [];
+  const takes = [1];
   let take = 1;
   while (take < base.length - 1 && SURNAME_PARTICLES.has(base[take - 1])) take++;
-  return makePerson([...base.slice(take), ...base.slice(0, take)], { suffix: p.suffix });
+  if (take > 1) takes.push(take);
+  return takes.map((n) => makePerson([...base.slice(n), ...base.slice(0, n)], { suffix: p.suffix }));
+}
+
+// True when everything after the first word is initials written as such
+// ("Tolkien J. R. R."), not a short word that only looks like initials
+// ("John Ng").
+function initialsAfterFirstWord(p: PersonKey): boolean {
+  const rest = p.tokens.slice(1).filter((t) => t !== p.suffix);
+  return rest.length > 0 && rest.every((t) => t.length === 1);
 }
 
 function samePerson(a: PersonKey, b: PersonKey): boolean {
   if (samePersonAsWritten(a, b)) return true;
   // Names written surname-first, as Chinese, Japanese and Korean names
   // often are: "Liu Cixin" fits "Cixin Liu" and "C. Liu".
-  const a2 = surnameFirstReading(a);
-  const b2 = surnameFirstReading(b);
-  return (
-    (a2 !== null && samePersonAsWritten(a2, b)) ||
-    (b2 !== null && samePersonAsWritten(a, b2)) ||
-    // Both surname-first ("Tolkien JRR" / "Tolkien J. R. R."), only when
-    // one side's given names are just initials: otherwise "John Smith" and
-    // "John S. Jones" would read as two people surnamed John.
-    (a2 !== null &&
-      b2 !== null &&
-      (a2.given.every((t) => t.length === 1) || b2.given.every((t) => t.length === 1)) &&
-      samePersonAsWritten(a2, b2))
-  );
+  const aReadings = surnameFirstReadings(a);
+  const bReadings = surnameFirstReadings(b);
+  if (aReadings.some((a2) => samePersonAsWritten(a2, b))) return true;
+  if (bReadings.some((b2) => samePersonAsWritten(a, b2))) return true;
+  // Both surname-first ("Tolkien JRR" / "Tolkien J. R. R."), only when one
+  // side has nothing but initials after its surname: otherwise "John Smith"
+  // and "John S. Jones", or "John Ng" and "John Nash", would read as people
+  // surnamed John.
+  if (!initialsAfterFirstWord(a) && !initialsAfterFirstWord(b)) return false;
+  return aReadings.some((a2) => bReadings.some((b2) => samePersonAsWritten(a2, b2)));
 }
 
 // Every person one field names is also named by the other.
