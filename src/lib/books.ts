@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { prepareTags, type ParsedTags } from "@/lib/tags";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
-import { findBestTitleMatch } from "@/lib/matching";
+import { findBestTitleMatch, isSameListTitle } from "@/lib/matching";
 import { normalizeIsbn } from "@/lib/isbn";
 import { bookHasIsbnWhere } from "@/lib/editions";
 import { markTbrItemsOwnedByTitle, recheckOwnedTbrItems } from "@/lib/tbrGap";
@@ -66,11 +66,13 @@ export async function createBookWithCopyData(
     // have adds a copy instead of a duplicate Book. Kept off for hand-typed
     // titles so manual entry behaves exactly as before.
     matchExistingTitle?: boolean;
-    // Keeps the fuzzy match against owned ebooks/audiobooks from joining a
-    // book by a different author when the title wasn't a lookup pick (the
-    // shelf scan's "none of these" rows). Off by default, so manual entry on
-    // the add-book page behaves exactly as before.
-    authorMustMatch?: boolean;
+    // Used by the shelf scan, which adds books in a batch she has only
+    // glanced over: the fuzzy match against owned ebooks/audiobooks joins a
+    // book only when the authors agree and the whole title is the same (a
+    // "(Series, #N)" ending aside), so "Mistborn: The Well of Ascension"
+    // never lands on "Mistborn: The Final Empire". Off by default, so the
+    // add-book page and scan page behave exactly as before.
+    strictMatch?: boolean;
     // Genre and comma-separated themes typed on the add form (issue #112).
     // A new book gets them; a copy added to a book already in the catalog
     // fills that book's genre or themes only where it has none.
@@ -130,7 +132,7 @@ export async function createBookWithCopyData(
   // same book: used by the exact-title match below and by the fuzzy
   // fallback after it. A book with no author on either side still matches.
   const lookupAuthor =
-    input.matchExistingTitle || input.authorMustMatch ? input.author.trim().toLowerCase() : "";
+    input.matchExistingTitle || input.strictMatch ? input.author.trim().toLowerCase() : "";
   const authorCompatible = (bookAuthor: string | null) =>
     !lookupAuthor || !bookAuthor || bookAuthor.trim().toLowerCase() === lookupAuthor;
 
@@ -179,7 +181,9 @@ export async function createBookWithCopyData(
     orderBy: { createdAt: "asc" },
   });
   const titleMatch = findBestTitleMatch(
-    candidates.filter((book) => authorCompatible(book.author)),
+    candidates.filter(
+      (book) => authorCompatible(book.author) && (!input.strictMatch || isSameListTitle(book.title, title)),
+    ),
     title,
   );
   if (titleMatch) {

@@ -172,6 +172,7 @@ describe("authorsMatch", () => {
     expect(authorsMatch("M. Miller", "Madeline Miller")).toBe(true);
     expect(authorsMatch("Gabriel García Márquez", "Gabriel Garcia Marquez")).toBe(true);
     expect(authorsMatch("Ann Lee", "Joann Leech")).toBe(false);
+    expect(authorsMatch("John Smith", "Jane Smith")).toBe(false);
     expect(authorsMatch("余华", "莫言")).toBe(false);
     expect(authorsMatch("余华", "余华")).toBe(true);
     expect(authorsMatch("", "Someone")).toBeNull();

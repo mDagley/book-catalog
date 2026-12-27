@@ -266,15 +266,17 @@ function nameWords(name: string | null | undefined): string[] {
 }
 
 // True when two author names are the same person as far as the text shows:
-// the same words, or the same last name with a matching first initial
-// ("M. Miller" and "Madeline Miller"). Null when either name is missing.
+// the same words, or the same last name where one first name is just an
+// initial that fits the other ("M. Miller" and "Madeline Miller", but never
+// "John Smith" and "Jane Smith"). Null when either name is missing.
 export function authorsMatch(a: string | null | undefined, b: string | null | undefined): boolean | null {
   const x = nameWords(a);
   const y = nameWords(b);
   if (x.length === 0 || y.length === 0) return null;
   if (x.join(" ") === y.join(" ")) return true;
   if (x.length === 1 || y.length === 1) return false;
-  return x[x.length - 1] === y[y.length - 1] && x[0][0] === y[0][0];
+  const initialFits = (x[0].length === 1 || y[0].length === 1) && x[0][0] === y[0][0];
+  return initialFits && x[x.length - 1] === y[y.length - 1];
 }
 
 // The whole title compared plainly: case, punctuation and a leading article

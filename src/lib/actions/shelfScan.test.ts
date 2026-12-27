@@ -97,6 +97,27 @@ describe("addShelfBooks", () => {
     expect(state.results?.[0].bookId).not.toBe(ebook.id);
   });
 
+  it("doesn't join another volume's ebook by the same author", async () => {
+    const ebook = await prisma.book.create({
+      data: { title: `${PREFIX} Mistborn: The Final Empire`, author: "Brandon Sanderson", hasEbook: true },
+    });
+
+    const state = await submit([item(`${PREFIX} Mistborn: The Well of Ascension`, { author: "Brandon Sanderson" })]);
+
+    expect(state.results?.[0].bookId).toBeTruthy();
+    expect(state.results?.[0].bookId).not.toBe(ebook.id);
+  });
+
+  it("still joins the same title's ebook with a series ending", async () => {
+    const ebook = await prisma.book.create({
+      data: { title: `${PREFIX} Quiet Harbor (Harbor, #1)`, author: "Pat Writer", hasEbook: true },
+    });
+
+    const state = await submit([item(`${PREFIX} Quiet Harbor`)]);
+
+    expect(state.results?.[0].bookId).toBe(ebook.id);
+  });
+
   it("saves the book without a cover when the cover won't download", async () => {
     vi.mocked(saveCoverFromUrl).mockResolvedValue({ error: "Unsupported cover image host" });
 

@@ -40,7 +40,7 @@ async function addOne(item: ShelfAddItem, coverImagePath: string | undefined): P
       specialNotes: "",
       coverImagePath,
       matchExistingTitle: item.fromLookup,
-      authorMustMatch: true,
+      strictMatch: true,
     });
     if ("error" in result) {
       await dropCoverIfUnused(coverImagePath);
