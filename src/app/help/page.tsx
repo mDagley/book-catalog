@@ -436,6 +436,35 @@ export default function HelpPage() {
         </p>
       </section>
 
+      <section className={sectionClass} aria-labelledby="reading-quotes">
+        <h2 id="reading-quotes" className={h2Class}>
+          Save a favorite quote from a book (quotes)
+        </h2>
+        <p>
+          Open the book&apos;s page from <code>/reading</code> and open <strong>Add a quote</strong> under{" "}
+          <strong>Quotes</strong>. Type or paste the quote, or, when photo reading is turned on, pick or take
+          a photo of the page and press <strong>Read the page</strong>: the page&apos;s text (or only the
+          lines marked with a highlighter, underline or finger) fills the Quote box, and a printed page
+          number fills Where it is. Nothing is saved until <strong>Save quote</strong> is pressed, so check
+          and trim the text first. The photo is read once and never stored.
+        </p>
+        <FieldList
+          fields={[
+            { name: "text", label: "Quote", hint: "Required, up to 5,000 characters. Line breaks are kept." },
+            { name: "location", label: "Where it is", hint: "Optional, up to 100 characters, such as p. 112 or Chapter 4." },
+            { name: "note", label: "Your note", hint: "Optional, up to 1,000 characters." },
+          ]}
+        />
+        <p>
+          All saved quotes are listed, newest first and searchable, at{" "}
+          <Link href="/reading/quotes" className="text-link underline">/reading/quotes</Link>. Each
+          quote&apos;s own page (<code>/reading/quotes/&lt;id&gt;</code>) draws a quote card picture in a
+          choice of colors and shapes, with <strong>Download picture</strong> and, on phones,{" "}
+          <strong>Share</strong>, and has the Edit form and <strong>Delete this quote</strong>. Deleting a
+          book from the reading tracker deletes its quotes too. Quotes never change the catalog.
+        </p>
+      </section>
+
       <section className={sectionClass} aria-labelledby="reading-timer">
         <h2 id="reading-timer" className={h2Class}>
           Time a reading session, and see your reading days
