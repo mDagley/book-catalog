@@ -66,18 +66,39 @@ export function parseTagInput(rawGenre: string, rawThemes: string): ParsedTags |
   return { genre: genre || null, themes };
 }
 
+// Tags from a list of labels that each stand whole (Audiobookshelf's
+// genres), not from typed text: a label with a comma stays one tag. Labels
+// too long for a tag are dropped, repeats kept once, and themes capped.
+export function tagsFromLabels(labels: readonly string[]): ParsedTags {
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const label of labels) {
+    const tag = cleanTag(label);
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    clean.push(tag);
+  }
+  const genre = clean.find((tag) => tag.length <= MAX_GENRE_LENGTH) ?? null;
+  const themes = clean
+    .filter((tag) => tag !== genre && tag.length <= MAX_THEME_LENGTH)
+    .slice(0, MAX_THEMES);
+  return { genre, themes };
+}
+
 // Themes as one line for a form field or a CSV cell.
 export function formatThemes(themes: readonly string[]): string {
   return themes.join(", ");
 }
 
 // A genre or theme filter from the URL: a tag, NO_TAG, or undefined for no
-// filter. Over-long values can't be a stored tag, so they're dropped.
+// filter. Over-long values can't be a stored tag, so they're dropped. Only
+// the ends are trimmed: a genre saved before tags existed may have inner
+// spacing of its own, and the filter has to match it as stored.
 export function parseTagFilterParam(value: string | string[] | undefined): string | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
   if (raw === undefined) return undefined;
   if (raw === NO_TAG) return NO_TAG;
-  const tag = cleanTag(raw);
+  const tag = raw.trim();
   return tag && tag.length <= MAX_GENRE_LENGTH ? tag : undefined;
 }
 

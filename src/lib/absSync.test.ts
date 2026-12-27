@@ -487,7 +487,12 @@ describe("syncAbsCache", () => {
         "audio-lib": [
           {
             id: "test-abs-tags-empty",
-            media: { metadata: { title: "Empty", genres: [" Test Abs Sync Fantasy ", "Test Abs Sync Dragons", 7] } },
+            media: {
+              metadata: {
+                title: "Empty",
+                genres: [" Test Abs Sync Fantasy ", "Test Abs Sync Dragons, Wyverns & More", 7],
+              },
+            },
           },
           { id: "test-abs-tags-manual", media: { metadata: { title: "Manual", genres: ["Should Not Apply"] } } },
           { id: "test-abs-tags-kept", media: { metadata: { title: "Kept", genres: ["Other Genre", "Extra"] } } },
@@ -505,7 +510,8 @@ describe("syncAbsCache", () => {
     const byId = new Map(after.map((b) => [b.id, b]));
     expect(byId.get(empty.id)).toMatchObject({
       genre: "Test Abs Sync Fantasy",
-      themes: ["Test Abs Sync Dragons"],
+      // A label with a comma stays one theme.
+      themes: ["Test Abs Sync Dragons, Wyverns & More"],
       tagsManual: false,
     });
     expect(byId.get(manual.id)).toMatchObject({ genre: null, themes: [] });

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
 import {
   canonicalizeTags,
@@ -293,6 +293,44 @@ describe("tag import (DB)", () => {
     expect(await prisma.book.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({
       genre: `${G} New Genre`,
       themes: [`${G} Mine`],
+    });
+  });
+
+  it("never overwrites tags changed after the import read them, and writes only the fields it changes", async () => {
+    const a = await book("Import Race", { themes: [`${G} Original`] });
+    const parsed = parseTagImportText(`id,genre,themes\n${a.id},${G} From File,${G} File Theme`);
+    if ("error" in parsed) throw new Error(parsed.error);
+
+    // Someone saves new themes between the import's read and its write.
+    const original = prisma.book.updateMany.bind(prisma.book);
+    let raced = false;
+    const spy = vi.spyOn(prisma.book, "updateMany").mockImplementation((async (args: Parameters<typeof original>[0]) => {
+      if (!raced) {
+        raced = true;
+        await prisma.book.update({ where: { id: a.id }, data: { themes: [`${G} Typed Meanwhile`] } });
+      }
+      return original(args);
+    }) as unknown as typeof prisma.book.updateMany);
+    try {
+      const report = await runTagImport("catalog", parsed, { commit: true, onlyEmpty: false });
+      expect(report.changed).toHaveLength(0);
+      expect(report.changedMeanwhile.map((r) => r.id)).toEqual([a.id]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({
+      genre: null,
+      themes: [`${G} Typed Meanwhile`],
+    });
+
+    // A row with only a genre leaves the themes untouched, even if they
+    // changed after the read.
+    const genreOnly = parseTagImportText(`id,genre\n${a.id},${G} Only Genre`);
+    if ("error" in genreOnly) throw new Error(genreOnly.error);
+    await runTagImport("catalog", genreOnly, { commit: true, onlyEmpty: true });
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({
+      genre: `${G} Only Genre`,
+      themes: [`${G} Typed Meanwhile`],
     });
   });
 

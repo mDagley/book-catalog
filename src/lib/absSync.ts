@@ -6,14 +6,7 @@ import { findBestTitleMatch } from "@/lib/matching";
 import { deleteCoverImage, saveCoverImage, UnsupportedCoverFormatError } from "@/lib/coverStorage";
 import { markTbrItemsOwnedByTitles, recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { parseAbsSeriesName, parseSeriesFromTitle, type AbsSeries } from "@/lib/series";
-import {
-  canonicalizeTags,
-  getTagVocabulary,
-  MAX_THEME_LENGTH,
-  MAX_THEMES,
-  parseTagInput,
-  tagKey,
-} from "@/lib/tags";
+import { canonicalizeTags, getTagVocabulary, tagsFromLabels } from "@/lib/tags";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { BOOK_ISBNS_SELECT, bookIsbns } from "@/lib/editions";
 import { applyAbsHistory, fetchAbsHistory, type AbsHistory } from "@/lib/absHistory";
@@ -794,13 +787,8 @@ async function fillMissingTagsFromAbs(
       .map((copy) => genresByItemId.get(copy.absItemId))
       .find((found) => found !== undefined);
     if (!genres) continue;
-    const themes = genres.slice(1).filter((g) => g.length <= MAX_THEME_LENGTH).slice(0, MAX_THEMES);
-    const parsed = parseTagInput(genres[0], themes.join(","));
-    if ("error" in parsed) continue;
-    const tags = canonicalizeTags(
-      { genre: parsed.genre, themes: parsed.themes.filter((t) => tagKey(t) !== tagKey(parsed.genre ?? "")) },
-      vocabulary,
-    );
+    // Each Audiobookshelf label stays one tag, even one with a comma.
+    const tags = canonicalizeTags(tagsFromLabels(genres), vocabulary);
     // The empty-tag conditions again, so a hand-edit made while the sync ran
     // is never overwritten.
     await prisma.book.updateMany({

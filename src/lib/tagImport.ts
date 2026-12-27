@@ -96,6 +96,9 @@ export interface TagImportReport {
   notFound: { line: number; id: string }[];
   errors: { line: number; id: string; error: string }[];
   repeated: { line: number; id: string; firstLine: number }[];
+  // Books whose tags were changed by someone else (an edit, the sync) after
+  // the import read them; they're left as they now are.
+  changedMeanwhile: { line: number; id: string }[];
   ignoredColumns: string[];
 }
 
@@ -117,15 +120,38 @@ async function loadCurrent(list: TagList, ids: string[]): Promise<Map<string, Cu
   return new Map(rows.map((row) => [row.id, row]));
 }
 
-async function saveTags(list: TagList, change: TagImportChange): Promise<boolean> {
-  const data = { genre: change.genre, themes: change.themes };
+// Writes only the fields that change, and only while each still holds the
+// value the import read: one statement per book, so a hand edit or a sync
+// that lands while the import runs is never overwritten, and a field the row
+// leaves alone is never written at all. Returns "gone" when the book was
+// removed meanwhile, "conflict" when its tags changed meanwhile.
+async function saveTags(
+  list: TagList,
+  before: CurrentTags,
+  change: TagImportChange,
+): Promise<"saved" | "gone" | "conflict"> {
+  const data: { genre?: string | null; themes?: string[] } = {};
+  if (change.genre !== before.genre) data.genre = change.genre;
+  if (!sameThemes(change.themes, before.themes)) data.themes = change.themes;
+  const where = {
+    id: change.id,
+    ...("genre" in data ? { genre: before.genre } : {}),
+    ...("themes" in data ? { themes: { equals: before.themes } } : {}),
+  };
   const { count } =
     list === "catalog"
-      ? await prisma.book.updateMany({ where: { id: change.id }, data: { ...data, tagsManual: true } })
+      ? await prisma.book.updateMany({ where, data: { ...data, tagsManual: true } })
       : list === "tbr"
-        ? await prisma.goodreadsTbrItem.updateMany({ where: { id: change.id }, data })
-        : await prisma.readingEntry.updateMany({ where: { id: change.id }, data });
-  return count > 0;
+        ? await prisma.goodreadsTbrItem.updateMany({ where, data })
+        : await prisma.readingEntry.updateMany({ where, data });
+  if (count > 0) return "saved";
+  const stillThere =
+    list === "catalog"
+      ? await prisma.book.count({ where: { id: change.id } })
+      : list === "tbr"
+        ? await prisma.goodreadsTbrItem.count({ where: { id: change.id } })
+        : await prisma.readingEntry.count({ where: { id: change.id } });
+  return stillThere > 0 ? "conflict" : "gone";
 }
 
 function sameThemes(a: readonly string[], b: readonly string[]): boolean {
@@ -144,6 +170,7 @@ export async function runTagImport(
     notFound: [],
     errors: [],
     repeated: [],
+    changedMeanwhile: [],
     ignoredColumns: parsed.ignoredColumns,
   };
   const firstLineById = new Map<string, number>();
@@ -193,10 +220,16 @@ export async function runTagImport(
       continue;
     }
     const change = { line: row.line, id: row.id, title: book.title, genre, themes };
-    if (options.commit && !(await saveTags(list, change))) {
-      // Removed while the import ran.
-      report.notFound.push({ line: row.line, id: row.id });
-      continue;
+    if (options.commit) {
+      const result = await saveTags(list, book, change);
+      if (result === "gone") {
+        report.notFound.push({ line: row.line, id: row.id });
+        continue;
+      }
+      if (result === "conflict") {
+        report.changedMeanwhile.push({ line: row.line, id: row.id });
+        continue;
+      }
     }
     report.changed.push(change);
   }

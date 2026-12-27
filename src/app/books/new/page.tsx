@@ -31,7 +31,11 @@ export default function NewBookPage() {
     setNotes(notesField instanceof HTMLTextAreaElement ? notesField.value : "");
     const genreField = formRef.current?.elements.namedItem("genre");
     const themesField = formRef.current?.elements.namedItem("themes");
-    setTypedGenre(genreField instanceof HTMLInputElement ? genreField.value.trim() : "");
+    // A genre still as the last lookup suggested it isn't typed, so the next
+    // pick replaces it with its own suggestion.
+    const currentGenre = genreField instanceof HTMLInputElement ? genreField.value.trim() : "";
+    const suggested = typedGenre ? "" : (prefill?.genre ?? "");
+    setTypedGenre(currentGenre === suggested ? "" : currentGenre);
     setThemes(themesField instanceof HTMLInputElement ? themesField.value : "");
     setPrefill(next);
     setPrefillVersion((n) => n + 1);

@@ -82,6 +82,13 @@ function ReportView({
           );
         })}
       </RowList>
+      <RowList title="Changed by someone else while importing, left as they are" count={report.changedMeanwhile.length} open>
+        {report.changedMeanwhile.map((r) => (
+          <li key={r.line}>
+            Line {r.line}: {r.id}
+          </li>
+        ))}
+      </RowList>
       <RowList title="Repeated in this file, skipped" count={report.repeated.length}>
         {report.repeated.map((r) => (
           <li key={r.line}>
@@ -103,6 +110,9 @@ export function TagImportForm({
   const [state, formAction, isPending] = useActionState(action, {});
   const [text, setText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
+  // Controlled, so the choice survives the form reset after Preview and
+  // Apply runs with the same setting the preview showed.
+  const [onlyEmpty, setOnlyEmpty] = useState(true);
   const tooBig = new TextEncoder().encode(text).length > MAX_TEXT_BYTES;
 
   async function onFile(event: React.ChangeEvent<HTMLInputElement>) {
@@ -168,7 +178,14 @@ export function TagImportForm({
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm text-foreground">
-          <input type="checkbox" name="onlyEmpty" value="1" defaultChecked className="accent-accent" />
+          <input
+            type="checkbox"
+            name="onlyEmpty"
+            value="1"
+            checked={onlyEmpty}
+            onChange={(event) => setOnlyEmpty(event.target.checked)}
+            className="accent-accent"
+          />
           Only fill blanks: leave a genre or themes a book already has
         </label>
         {(fileError || tooBig || state.error) && (

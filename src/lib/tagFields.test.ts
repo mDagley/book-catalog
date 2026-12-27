@@ -8,6 +8,7 @@ import {
   splitThemes,
   suggestGenre,
   tagFilterLabel,
+  tagsFromLabels,
 } from "@/lib/tagFields";
 
 describe("splitThemes", () => {
@@ -37,6 +38,23 @@ describe("parseTagInput", () => {
   });
 });
 
+describe("tagsFromLabels", () => {
+  it("keeps each label whole, the first as the genre", () => {
+    expect(tagsFromLabels([" Fiction ", "Mystery, Thriller & Suspense", "fiction", ""])).toEqual({
+      genre: "Fiction",
+      themes: ["Mystery, Thriller & Suspense"],
+    });
+  });
+
+  it("drops labels too long for a tag and caps the themes", () => {
+    const labels = ["x".repeat(101), "Horror", "y".repeat(51), ...Array.from({ length: 25 }, (_, i) => `t${i}`)];
+    const tags = tagsFromLabels(labels);
+    expect(tags.genre).toBe("Horror");
+    expect(tags.themes).toHaveLength(20);
+    expect(tags.themes[0]).toBe("t0");
+  });
+});
+
 describe("formatThemes", () => {
   it("joins themes for a form field", () => {
     expect(formatThemes(["a", "b c"])).toBe("a, b c");
@@ -51,6 +69,8 @@ describe("parseTagFilterParam", () => {
     expect(parseTagFilterParam(undefined)).toBeUndefined();
     expect(parseTagFilterParam(["Romance", "Horror"])).toBe("Romance");
     expect(parseTagFilterParam("z".repeat(101))).toBeUndefined();
+    // Inner spacing stays, to match a genre stored that way.
+    expect(parseTagFilterParam("Science  Fiction")).toBe("Science  Fiction");
   });
 });
 
