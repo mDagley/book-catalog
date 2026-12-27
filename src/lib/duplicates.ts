@@ -16,6 +16,7 @@ import { resolveListingCover } from "@/lib/listingCover";
 import { mergeShelfTagsInto } from "@/lib/shelfTags";
 import { authorKey, authorKeyId, authorKeysCompatible, type AuthorKey } from "@/lib/nameMatch";
 import { placeBookIsbn, refreshIsbnReview } from "@/lib/isbnReview";
+import { isbnKey } from "@/lib/isbn";
 
 export interface DuplicateCandidate {
   id: string;
@@ -662,6 +663,63 @@ export async function mergeBooksData(
     return { error: "One or more books to merge were not found" };
   }
 
+  // A merged-away book's book-level ISBN would otherwise be lost with its
+  // row. Each copy carries its own format's ISBN (issue #137), so it only
+  // moves onto one of that book's copies when it's clear which copy it
+  // describes (placeBookIsbn); otherwise the kept book takes it as its
+  // book-level ISBN, where the Copy ISBNs page lists it for a look, if it
+  // has none. An ISBN already on any copy here, or already the kept book's,
+  // needs nothing (compared by ISBN-13 form). If any ISBN would still be
+  // lost, the merge is refused before anything changes, so it's never
+  // dropped and never guessed onto a copy of another format. Before #137 it
+  // went onto every blank copy of every format, which is how print copies
+  // ended up with audiobook ISBNs.
+  const allIds = [keepId, ...mergeIds];
+  const copyArgs = {
+    where: { bookId: { in: allIds } },
+    select: { id: true, bookId: true, isbn: true },
+    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+  };
+  const [printCopies, ebookCopies, audiobookCopies] = await Promise.all([
+    prisma.physicalCopy.findMany(copyArgs),
+    prisma.ebookCopy.findMany(copyArgs),
+    prisma.audiobookCopy.findMany(copyArgs),
+  ]);
+  // Every ISBN that survives the merge so far, by ISBN-13 form: on a copy,
+  // queued onto one below, or the kept book's own.
+  const kept = new Set(
+    [...printCopies, ...ebookCopies, ...audiobookCopies, keep].flatMap((c) => (c.isbn ? [isbnKey(c.isbn)] : [])),
+  );
+  const carryIsbns: Prisma.PrismaPromise<unknown>[] = [];
+  const unplaced: { title: string; isbn: string }[] = [];
+  for (const book of toMerge) {
+    if (!book.isbn || kept.has(isbnKey(book.isbn))) continue;
+    const placed = placeBookIsbn({
+      isbn: book.isbn,
+      copies: printCopies.filter((c) => c.bookId === book.id),
+      ebookCopies: ebookCopies.filter((c) => c.bookId === book.id),
+      audiobookCopies: audiobookCopies.filter((c) => c.bookId === book.id),
+    });
+    kept.add(isbnKey(book.isbn));
+    if (placed) {
+      carryIsbns.push(
+        prisma.physicalCopy.updateMany({ where: { id: placed.id, isbn: placed.isbn }, data: { isbn: book.isbn } }),
+      );
+    } else {
+      unplaced.push({ title: book.title, isbn: book.isbn });
+    }
+  }
+  const keepIsbn = keep.isbn === null && unplaced.length > 0 ? unplaced[0].isbn : null;
+  const lost = keepIsbn === null ? unplaced : unplaced.slice(1);
+  if (lost.length > 0) {
+    const list = lost.map((b) => `"${b.title}" (${b.isbn})`).join(", ");
+    return {
+      error:
+        `Merging would lose the ISBN of ${list}: it isn't on any of that book's copies, and there's nowhere ` +
+        "clear to keep it. Put it on one of that book's copies, or clear its book-level ISBN, then merge again.",
+    };
+  }
+
   // Hand-set tags (issue #116) from every merged book go onto the kept one
   // first, so a book tagged "Jonathan's" doesn't lose it in a merge. Done
   // through the same one-at-a-time queue as every other tag save, so a save
@@ -681,61 +739,6 @@ export async function mergeBooksData(
     ]);
   const hasEbook = keepEbookCount + mergeEbookCount > 0;
   const hasAudiobook = keepAudiobookCount + mergeAudiobookCount > 0;
-
-  // A merged-away book's book-level ISBN would otherwise be lost with its
-  // row. Each copy carries its own format's ISBN (issue #137), so it only
-  // moves onto one of that book's copies when it's clear which copy it
-  // describes (placeBookIsbn). Otherwise the kept book takes it as its
-  // book-level ISBN if it has none, where the Copy ISBNs page lists it for a
-  // look; and only failing that does it go onto that book's oldest copy with
-  // no ISBN (print first), so it isn't lost. An ISBN already on any copy of
-  // these books needs nothing. Before #137 it went onto every blank copy of
-  // every format, which is how print copies ended up with audiobook ISBNs.
-  const allIds = [keepId, ...mergeIds];
-  const copyArgs = {
-    where: { bookId: { in: allIds } },
-    select: { id: true, bookId: true, isbn: true },
-    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
-  };
-  const [printCopies, ebookCopies, audiobookCopies] = await Promise.all([
-    prisma.physicalCopy.findMany(copyArgs),
-    prisma.ebookCopy.findMany(copyArgs),
-    prisma.audiobookCopy.findMany(copyArgs),
-  ]);
-  const isbnsOnCopies = new Set(
-    [...printCopies, ...ebookCopies, ...audiobookCopies].flatMap((c) => (c.isbn ? [c.isbn] : [])),
-  );
-  const carryIsbns: Prisma.PrismaPromise<unknown>[] = [];
-  let keepIsbn: string | null = null;
-  for (const book of toMerge) {
-    if (!book.isbn || isbnsOnCopies.has(book.isbn)) continue;
-    const own = {
-      isbn: book.isbn,
-      copies: printCopies.filter((c) => c.bookId === book.id),
-      ebookCopies: ebookCopies.filter((c) => c.bookId === book.id),
-      audiobookCopies: audiobookCopies.filter((c) => c.bookId === book.id),
-    };
-    const placed = placeBookIsbn(own);
-    if (!placed && keep.isbn === null && keepIsbn === null) {
-      keepIsbn = book.isbn;
-      continue;
-    }
-    const data = { isbn: book.isbn };
-    const print = placed ?? own.copies.find((c) => !c.isbn);
-    if (print) {
-      carryIsbns.push(prisma.physicalCopy.updateMany({ where: { id: print.id, isbn: print.isbn }, data }));
-      continue;
-    }
-    const ebook = own.ebookCopies.find((c) => !c.isbn);
-    if (ebook) {
-      carryIsbns.push(prisma.ebookCopy.updateMany({ where: { id: ebook.id, isbn: ebook.isbn }, data }));
-      continue;
-    }
-    const audiobook = own.audiobookCopies.find((c) => !c.isbn);
-    if (audiobook) {
-      carryIsbns.push(prisma.audiobookCopy.updateMany({ where: { id: audiobook.id, isbn: audiobook.isbn }, data }));
-    }
-  }
 
   // Seasonal shelf and short list places (see below); none when there is
   // nothing to merge.

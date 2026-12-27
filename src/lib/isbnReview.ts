@@ -12,6 +12,7 @@
 //   uploaded.
 
 import { prisma } from "@/lib/prisma";
+import { isbnForms, isbnKey } from "@/lib/isbn";
 
 export const ISBN_REVIEW_REASONS = ["unplaced", "print_has_audiobook_isbn", "print_has_ebook_isbn"] as const;
 export type IsbnReviewReason = (typeof ISBN_REVIEW_REASONS)[number];
@@ -38,8 +39,15 @@ function blank(isbn: string | null): boolean {
   return !isbn;
 }
 
+// ISBNs compare by their ISBN-13 form (isbnKey), so an audiobook stored as
+// an ISBN-10 still counts as the same ISBN as a print copy's ISBN-13.
+function keyOf(isbn: string | null): string | null {
+  return isbn ? isbnKey(isbn) : null;
+}
+
 function onACopy(book: BookWithCopyIsbns, isbn: string): boolean {
-  return [...book.copies, ...book.ebookCopies, ...book.audiobookCopies].some((c) => c.isbn === isbn);
+  const key = isbnKey(isbn);
+  return [...book.copies, ...book.ebookCopies, ...book.audiobookCopies].some((c) => keyOf(c.isbn) === key);
 }
 
 // The print copy the book-level ISBN can move onto, or null when it's
@@ -64,9 +72,10 @@ export function isbnReviewReasons(book: BookWithCopyIsbns): IsbnReviewReason[] {
   const reasons: IsbnReviewReason[] = [];
   const hasCopies = book.copies.length + book.ebookCopies.length + book.audiobookCopies.length > 0;
   if (book.isbn && hasCopies && !onACopy(book, book.isbn)) reasons.push("unplaced");
-  const printIsbns = new Set(book.copies.flatMap((c) => (c.isbn ? [c.isbn] : [])));
-  if (book.audiobookCopies.some((c) => c.isbn && printIsbns.has(c.isbn))) reasons.push("print_has_audiobook_isbn");
-  if (book.ebookCopies.some((c) => c.isbn && printIsbns.has(c.isbn))) reasons.push("print_has_ebook_isbn");
+  const printKeys = new Set(book.copies.flatMap((c) => (c.isbn ? [isbnKey(c.isbn)] : [])));
+  const sharesPrint = (c: IsbnCopy) => c.isbn !== null && c.isbn !== "" && printKeys.has(isbnKey(c.isbn));
+  if (book.audiobookCopies.some(sharesPrint)) reasons.push("print_has_audiobook_isbn");
+  if (book.ebookCopies.some(sharesPrint)) reasons.push("print_has_ebook_isbn");
   return reasons;
 }
 
@@ -77,13 +86,14 @@ export function printCopyLookupIsbn(
   copyIsbn: string | null,
   book: { isbn: string | null; ebookCopies: { isbn: string | null }[]; audiobookCopies: { isbn: string | null }[] },
 ): string | null {
-  const otherFormats = new Set([...book.ebookCopies, ...book.audiobookCopies].map((c) => c.isbn));
-  return [copyIsbn, book.isbn].find((isbn): isbn is string => Boolean(isbn) && !otherFormats.has(isbn)) ?? null;
+  const otherFormats = new Set([...book.ebookCopies, ...book.audiobookCopies].map((c) => keyOf(c.isbn)));
+  return [copyIsbn, book.isbn].find((isbn): isbn is string => Boolean(isbn) && !otherFormats.has(keyOf(isbn))) ?? null;
 }
 
 export const PRINT_HAS_AUDIOBOOK_ISBN =
-  "That's this book's audiobook ISBN. A print copy needs the ISBN printed on the book.";
-export const PRINT_HAS_EBOOK_ISBN = "That's this book's ebook ISBN. A print copy needs the ISBN printed on the book.";
+  "That's this book's audiobook ISBN in Audiobookshelf. A print copy needs the ISBN printed on the book. If it really is printed on it, correct the audiobook's ISBN in Audiobookshelf first.";
+export const PRINT_HAS_EBOOK_ISBN =
+  "That's this book's ebook ISBN in Audiobookshelf. A print copy needs the ISBN printed on the book. If it really is printed on it, correct the ebook's ISBN in Audiobookshelf first.";
 
 // Why a print copy can't take this ISBN, or null when it can: it's already
 // one of the same book's audiobook or ebook ISBNs. An ISBN names one format
@@ -93,8 +103,9 @@ export function printIsbnClash(
   isbn: string,
   other: { ebookIsbns: readonly (string | null)[]; audiobookIsbns: readonly (string | null)[] },
 ): string | null {
-  if (other.audiobookIsbns.includes(isbn)) return PRINT_HAS_AUDIOBOOK_ISBN;
-  if (other.ebookIsbns.includes(isbn)) return PRINT_HAS_EBOOK_ISBN;
+  const key = isbnKey(isbn);
+  if (other.audiobookIsbns.some((other) => keyOf(other) === key)) return PRINT_HAS_AUDIOBOOK_ISBN;
+  if (other.ebookIsbns.some((other) => keyOf(other) === key)) return PRINT_HAS_EBOOK_ISBN;
   return null;
 }
 
@@ -105,9 +116,11 @@ export async function printIsbnProblem(
   isbn: string,
   db: Pick<typeof prisma, "ebookCopy" | "audiobookCopy"> = prisma,
 ): Promise<string | null> {
+  // Whichever form (ISBN-10 or ISBN-13) Audiobookshelf stored it in.
+  const where = { bookId, isbn: { in: isbnForms(isbn) } };
   const [ebook, audiobook] = await Promise.all([
-    db.ebookCopy.findMany({ where: { bookId, isbn }, select: { isbn: true } }),
-    db.audiobookCopy.findMany({ where: { bookId, isbn }, select: { isbn: true } }),
+    db.ebookCopy.findMany({ where, select: { isbn: true } }),
+    db.audiobookCopy.findMany({ where, select: { isbn: true } }),
   ]);
   return printIsbnClash(isbn, {
     ebookIsbns: ebook.map((c) => c.isbn),
@@ -131,16 +144,29 @@ function sameReasons(a: readonly string[], b: readonly string[]): boolean {
 // Works out every book's review reasons again and saves the ones that
 // changed. Called wherever ISBNs can change, alongside the duplicate groups
 // (refreshDuplicateGroupsCache in duplicates.ts, which runs after every
-// sync, ISBN edit, import and merge), so the Copy ISBNs page only reads.
+// ISBN edit, import, merge and manual sync) and at the end of every
+// Audiobookshelf sync, so the Copy ISBNs page only reads. One refresh runs
+// at a time (a transaction-held lock), and each reads the ISBNs after the
+// one before it has saved, so a slow refresh can't save reasons worked out
+// from ISBNs that another has since seen corrected.
 export async function refreshIsbnReview(): Promise<{ flagged: number; changed: number }> {
-  const books = await prisma.book.findMany({ select: ISBN_SELECT });
-  const updates = books
-    .map((book) => ({ id: book.id, before: book.isbnReview, after: isbnReviewReasons(book) }))
-    .filter((u) => !sameReasons(u.before, u.after));
-  for (const update of updates) {
-    await prisma.book.updateMany({ where: { id: update.id }, data: { isbnReview: update.after } });
-  }
-  return { flagged: books.filter((b) => isbnReviewReasons(b).length > 0).length, changed: updates.length };
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('isbn-review-refresh'))) AS lock`;
+      const books = await tx.book.findMany({ select: ISBN_SELECT });
+      let flagged = 0;
+      let changed = 0;
+      for (const book of books) {
+        const after = isbnReviewReasons(book);
+        if (after.length > 0) flagged++;
+        if (sameReasons(book.isbnReview, after)) continue;
+        await tx.book.updateMany({ where: { id: book.id }, data: { isbnReview: after } });
+        changed++;
+      }
+      return { flagged, changed };
+    },
+    { timeout: 120_000, maxWait: 120_000 },
+  );
 }
 
 export function isIsbnReviewReason(value: string): value is IsbnReviewReason {

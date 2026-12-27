@@ -5,6 +5,7 @@ import { findBestTitleMatch } from "@/lib/matching";
 import { authorsMatch, sameShelfTitle } from "@/lib/nameMatch";
 import { normalizeIsbn } from "@/lib/isbn";
 import { bookHasIsbnWhere } from "@/lib/editions";
+import { printIsbnProblem } from "@/lib/isbnReview";
 import { markTbrItemsOwnedByTitle, recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { parseSeriesFromTitle } from "@/lib/series";
@@ -100,7 +101,9 @@ export async function createBookWithCopyData(
   }
 
   // The ISBN belongs to the edition being added, so it's stored on the new
-  // copy as well as (for a brand-new book) the book's main ISBN.
+  // copy as well as (for a brand-new book) the book-level ISBN. When the
+  // copy joins a book that already exists, it can't take that book's
+  // ebook or audiobook ISBN (issue #137, see printIsbnProblem).
   const copyData = { ...parsedCopy, coverImagePath, isbn };
 
   // Check for an ISBN match before validating the title: a rescan that attaches
@@ -117,6 +120,8 @@ export async function createBookWithCopyData(
       orderBy: { createdAt: "asc" },
     });
     if (existingBook) {
+      const clash = await printIsbnProblem(existingBook.id, isbn);
+      if (clash) return { error: clash };
       await prisma.physicalCopy.create({
         data: { ...copyData, bookId: existingBook.id },
       });
@@ -156,6 +161,8 @@ export async function createBookWithCopyData(
     ambiguous = Boolean(input.strictMatch && !lookupAuthor && compatible.length > 1);
     const existing = ambiguous ? undefined : compatible[0];
     if (existing) {
+      const clash = isbn ? await printIsbnProblem(existing.id, isbn) : null;
+      if (clash) return { error: clash };
       await prisma.physicalCopy.create({
         data: { ...copyData, bookId: existing.id },
       });
@@ -200,6 +207,8 @@ export async function createBookWithCopyData(
   const titleMatch =
     input.strictMatch && (ambiguous || pool.length > 1) ? null : findBestTitleMatch(pool, title);
   if (titleMatch) {
+    const clash = isbn ? await printIsbnProblem(titleMatch.id, isbn) : null;
+    if (clash) return { error: clash };
     await prisma.physicalCopy.create({
       data: { ...copyData, bookId: titleMatch.id },
     });

@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { deleteCoverImage } from "@/lib/coverStorage";
 import { lookupIsbn } from "@/lib/isbnLookup";
 import { saveCoverFromUrl } from "@/lib/books";
-import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
+import { isbnKey, isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import type { TbrCoverFailureReason } from "@/lib/tbrCovers";
 
 // Per-run cap, same as the to-buy lookup: a backlog of a few hundred books
@@ -43,13 +43,14 @@ interface LookupBook {
 // usable ISBN. Copies must be ordered oldest first (createdAt, then id).
 export function catalogLookupIsbn(book: LookupBook): string | null {
   if (book.copies.length === 0) return null;
+  // Compared by ISBN-13 form, so an ISBN-10 counts as its ISBN-13.
   const otherFormats = new Set(
     [...(book.ebookCopies ?? []), ...(book.audiobookCopies ?? [])].flatMap((c) =>
-      c.isbn ? [normalizeIsbn(c.isbn)] : [],
+      c.isbn ? [isbnKey(c.isbn)] : [],
     ),
   );
   const raw = [...book.copies.map((c) => c.isbn), book.isbn].find(
-    (isbn): isbn is string => Boolean(isbn && isValidIsbn(isbn) && !otherFormats.has(normalizeIsbn(isbn))),
+    (isbn): isbn is string => Boolean(isbn && isValidIsbn(isbn) && !otherFormats.has(isbnKey(isbn))),
   );
   return raw ? normalizeIsbn(raw) : null;
 }

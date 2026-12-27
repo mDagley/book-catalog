@@ -18,9 +18,9 @@ export const dynamic = "force-dynamic";
 export default async function DuplicateBooksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; mergeError?: string }>;
 }) {
-  const { saved } = await searchParams;
+  const { saved, mergeError } = await searchParams;
   // Duplicate groups are computed at sync/create/merge time and persisted
   // (see refreshDuplicateGroupsCache() in duplicates.ts) rather than
   // recomputed on every page view. It is recomputed here when it was never
@@ -35,6 +35,15 @@ export default async function DuplicateBooksPage({
   return (
     <main className="mx-auto max-w-2xl p-4">
       <SavedNotice code={saved} />
+      {mergeError && (
+        <p role="alert" className="mb-4 text-sm text-danger">
+          Nothing was merged. {mergeError} The{" "}
+          <Link href="/isbns" className="text-link underline">
+            Copy ISBNs
+          </Link>{" "}
+          page shows each book&apos;s ISBNs.
+        </p>
+      )}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="page-title font-hand text-4xl text-foreground-strong">
           Possible Duplicate Books

@@ -11,6 +11,8 @@ import {
   type BookWithCopyIsbns,
 } from "@/lib/isbnReview";
 import { addCopyData, updateCopyData } from "@/lib/copies";
+import { createBookWithCopyData } from "@/lib/books";
+import { isbnForms, isbnKey } from "@/lib/isbn";
 import { copyIsbnRows, moveBookIsbnToCopy } from "@/lib/copyIsbns";
 import { parseIsbnImportText, runIsbnImport } from "@/lib/isbnImport";
 
@@ -75,6 +77,30 @@ describe("isbnReviewReasons", () => {
     ).toEqual([]);
     // A book with no copies has nowhere to put its ISBN, so it isn't flagged.
     expect(isbnReviewReasons(book({ isbn: HARDCOVER }))).toEqual([]);
+  });
+});
+
+describe("ISBN-10 and ISBN-13 forms", () => {
+  it("treats an ISBN-10 as the ISBN-13 it stands for", () => {
+    expect(isbnKey("1508211450")).toBe(AUDIO);
+    expect(isbnKey("0-00-000022-1")).toBe("9780000000224");
+    expect(isbnKey(AUDIO)).toBe(AUDIO);
+    expect(isbnForms(AUDIO)).toEqual([AUDIO, "1508211450"]);
+    expect(isbnForms("1508211450")).toEqual(["1508211450", AUDIO]);
+    expect(isbnForms("9790000000001")).toEqual(["9790000000001"]);
+    expect(isbnForms("9780306406157")).toEqual(["9780306406157", "0306406152"]);
+    expect(isbnForms("080442957x")).toEqual(["080442957X", "9780804429573"]);
+    expect(isbnForms("9780804429573")).toEqual(["9780804429573", "080442957X"]);
+  });
+
+  it("flags and refuses an audiobook ISBN-10 on a print copy as its ISBN-13", () => {
+    expect(
+      isbnReviewReasons(book({ copies: [{ id: "p1", isbn: AUDIO }], audiobookCopies: [{ id: "a1", isbn: "1508211450" }] })),
+    ).toEqual(["print_has_audiobook_isbn"]);
+    expect(printIsbnClash(AUDIO, { ebookIsbns: [], audiobookIsbns: ["1508211450"] })).toMatch(/audiobook ISBN/);
+    expect(
+      placeBookIsbn(book({ isbn: "1508211450", copies: [{ id: "p1", isbn: null }], audiobookCopies: [{ id: "a1", isbn: AUDIO }] })),
+    ).toBeNull();
   });
 });
 
@@ -170,6 +196,20 @@ describe("with the database", () => {
     });
     expect(await updateCopyData(copy.id, { ...fields, isbn: HARDCOVER })).toEqual({ ok: true });
 
+    // Nor through the add-book form or a scan that finds the book by it.
+    expect(
+      await createBookWithCopyData({
+        title: "",
+        author: "",
+        isbn: AUDIO,
+        format: "PAPERBACK",
+        publisher: "",
+        publishYear: "",
+        specialNotes: "",
+      }),
+    ).toEqual({ error: expect.stringMatching(/audiobook ISBN/) });
+    expect(await prisma.physicalCopy.count({ where: { bookId: b.id } })).toBe(1);
+
     // A copy already carrying it can still have its other fields saved.
     const stuck = await beartown("Stuck");
     expect(await updateCopyData(stuck.copies[0].id, { ...fields, isbn: AUDIO })).toEqual({ ok: true });
@@ -233,6 +273,14 @@ describe("with the database", () => {
       },
     });
     const shared = await beartown("Sql Shared");
+    // The audiobook stored as an ISBN-10, the print copy as its ISBN-13.
+    const sharedTen = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Sql Shared Ten`,
+        copies: { create: { format: "HARDCOVER", isbn: "9780000000224" } },
+        audiobookCopies: { create: { absItemId: "test-isbn-review-sql-ten", isbn: "0000000221" } },
+      },
+    });
     const sql = fs.readFileSync(
       path.resolve(__dirname, "../../prisma/migrations/20261227170000_copy_isbns/migration.sql"),
       "utf8",
@@ -244,7 +292,8 @@ describe("with the database", () => {
       .split(/;\s*\n/)
       .map((s) => s.trim())
       .filter((s) => s && !s.startsWith("ALTER TABLE"));
-    expect(statements).toHaveLength(2);
+    expect(statements).toHaveLength(4);
+    await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS "isbn137_key"(TEXT)');
     for (const statement of statements) await prisma.$executeRawUnsafe(statement);
 
     const load = (id: string) =>
@@ -263,11 +312,12 @@ describe("with the database", () => {
     expect(placed.isbn).toBe(HARDCOVER);
     const left = await load(unclear.id);
     expect(left.copies.map((c) => c.isbn)).toEqual([null, null]);
-    for (const id of [placeable.id, unclear.id, shared.id]) {
+    for (const id of [placeable.id, unclear.id, shared.id, sharedTen.id]) {
       const b = await load(id);
       expect(b.isbnReview).toEqual(isbnReviewReasons(b));
     }
     expect(left.isbnReview).toEqual(["unplaced"]);
     expect((await load(shared.id)).isbnReview).toEqual(["print_has_audiobook_isbn"]);
+    expect((await load(sharedTen.id)).isbnReview).toEqual(["print_has_audiobook_isbn"]);
   });
 });
