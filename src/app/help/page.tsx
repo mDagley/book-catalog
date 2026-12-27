@@ -368,7 +368,7 @@ export default function HelpPage() {
           tag, by own pictures or built-in drawings, and sort it by name or newest added. Each piece
           can be put on or taken off the shelf; the owner&apos;s own pieces can also be renamed,
           retagged or deleted under <strong>Edit</strong>. To add pictures, pick up to 20 PNG, JPEG or
-          WebP files of 5 MB or less under <strong>Add your own decor</strong> and press{" "}
+          WebP files of 5 MB or less each (10 MB in all per upload) under <strong>Add your own decor</strong> and press{" "}
           <strong>Add to my decor</strong>. A file named &quot;Lotus candle [cozy, botanical].png&quot;
           comes in named Lotus candle with the tags cozy and botanical; tags typed in the form go on
           every picture in that upload. PNGs with a see-through background look best.

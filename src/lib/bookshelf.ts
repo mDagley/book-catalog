@@ -223,6 +223,10 @@ export async function saveBookshelfDecor(input: BookshelfDecorSettings): Promise
 
 // ---------- Which books, in what order ----------
 
+// Books on one shelf page.
+export const BOOKS_PER_PAGE = 120;
+
+
 export type ShelfShow = "all" | "reading" | "read" | "unread" | "favorites";
 export type ShelfSort = "author" | "genre" | "title" | "added";
 

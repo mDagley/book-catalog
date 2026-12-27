@@ -14,6 +14,10 @@ function backTo(href: string): NextResponse {
 }
 
 export async function POST(request: Request) {
+  // Next.js buffers at most 10 MB of a body that passes through the
+  // middleware (experimental.proxyClientMaxBodySize, left at its default so
+  // nobody signed out can make the server hold more). A bigger upload
+  // arrives cut short and fails to parse, and comes back as nothing added.
   let form: FormData;
   try {
     form = await request.formData();

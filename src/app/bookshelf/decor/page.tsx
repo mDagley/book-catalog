@@ -196,7 +196,7 @@ export default async function DecorCollectionPage({
         </h2>
         <p className="mb-3 text-foreground-muted">
           Pictures of single cute things work best: PNG with a see-through background, about square,
-          5 MB or less each, up to {MAX_DECOR_FILES} at a time. A file&apos;s name becomes its name on
+          5 MB or less each, up to {MAX_DECOR_FILES} and 10 MB in all at a time. A file&apos;s name becomes its name on
           the shelf, and tags in square brackets become its tags, so{" "}
           <strong>Lotus candle [cozy, botanical].png</strong> comes in as &quot;Lotus candle&quot; tagged
           cozy and botanical. Tags typed below go on every picture in this upload. A piece can have up

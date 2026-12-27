@@ -110,7 +110,7 @@ export const SAVED_MESSAGES = {
   "bookshelf-cleared": "Saved. All the decor was taken off the shelf. Shuffle the decor brings it back.",
   // The bookshelf's decor collection (/bookshelf/decor).
   "decor-added": "Saved. The new decor is in your collection and on the shelf.",
-  "decor-none": "Nothing was added. Pick one or more PNG, JPEG or WebP pictures of 5 MB or less.",
+  "decor-none": "Nothing was added. Pick one or more PNG, JPEG or WebP pictures of 5 MB or less each, 10 MB in all per upload.",
   "decor-saved": "Saved. The decor piece was updated.",
   "decor-deleted": "Deleted. The decor piece and its picture were removed.",
   "decor-gone": "Nothing was changed. That decor piece was already gone.",
