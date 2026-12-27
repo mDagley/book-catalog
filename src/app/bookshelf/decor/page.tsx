@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getBookshelfDecor } from "@/lib/bookshelf";
+import { bookendSide, getBookshelfDecor } from "@/lib/bookshelf";
 import {
   browseDecor,
   collectionEntries,
@@ -72,6 +72,7 @@ function DecorCard({
       <p className="text-xs text-foreground-muted">
         {entry.source === "mine" ? "Your picture" : "Built-in drawing"}.{" "}
         {entry.onShelf ? "On the shelf." : "Off the shelf."}
+        {bookendNote(decor)}
       </p>
       {decor.tags.length > 0 ? (
         <ul aria-label={`Tags for ${decor.label}`} className="flex flex-wrap gap-1">
@@ -142,6 +143,15 @@ function DecorCard({
 }
 
 // A repeated query parameter arrives as a list; the first one counts.
+// Says which end of a section a bookend holds up (issue #128).
+function bookendNote(decor: CollectionEntry["decor"]): string {
+  const side = bookendSide(decor);
+  if (side === "left") return " A left bookend: it stands at the start of a section.";
+  if (side === "right") return " A right bookend: it stands at the end of a section.";
+  if (side === "either") return " A bookend: it stands at one end of a section.";
+  return "";
+}
+
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
@@ -191,7 +201,9 @@ export default async function DecorCollectionPage({
         Every decor piece the bookshelf can show: {entries.length} in all, {onShelf} on the shelf. The
         shelf scatters the pieces that are on it between the books. A piece tagged with a theme, genre
         or vibe (like fantasy, spooky or botanical) goes to the sections whose books carry a matching
-        genre or theme. A piece with no tags, or tagged cozy or cute, suits any section.
+        genre or theme. A piece with no tags, or tagged cozy or cute, suits any section. A piece
+        tagged bookend holds up the start or end of a section instead; add left or right to its
+        name (or tag it bookend-left or bookend-right) so a left and right piece pair up.
       </p>
 
       <section aria-labelledby="add-decor" className="paper-card mb-6 p-4 text-sm">
@@ -203,7 +215,9 @@ export default async function DecorCollectionPage({
           5 MB or less each, up to {MAX_DECOR_FILES} and 10 MB in all at a time. A file&apos;s name becomes its name on
           the shelf, and tags in square brackets become its tags, so{" "}
           <strong>Lotus candle [cozy, botanical].png</strong> comes in as &quot;Lotus candle&quot; tagged
-          cozy and botanical. Tags typed below go on every picture in this upload. A piece can have up
+          cozy and botanical. For bookends, upload the left and right pieces as two pictures, like{" "}
+          <strong>Hand bookend left [bookend].png</strong> and{" "}
+          <strong>Hand bookend right [bookend].png</strong>. Tags typed below go on every picture in this upload. A piece can have up
           to {MAX_DECOR_TAGS} tags.
         </p>
         <form action="/api/decor" method="post" encType="multipart/form-data" className="flex flex-col gap-3">

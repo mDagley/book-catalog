@@ -363,7 +363,14 @@ export default function HelpPage() {
           random, but a piece tagged with a theme, genre or vibe goes to the sections whose books
           carry a matching genre or theme (for example a piece tagged spooky goes to horror books and
           one tagged space to science fiction); a piece with no tags, or tagged cozy or cute, suits
-          any section. All of this is saved once for the whole site, so it is the same on every
+          any section. Bookends are the exception: a piece tagged bookend (or with bookend in its
+          name) never goes into a gap. It holds up the start or end of a section of 3 or more books,
+          right against the books. A piece with left or right in its name or tags (&quot;Hand bookend
+          left&quot; and &quot;Hand bookend right&quot;, or the tags bookend-left and bookend-right)
+          stands at that end, and a left and right piece with the same name pair up around one
+          section. A bookend with no side stands alone at one end. Each set of bookends holds up one
+          section per shelf page, a set whose theme tags fit a section&apos;s books goes there first,
+          and the amount none takes bookends off too. All of this is saved once for the whole site, so it is the same on every
           device.
         </p>
         <p>
