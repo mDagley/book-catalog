@@ -37,6 +37,17 @@ export const SAVED_MESSAGES = {
     "Nothing was saved. Genre must be 100 characters or fewer, and themes 20 or fewer of up to 50 characters each, or the book is no longer on your TBR.",
   "genre-invalid":
     "Nothing was saved. Genre and language must be 100 characters or fewer, and themes 20 or fewer of up to 50 characters each.",
+  "shelf-tags": "Saved. The book's tags were updated.",
+  "shelf-tags-invalid": "Nothing was saved. Use 20 tags or fewer, each 50 characters or fewer.",
+  "tbr-shelf-tags": "Saved. The tags were updated.",
+  "tbr-shelf-tags-not-saved":
+    "Nothing was saved. Use 20 tags or fewer, each 50 characters or fewer, or the book is no longer on your TBR.",
+  "bulk-tags-added": "Saved. The tag was added to the books you ticked.",
+  "bulk-tags-removed": "Saved. The tag was taken off the books you ticked.",
+  "bulk-tags-unchanged":
+    "Nothing was changed. The books you ticked already had that tag, or didn't have it to take off.",
+  "bulk-tags-invalid":
+    "Nothing was saved. Tick at least one book and type or pick one tag of up to 50 characters, with no commas.",
   "tbr-priority": "Saved. The TBR priority was updated.",
   "tbr-priority-not-saved": "Nothing was saved. That book is no longer on your TBR.",
   "tbr-release-date": "Saved. The release date was updated.",

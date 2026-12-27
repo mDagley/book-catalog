@@ -13,6 +13,7 @@ import {
 } from "@/lib/matching";
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { resolveListingCover } from "@/lib/listingCover";
+import { mergeShelfTagLists } from "@/lib/shelfTagFields";
 
 export interface DuplicateCandidate {
   id: string;
@@ -746,7 +747,14 @@ export async function mergeBooksData(
     }),
     prisma.book.update({
       where: { id: keepId },
-      data: { hasEbook, hasAudiobook, ...(keepIsbn ? { isbn: keepIsbn } : {}) },
+      data: {
+        hasEbook,
+        hasAudiobook,
+        ...(keepIsbn ? { isbn: keepIsbn } : {}),
+        // Hand-set tags (issue #116) from every merged book stay on the kept
+        // one, so a book tagged "Jonathan's" doesn't lose it in a merge.
+        shelfTags: mergeShelfTagLists(keep.shelfTags, ...toMerge.map((book) => book.shelfTags)),
+      },
     }),
     prisma.book.deleteMany({ where: { id: { in: mergeIds } } }),
   ]);

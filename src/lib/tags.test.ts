@@ -371,6 +371,7 @@ describe("tag import (DB)", () => {
         audiobookCopies: 0,
         genre: a.genre,
         themes: [`'@${G} Apostrophe Theme`, `${G} Second`],
+        shelfTags: [],
       },
     ]);
     const parsed = parseTagImportText(csv);

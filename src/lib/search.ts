@@ -4,6 +4,7 @@ import { bookIsbnContainsWhere } from "@/lib/editions";
 import { resolveListingCover } from "@/lib/listingCover";
 import { letterBucket, sortLetters } from "@/lib/alphabetize";
 import { tagFilterWhere } from "@/lib/tags";
+import { shelfTagFilterWhere } from "@/lib/shelfTags";
 import type { Format, Prisma, ReadStatus } from "@prisma/client";
 
 export interface SearchResultCopy {
@@ -25,6 +26,8 @@ export interface SearchResult {
   coverImagePath: string | null;
   genre: string | null;
   themes: string[];
+  // Hand-set tags such as whose book it is (issue #116).
+  shelfTags: string[];
 }
 
 export type OwnershipType = "physical" | "ebook" | "audiobook";
@@ -40,6 +43,11 @@ export interface SearchOptions {
   // books that have none yet. See src/lib/tags.ts.
   genre?: string;
   theme?: string;
+  // Hand-set tags (issue #116): show only books with `shelfTag` (or with no
+  // tags, for NO_TAG) and leave out books with `notShelfTag`. Each in its
+  // stored spelling; see src/lib/shelfTags.ts.
+  shelfTag?: string;
+  notShelfTag?: string;
   sortBy?: CatalogSort;
   // Not SQL-expressible against this schema's default collation (see the
   // module comment above resolveStartsWithIds) -- applied in JS.
@@ -163,7 +171,9 @@ function hasNoActiveQuery(options: SearchOptions): boolean {
     !statusValues &&
     !options.startsWith &&
     !options.genre &&
-    !options.theme
+    !options.theme &&
+    !options.shelfTag &&
+    !options.notShelfTag
   );
 }
 
@@ -211,6 +221,7 @@ export function buildCatalogWhere(options: SearchOptions): Prisma.BookWhereInput
   const statusWhere = buildStatusWhere(statusValues, options.statusMode ?? "or");
   if (statusWhere) filters.push(statusWhere);
   filters.push(...(tagFilterWhere({ genre: options.genre, theme: options.theme }) as Prisma.BookWhereInput[]));
+  filters.push(...shelfTagFilterWhere({ tag: options.shelfTag, notTag: options.notShelfTag }));
   if (trimmed) {
     filters.push({
       OR: [
@@ -376,6 +387,7 @@ export async function searchCatalog(options: SearchOptions): Promise<SearchResul
     coverImagePath: resolveListingCover(book),
     genre: book.genre,
     themes: book.themes,
+    shelfTags: book.shelfTags,
   }));
 }
 

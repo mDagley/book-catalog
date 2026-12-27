@@ -1,4 +1,6 @@
 import { formatThemes } from "@/lib/tags";
+import { formatShelfTags, listAllShelfTags, shelfTagChoices } from "@/lib/shelfTags";
+import { updateBookShelfTags } from "@/lib/actions/shelfTags";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { EditBookForm } from "./EditBookForm";
@@ -39,6 +41,7 @@ export default async function EditBookPage({
   if (!book) {
     notFound();
   }
+  const allShelfTags = await listAllShelfTags();
 
   const selectClass =
     "rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
@@ -189,6 +192,34 @@ export default async function EditBookPage({
         <p id="themes-hint" className="text-xs text-foreground-muted">
           Themes are separated by commas, for example &quot;found family, enemies to lovers&quot;. A
           genre or theme already used on another book keeps that spelling.
+        </p>
+      </TicketCard>
+
+      {/* Hand-set tags such as whose book it is (issue #116). */}
+      <TicketCard as="div" className="space-y-2 p-3">
+        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Tags</h2>
+        <form action={updateBookShelfTags.bind(null, book.id)} className="flex flex-wrap items-end gap-2">
+          <div className="flex min-w-[14rem] flex-1 flex-col gap-1">
+            <label htmlFor="shelfTags" className="text-sm font-medium text-foreground">
+              Tags
+            </label>
+            <input
+              id="shelfTags"
+              name="shelfTags"
+              type="text"
+              defaultValue={formatShelfTags(book.shelfTags)}
+              aria-describedby="shelf-tags-hint"
+              className={selectClass}
+            />
+          </div>
+          <Button type="submit" variant="secondary">
+            Save<span className="sr-only"> tags</span>
+          </Button>
+        </form>
+        <p id="shelf-tags-hint" className="text-xs text-foreground-muted">
+          Your own labels, separated by commas, for example whose book it is:{" "}
+          {shelfTagChoices(allShelfTags).slice(0, 6).join(", ")}. A tag already used on another book
+          keeps that spelling. Leave blank for no tags.
         </p>
       </TicketCard>
 

@@ -11,6 +11,7 @@ import {
   parseStartsWithLetter,
 } from "@/lib/search";
 import { listTagOptions, parseTagFilterParam } from "@/lib/tags";
+import { listShelfTagOptions, parseShelfTagFilterParam, resolveShelfTagFilter } from "@/lib/shelfTags";
 import { getDensity } from "@/lib/density";
 import { setDensity } from "@/lib/actions/density";
 import { getViewMode } from "@/lib/viewMode";
@@ -57,6 +58,8 @@ export default async function BooksPage({
     saved?: string;
     genre?: string;
     theme?: string;
+    tag?: string;
+    notTag?: string;
   }>;
 }) {
   const {
@@ -71,6 +74,8 @@ export default async function BooksPage({
     saved,
     genre: genreParam,
     theme: themeParam,
+    tag: tagParam,
+    notTag: notTagParam,
   } = await searchParams;
   const query = q?.trim() ?? "";
   const types = parseTypesParam(typesParam);
@@ -80,6 +85,13 @@ export default async function BooksPage({
   const sortBy = parseSortParam(sortParam);
   const genre = parseTagFilterParam(genreParam);
   const theme = parseTagFilterParam(themeParam);
+  // Hand-set tag filters (issue #116), in the spelling the catalog stores.
+  const shelfTagOptions = await listShelfTagOptions("catalog");
+  const shelfTag = resolveShelfTagFilter(parseShelfTagFilterParam(tagParam), shelfTagOptions);
+  const notShelfTag = resolveShelfTagFilter(
+    parseShelfTagFilterParam(notTagParam, { allowNone: false }),
+    shelfTagOptions,
+  );
   // Jump-to-letter only makes sense under an alphabetical sort (see the
   // design spec's Jump-to-letter section) -- a hand-typed ?startsWith=
   // under "recently added" or "rating" is silently ignored, matching every
@@ -96,7 +108,7 @@ export default async function BooksPage({
   // Deliberately excludes `query` -- per the design spec, the search box is
   // always visible regardless of the filter chrome's state, so typing a
   // query shouldn't force the types/status/format block open too.
-  const hasActiveFilters = Boolean(types || format || status || genre || theme);
+  const hasActiveFilters = Boolean(types || format || status || genre || theme || shelfTag || notShelfTag);
 
   // Number() rather than parseInt() so partially-numeric junk ("50abc") is
   // rejected outright instead of silently becoming 50. Anything not a
@@ -117,6 +129,8 @@ export default async function BooksPage({
     statusMode,
     genre,
     theme,
+    shelfTag,
+    notShelfTag,
     browseAll: true,
     sortBy,
     ...(activeLetter ? { startsWith: { letter: activeLetter, field: letterField } } : {}),
@@ -141,7 +155,7 @@ export default async function BooksPage({
   // startsWith filter, even when one is active.
   const availableLetters = supportsLetterJump
     ? await getAvailableStartsWithLetters(
-        { query, types, format, status, statusMode, genre, theme, browseAll: true, sortBy },
+        { query, types, format, status, statusMode, genre, theme, shelfTag, notShelfTag, browseAll: true, sortBy },
         letterField,
       )
     : [];
@@ -157,11 +171,15 @@ export default async function BooksPage({
     if (statusMode !== "or") params.set("statusMode", statusMode);
     if (genre) params.set("genre", genre);
     if (theme) params.set("theme", theme);
+    if (shelfTag) params.set("tag", shelfTag);
+    if (notShelfTag) params.set("notTag", notShelfTag);
     if (sortBy !== "title") params.set("sort", sortBy);
     return params;
   }
 
   const loadMoreParams = buildBaseParams();
+  const tagViewParams = buildBaseParams();
+  if (activeLetter) tagViewParams.set("startsWith", activeLetter);
   if (activeLetter) loadMoreParams.set("startsWith", activeLetter);
   loadMoreParams.set("limit", String(Math.min(limit + DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)));
 
@@ -192,6 +210,13 @@ export default async function BooksPage({
         <Link href="/tags/import" className="text-link underline">
           Fill in genres and themes
         </Link>
+        {/* Bulk tagging (issue #116) for the books this view shows, for
+            example search "Star Wars" and tag them all Jonathan's. */}
+        {totalCount > 0 && (
+          <Link href={`/books/tag?${tagViewParams.toString()}`} className="text-link underline">
+            Tag these books
+          </Link>
+        )}
       </div>
 
       <form action="/books" method="get" className="mb-4 space-y-2">
@@ -231,6 +256,9 @@ export default async function BooksPage({
           tagOptions={tagOptions}
           genre={genre}
           theme={theme}
+          shelfTagOptions={shelfTagOptions}
+          shelfTag={shelfTag}
+          notShelfTag={notShelfTag}
           defaultOpen={hasActiveFilters}
         />
         <Button type="submit" variant="secondary">Search</Button>

@@ -67,6 +67,8 @@ export interface CatalogExportBook {
   audiobookCopies: number;
   genre: string | null;
   themes: string[];
+  // Hand-set tags (issue #116).
+  shelfTags: string[];
 }
 
 // A genre or themes cell (issue #112). The tag import takes one apostrophe
@@ -77,8 +79,8 @@ export function tagCell(text: string | null): string | null {
   return text !== null && /^'+[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 }
 
-// Themes in one cell, separated by "; ". The tag import reads them back,
-// splitting on semicolons or commas.
+// Themes (or hand-set tags, issue #116) in one cell, separated by "; ". The
+// tag import reads themes back, splitting on semicolons or commas.
 export function themesCell(themes: readonly string[]): string {
   return tagCell(themes.join("; ")) ?? "";
 }
@@ -98,6 +100,7 @@ export const CATALOG_HEADER = [
   "isbn",
   "genre",
   "themes",
+  "tags",
 ] as const;
 
 // The formats a book is owned in, print first (in the copy form's order),
@@ -133,6 +136,7 @@ export function catalogCsv(books: readonly CatalogExportBook[]): string {
         b.isbn,
         tagCell(b.genre),
         themesCell(b.themes),
+        themesCell(b.shelfTags),
       ];
     }),
   );
@@ -148,6 +152,8 @@ export interface TbrExportItem {
   source: string;
   genre: string | null;
   themes: string[];
+  // Hand-set tags (issue #116).
+  shelfTags: string[];
 }
 
 export const TBR_HEADER = [
@@ -160,6 +166,7 @@ export const TBR_HEADER = [
   "isbn",
   "genre",
   "themes",
+  "tags",
 ] as const;
 
 export function tbrCsv(items: readonly TbrExportItem[]): string {
@@ -175,6 +182,7 @@ export function tbrCsv(items: readonly TbrExportItem[]): string {
       t.isbn,
       tagCell(t.genre),
       themesCell(t.themes),
+      themesCell(t.shelfTags),
     ]),
   );
 }
@@ -236,12 +244,12 @@ export const EXPORT_DESCRIPTIONS: Record<
 > = {
   catalog: {
     label: "Catalog",
-    what: "Every book you own, with its read status, rating, formats, copy counts, genre and themes.",
+    what: "Every book you own, with its read status, rating, formats, copy counts, genre, themes and tags.",
     columns: CATALOG_HEADER,
   },
   tbr: {
     label: "TBR (not owned yet)",
-    what: "Every book on the TBR list that you don't own yet, as the TBR page shows it, with its genre and themes.",
+    what: "Every book on the TBR list that you don't own yet, as the TBR page shows it, with its genre, themes and tags.",
     columns: TBR_HEADER,
   },
   reading: {

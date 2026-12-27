@@ -16,11 +16,19 @@ function makeResult(overrides: Partial<SearchResult> = {}): SearchResult {
     coverImagePath: null,
     genre: null,
     themes: [],
+    shelfTags: [],
     ...overrides,
   };
 }
 
 describe("CoverGridCard", () => {
+  it("shows hand-set tags under the author, only when there are some (issue #116)", () => {
+    expect(renderToStaticMarkup(<CoverGridCard result={makeResult({ shelfTags: ["Mine", "Shared"] })} />)).toContain(
+      "Tags: Mine, Shared",
+    );
+    expect(renderToStaticMarkup(<CoverGridCard result={makeResult()} />)).not.toContain("Tags:");
+  });
+
   it("renders the placeholder tile when there is no cover", () => {
     const html = renderToStaticMarkup(<CoverGridCard result={makeResult()} />);
     expect(html).toContain("data-cover-placeholder");

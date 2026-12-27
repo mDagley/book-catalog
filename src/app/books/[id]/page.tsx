@@ -157,6 +157,21 @@ export default async function BookDetailPage({
                   .join(" · ")}
               </p>
             )}
+            {/* Hand-set tags (issue #116), each linking to every book with
+                that tag. */}
+            {book.shelfTags.length > 0 && (
+              <p className="text-sm text-foreground-muted">
+                Tags:{" "}
+                {book.shelfTags.map((tag, index) => (
+                  <span key={tag}>
+                    {index > 0 && ", "}
+                    <Link href={`/books?tag=${encodeURIComponent(tag)}`} className="text-link underline">
+                      {tag}
+                    </Link>
+                  </span>
+                ))}
+              </p>
+            )}
             {/* The "Part of" list below only appears when another book shares
                 the series, so a lone series book says its series here. */}
             {book.seriesName && seriesMembers.length <= 1 && (

@@ -7,6 +7,7 @@ import {
   parseStatusModeParam,
 } from "@/lib/search";
 import { listTagOptions, parseTagFilterParam } from "@/lib/tags";
+import { listShelfTagOptions, parseShelfTagFilterParam, resolveShelfTagFilter } from "@/lib/shelfTags";
 import { getDensity } from "@/lib/density";
 import { setDensity } from "@/lib/actions/density";
 import { getViewMode } from "@/lib/viewMode";
@@ -38,6 +39,8 @@ export default async function HomePage({
     statusMode?: string;
     genre?: string;
     theme?: string;
+    tag?: string;
+    notTag?: string;
   }>;
 }) {
   const {
@@ -48,6 +51,8 @@ export default async function HomePage({
     statusMode: statusModeParam,
     genre: genreParam,
     theme: themeParam,
+    tag: tagParam,
+    notTag: notTagParam,
   } = await searchParams;
   const query = q?.trim() ?? "";
   const types = parseTypesParam(typesParam);
@@ -56,23 +61,34 @@ export default async function HomePage({
   const statusMode = parseStatusModeParam(statusModeParam);
   const genre = parseTagFilterParam(genreParam);
   const theme = parseTagFilterParam(themeParam);
+  // Hand-set tag filters (issue #116), in the spelling the catalog stores.
+  const shelfTagOptions = await listShelfTagOptions("catalog");
+  const shelfTag = resolveShelfTagFilter(parseShelfTagFilterParam(tagParam), shelfTagOptions);
+  const notShelfTag = resolveShelfTagFilter(
+    parseShelfTagFilterParam(notTagParam, { allowNone: false }),
+    shelfTagOptions,
+  );
 
   const density = await getDensity("home");
   const viewMode = await getViewMode("home");
   // Whether ANY search input is active (query included) -- used to decide
   // whether "No matches found" is meaningful (an empty, filter-less page
   // load should never show it).
-  const hasActiveSearch = Boolean(query || types || format || status || genre || theme);
+  const hasActiveSearch = Boolean(
+    query || types || format || status || genre || theme || shelfTag || notShelfTag,
+  );
   // With no search, the most recently added books, newest first, instead of
   // an empty page.
   const results = hasActiveSearch
-    ? await searchCatalog({ query, types, format, status, statusMode, genre, theme })
+    ? await searchCatalog({ query, types, format, status, statusMode, genre, theme, shelfTag, notShelfTag })
     : await searchCatalog({ browseAll: true, sortBy: "createdAt", limit: HOME_RECENT_COUNT });
   // Whether the filter CHROME specifically is active -- deliberately
   // excludes `query`, per the design spec: the search box is always
   // visible regardless of the filter block's state, so typing a query
   // shouldn't force the types/status/format disclosure open too.
-  const hasActiveFilterChrome = Boolean(types || format || status || genre || theme);
+  const hasActiveFilterChrome = Boolean(
+    types || format || status || genre || theme || shelfTag || notShelfTag,
+  );
   const tagOptions = await listTagOptions("catalog");
 
   return (
@@ -97,6 +113,9 @@ export default async function HomePage({
           tagOptions={tagOptions}
           genre={genre}
           theme={theme}
+          shelfTagOptions={shelfTagOptions}
+          shelfTag={shelfTag}
+          notShelfTag={notShelfTag}
           defaultOpen={hasActiveFilterChrome}
         />
         <Button type="submit">Search</Button>
