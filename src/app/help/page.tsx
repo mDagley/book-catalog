@@ -149,6 +149,13 @@ export default function HelpPage() {
             The <Link href="/books/scan" className="text-link underline">scan page</Link> adds a book
             from its barcode with a camera. Agents without a camera should use /books/new.
           </li>
+          <li>
+            <Link href="/books/shelf-scan" className="text-link underline">Add a shelf of books</Link>{" "}
+            (/books/shelf-scan) adds several at once from a photo of their spines, or from a typed list
+            with one book per line (&quot;Title by Author&quot;). Every match is shown to check, and
+            only the ticked books are added. Reading photos needs ANTHROPIC_API_KEY on the server; the
+            typed list works without it.
+          </li>
         </ul>
       </section>
 
