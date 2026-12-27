@@ -5,14 +5,17 @@ import { redirect } from "next/navigation";
 import {
   DECOR_PIECES,
   decorPiece,
+  DEFAULT_DECOR,
   getBookshelfDecor,
   newSeed,
   parseDecorForm,
   parseShelfPage,
   parseShelfShow,
   parseShelfSort,
-  saveBookshelfDecor,
+  setHiddenPieces,
+  setPieceHidden,
   shelfHref,
+  updateBookshelfDecor,
 } from "@/lib/bookshelf";
 import {
   cleanDecorLabel,
@@ -54,7 +57,8 @@ function revalidateShelf() {
 }
 
 export async function saveDecor(formData: FormData): Promise<void> {
-  await saveBookshelfDecor(parseDecorForm(formData, await getBookshelfDecor()));
+  const { finish, backdrop, density, labels, stacks } = parseDecorForm(formData, DEFAULT_DECOR);
+  await updateBookshelfDecor({ finish, backdrop, density, labels, stacks });
   revalidateShelf();
   redirect(backToShelf(formData, "bookshelf-decor"));
 }
@@ -64,7 +68,7 @@ export async function shuffleDecor(formData: FormData): Promise<void> {
   const current = await getBookshelfDecor();
   // Shuffling an empty shelf brings decor back at the usual amount.
   const density = current.density === "none" ? "some" : current.density;
-  await saveBookshelfDecor({ ...current, density, seed: newSeed(current.seed) });
+  await updateBookshelfDecor({ density, seed: newSeed(current.seed) });
   revalidateShelf();
   redirect(backToShelf(formData, "bookshelf-shuffled"));
 }
@@ -72,8 +76,7 @@ export async function shuffleDecor(formData: FormData): Promise<void> {
 // Takes every piece off the shelf by setting the amount of decor to none.
 // Which pieces are in the collection, and on the shelf, stays as it is.
 export async function clearDecor(formData: FormData): Promise<void> {
-  const current = await getBookshelfDecor();
-  await saveBookshelfDecor({ ...current, density: "none" });
+  await updateBookshelfDecor({ density: "none" });
   revalidateShelf();
   redirect(backToShelf(formData, "bookshelf-cleared"));
 }
@@ -84,11 +87,7 @@ export async function clearDecor(formData: FormData): Promise<void> {
 export async function setBuiltInOnShelf(formData: FormData): Promise<void> {
   const piece = decorPiece(stringField(formData, "piece"));
   if (piece) {
-    const current = await getBookshelfDecor();
-    const hidden = new Set(current.hiddenPieces);
-    if (stringField(formData, "onShelf") === "on") hidden.delete(piece.id);
-    else hidden.add(piece.id);
-    await saveBookshelfDecor({ ...current, hiddenPieces: [...hidden] });
+    await setPieceHidden(piece.id, stringField(formData, "onShelf") !== "on");
     revalidateShelf();
   }
   redirect(backToCollection(formData, piece ? "decor-saved" : "decor-gone"));
@@ -126,8 +125,7 @@ export async function deleteDecorAsset(formData: FormData): Promise<void> {
 // every one off.
 export async function setAllOnShelf(formData: FormData): Promise<void> {
   const onShelf = stringField(formData, "onShelf") === "on";
-  const current = await getBookshelfDecor();
-  await saveBookshelfDecor({ ...current, hiddenPieces: onShelf ? [] : DECOR_PIECES.map((p) => p.id) });
+  await setHiddenPieces(onShelf ? [] : DECOR_PIECES.map((p) => p.id));
   await prisma.decorAsset.updateMany({ data: { onShelf } });
   revalidateShelf();
   redirect(backToCollection(formData, onShelf ? "decor-all-on" : "decor-all-off"));

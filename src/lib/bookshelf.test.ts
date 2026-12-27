@@ -236,6 +236,15 @@ describe("matching decor to sections", () => {
     expect(decorTagMatches("", new Set(["fantasy"]))).toBe(false);
   });
 
+  it("treats tags named like built-in object properties as plain words", () => {
+    for (const tag of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(decorTagMatches(tag, new Set(["fantasy"]))).toBe(false);
+      expect(decorTagMatches(tag, new Set([tag.toLowerCase()]))).toBe(true);
+    }
+    const odd = custom("odd", ["constructor", "__proto__"]);
+    expect(pickDecor([odd], new Set(["horror"]), new Set(), () => 0)).toBe(odd);
+  });
+
   it("picks a matching piece first, then a general one, preferring unused ones", () => {
     const spooky = custom("skull", ["spooky"]);
     const cozy = custom("blanket", ["cozy"]);

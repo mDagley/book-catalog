@@ -206,6 +206,52 @@ export async function getBookshelfDecor(): Promise<BookshelfDecorSettings> {
   return row ? normalizeDecor(row) : { ...DEFAULT_DECOR, hiddenPieces: [] };
 }
 
+type DecorPatch = Partial<Omit<BookshelfDecorSettings, "hiddenPieces">>;
+
+// Saves only the given settings, cleaned, leaving the rest of the row as it
+// is. Each Decorate button changes just its own settings this way, so two
+// saves at once (say, Shuffle while a piece is being taken off in the
+// collection) can't put back each other's old values.
+// Makes the one settings row if it isn't there yet. ON CONFLICT DO NOTHING,
+// so saves arriving together never trip over each other making it.
+async function ensureDecorRow(): Promise<void> {
+  await prisma.$executeRaw`
+    INSERT INTO "BookshelfDecor" (id, "updatedAt") VALUES ('main', now())
+    ON CONFLICT (id) DO NOTHING`;
+}
+
+export async function updateBookshelfDecor(patch: DecorPatch): Promise<void> {
+  const clean = normalizeDecor({ ...DEFAULT_DECOR, ...patch });
+  const data: DecorPatch = {};
+  for (const key of Object.keys(patch) as (keyof DecorPatch)[]) {
+    (data as Record<string, unknown>)[key] = clean[key];
+  }
+  await ensureDecorRow();
+  await prisma.bookshelfDecor.update({ where: { id: "main" }, data });
+}
+
+// Takes one built-in piece off the shelf or puts it back, in one statement
+// on the stored list, so pieces changed at the same moment are all kept.
+export async function setPieceHidden(pieceId: string, hidden: boolean): Promise<void> {
+  if (!PIECE_BY_ID.has(pieceId)) return;
+  await ensureDecorRow();
+  await prisma.$executeRaw`
+    UPDATE "BookshelfDecor"
+    SET "hiddenPieces" = CASE
+          WHEN ${hidden} THEN array_append(array_remove(coalesce("hiddenPieces", '{}'), ${pieceId}), ${pieceId})
+          ELSE array_remove(coalesce("hiddenPieces", '{}'), ${pieceId})
+        END,
+        "updatedAt" = now()
+    WHERE id = 'main'`;
+}
+
+// Replaces the list of built-in pieces taken off the shelf.
+export async function setHiddenPieces(pieceIds: readonly string[]): Promise<void> {
+  const { hiddenPieces } = normalizeDecor({ hiddenPieces: pieceIds });
+  await ensureDecorRow();
+  await prisma.bookshelfDecor.update({ where: { id: "main" }, data: { hiddenPieces } });
+}
+
 export async function saveBookshelfDecor(input: BookshelfDecorSettings): Promise<BookshelfDecorSettings> {
   const decor = normalizeDecor(input);
   const data = {
@@ -494,7 +540,9 @@ function containsPhrase(tag: string, phrase: string): boolean {
 export function decorTagMatches(decorTag: string, bookTags: ReadonlySet<string>): boolean {
   const key = tagKey(decorTag);
   if (!key) return false;
-  const words = [key, ...(DECOR_TAG_ALIASES[key] ?? [])];
+  // Own keys only: a tag like "constructor" must not find Object's.
+  const aliases = Object.hasOwn(DECOR_TAG_ALIASES, key) ? DECOR_TAG_ALIASES[key] : [];
+  const words = [key, ...aliases];
   for (const bookTag of bookTags) {
     if (words.some((word) => bookTag === word || containsPhrase(bookTag, word))) return true;
   }

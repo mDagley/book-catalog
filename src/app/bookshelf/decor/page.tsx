@@ -135,6 +135,11 @@ function DecorCard({
   );
 }
 
+// A repeated query parameter arrives as a list; the first one counts.
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 function countParam(value: string | undefined): number | null {
   if (!value || !/^\d{1,4}$/.test(value)) return null;
   return Number.parseInt(value, 10);
@@ -143,19 +148,12 @@ function countParam(value: string | undefined): number | null {
 export default async function DecorCollectionPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    tag?: string;
-    source?: string;
-    sort?: string;
-    saved?: string;
-    added?: string;
-    skipped?: string;
-  }>;
+  searchParams: Promise<Record<"tag" | "source" | "sort" | "saved" | "added" | "skipped", string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const tag = params.tag?.trim().toLowerCase() ?? "";
-  const source = parseDecorSource(params.source);
-  const sort = parseDecorSort(params.sort);
+  const tag = firstParam(params.tag)?.trim().toLowerCase() ?? "";
+  const source = parseDecorSource(firstParam(params.source));
+  const sort = parseDecorSort(firstParam(params.sort));
   const view = { tag, source, sort };
 
   const [settings, assets] = await Promise.all([getBookshelfDecor(), listDecorAssets()]);
@@ -163,8 +161,8 @@ export default async function DecorCollectionPage({
   const tagCounts = decorTagCounts(entries);
   const shown = browseDecor(entries, view);
   const onShelf = entries.filter((entry) => entry.onShelf).length;
-  const added = countParam(params.added);
-  const skipped = countParam(params.skipped);
+  const added = countParam(firstParam(params.added));
+  const skipped = countParam(firstParam(params.skipped));
 
   return (
     <main className="mx-auto w-full max-w-6xl min-w-0 p-4">
@@ -175,7 +173,7 @@ export default async function DecorCollectionPage({
         </Link>
       </div>
 
-      <SavedNotice code={params.saved} />
+      <SavedNotice code={firstParam(params.saved)} />
       {(added !== null || skipped !== null) && (
         <p role="status" className="mb-3 text-sm text-foreground">
           {added ?? 0} {added === 1 ? "picture was" : "pictures were"} added.
@@ -217,7 +215,10 @@ export default async function DecorCollectionPage({
         </form>
       </section>
 
-      <form action="/bookshelf/decor" method="get" className="mb-3 flex flex-wrap items-end gap-3 text-sm">
+      {/* Keyed by the filters, so following a tag link updates the menus
+          instead of keeping the last ones (and Show this decor reapplying
+          them). */}
+      <form key={`${source}:${tag}:${sort}`} action="/bookshelf/decor" method="get" className="mb-3 flex flex-wrap items-end gap-3 text-sm">
         <label className="flex flex-col gap-1">
           <span className="font-bold text-foreground-strong">Show</span>
           <select name="source" defaultValue={source} className={inputClass}>

@@ -105,6 +105,23 @@ describe("bookshelf decor actions (database)", () => {
     expect(lastRedirect()).toBe("/bookshelf/decor?saved=decor-gone");
   });
 
+  it("keeps every piece taken off at the same moment, and a save of the look can't put one back", async () => {
+    await Promise.all(
+      ["fern", "cat", "panda", "crystal"].map((piece) => setBuiltInOnShelf(form({ piece }))),
+    );
+    expect(new Set((await getBookshelfDecor()).hiddenPieces)).toEqual(new Set(["fern", "cat", "panda", "crystal"]));
+
+    await Promise.all([
+      saveDecor(form({ finish: "birch", density: "few" })),
+      shuffleDecor(form({})),
+      setBuiltInOnShelf(form({ piece: "teacup" })),
+      setBuiltInOnShelf(form({ piece: "fern", onShelf: "on" })),
+    ]);
+    const saved = await getBookshelfDecor();
+    expect(new Set(saved.hiddenPieces)).toEqual(new Set(["cat", "panda", "crystal", "teacup"]));
+    expect(saved.finish).toBe("birch");
+  });
+
   it("puts every piece on the shelf or takes every one off", async () => {
     await prisma.decorAsset.create({
       data: { label: "Skull", filename: "11111111-1111-1111-1111-111111111111.png", tags: ["spooky"] },
