@@ -389,7 +389,11 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
     // The same grouping key as /series, so "Wings of Fire" and "wings of
     // fire " stand together, in order.
     series: (sort === "author" || sort === "genre") && book.seriesName ? seriesKey(book.seriesName) : "",
-    // Books with no genre go last.
+    // Books with no genre go last. The top level of a genre path
+    // ("Action & Adventure" in "Action & Adventure / Epic / Dragons") comes
+    // first, so every path under one top level stands together, each path's
+    // books together within it.
+    genreTop: sort === "genre" ? (book.genre?.trim() ? tagKey(genreShelfName(book.genre)) : "\uffff") : "",
     genre: sort === "genre" ? (book.genre?.trim() ? tagKey(book.genre) : "\uffff") : "",
   }));
   type Keyed = (typeof keyed)[number];
@@ -399,6 +403,9 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
     if (sort === "title") return byTitle(a, b);
     // Genre first when arranged by genre, then as by author.
     if (sort === "genre") {
+      const byTop =
+        collator.compare(a.genreTop, b.genreTop) || (a.genreTop < b.genreTop ? -1 : a.genreTop > b.genreTop ? 1 : 0);
+      if (byTop) return byTop;
       const byGenre = collator.compare(a.genre, b.genre) || (a.genre < b.genre ? -1 : a.genre > b.genre ? 1 : 0);
       if (byGenre) return byGenre;
     }
@@ -451,11 +458,21 @@ function titleLetter(title: string): string {
 
 const MONTH_FORMAT = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
+// The top level of a genre path, which names the genre's section and its
+// plaque: "Action & Adventure / Epic / Dragons" -> "Action & Adventure"
+// (issue #130). Audiobookshelf's genres often come as such paths, and a
+// plaque for every path repeated the same words every few books.
+export function genreShelfName(genre: string): string {
+  const trimmed = genre.trim();
+  const top = trimmed.split(/\s*\/\s*/).find((part) => part.length > 0);
+  return top ?? trimmed;
+}
+
 // Groups a page of already sorted books into sections. Each book stays in
 // its place: sections only mark where one group ends and the next begins.
 //   author: each series, or each author's books outside a series, with
 //           small groups gathered into unnamed runs
-//   genre:  each genre ("No genre yet" for books without one)
+//   genre:  each top-level genre ("No genre yet" for books without one)
 //   title:  each first letter
 //   added:  each month the books were added
 export function sectionsFor<T extends ShelfBook>(books: readonly T[], sort: ShelfSort): ShelfSection<T>[] {
@@ -468,7 +485,7 @@ export function sectionsFor<T extends ShelfBook>(books: readonly T[], sort: Shel
       key = series ? `series:${seriesKey(series)}` : `author:${authorSortKey(book.author)}`;
       name = series || firstAuthorName(book.author);
     } else if (sort === "genre") {
-      const genre = book.genre?.trim();
+      const genre = book.genre?.trim() ? genreShelfName(book.genre) : "";
       key = `genre:${genre ? tagKey(genre) : ""}`;
       name = genre || "No genre yet";
     } else if (sort === "title") {
@@ -824,11 +841,13 @@ export function seededRandom(seed: number): () => number {
 
 export type ShelfItem<T> =
   | { kind: "label"; key: string; name: string }
-  | { kind: "book"; book: T }
+  // run is set for a book in a run held up by bookends: the bookends and
+  // their books share it, so the page keeps them together.
+  | { kind: "book"; book: T; run?: string }
   | { kind: "stack"; key: string; books: T[] }
   // bookend is set for a piece holding up the start ("left") or end
-  // ("right") of a section.
-  | { kind: "decor"; key: string; decor: ShelfDecor; bookend?: BookendSide };
+  // ("right") of a run of books, and run names that run.
+  | { kind: "decor"; key: string; decor: ShelfDecor; bookend?: BookendSide; run?: string };
 
 export interface ShelfLayoutOptions {
   sort: ShelfSort;
@@ -872,6 +891,25 @@ function stackUp<T>(books: readonly T[], random: () => number): (T | T[])[] {
   return units;
 }
 
+// Bookends hold up a short run of books, at most this many, like a pair of
+// bookends at home (issue #130): a run that fits on one row, so the pair
+// stands on either side of it instead of rows apart.
+export const MAX_BOOKEND_RUN = 5;
+
+// How many of a section's first books its bookends hold up: the whole
+// section when it is short, otherwise MIN_BOOKEND_SECTION to MAX_BOOKEND_RUN
+// books, ending where one author or series gives way to the next when it
+// can, so a series isn't split by a bookend.
+export function bookendRunLength(books: readonly ShelfBook[]): number {
+  if (books.length <= MAX_BOOKEND_RUN) return books.length;
+  const group = (b: ShelfBook) =>
+    `${authorSortKey(b.author)}|${b.seriesName?.trim() ? seriesKey(b.seriesName) : ""}`;
+  for (let length = MAX_BOOKEND_RUN; length >= MIN_BOOKEND_SECTION; length--) {
+    if (group(books[length - 1]) !== group(books[length])) return length;
+  }
+  return MAX_BOOKEND_RUN;
+}
+
 // The page's books in sections, each starting with its label plaque, with
 // some books lying flat and decor scattered into the gaps between books.
 // Everything random comes from the seed, the page and the section, so the
@@ -905,25 +943,37 @@ export function layOutShelf<T extends ShelfBook>(
     const random = seededRandom(hashString(`${options.seed}:${options.page}:${index}:${section.key}`));
     if (options.labels && section.name) items.push({ kind: "label", key: `label-${index}`, name: section.name });
     const ends = bookends.get(index);
-    if (ends?.left) items.push({ kind: "decor", key: `bookend-${index}-left`, decor: ends.left, bookend: "left" });
+    // A section with bookends starts with a short run of standing books
+    // between them, with no stacks or decor inside; the rest of the section
+    // follows as usual.
+    let rest: readonly T[] = section.books;
+    if (ends) {
+      const run = `run-${index}`;
+      const length = bookendRunLength(section.books);
+      if (ends.left) {
+        items.push({ kind: "decor", key: `bookend-${index}-left`, decor: ends.left, bookend: "left", run });
+      }
+      for (const book of section.books.slice(0, length)) items.push({ kind: "book", book, run });
+      if (ends.right) {
+        items.push({ kind: "decor", key: `bookend-${index}-right`, decor: ends.right, bookend: "right", run });
+      }
+      rest = section.books.slice(length);
+    }
 
-    const units =
-      options.stacks && section.books.length >= STACK_MIN_SECTION
-        ? stackUp(section.books, random)
-        : [...section.books];
+    const units = options.stacks && rest.length >= STACK_MIN_SECTION ? stackUp(rest, random) : [...rest];
 
     let pieces = 0;
     if (every > 0 && sortedPool.length > 0) {
-      const expected = section.books.length / every;
+      const expected = rest.length / every;
       pieces = Math.floor(expected) + (random() < expected - Math.floor(expected) ? 1 : 0);
     }
     // Gaps between books first, so decor sits among the books; the ends
-    // only when a short section has more pieces than gaps.
+    // only when a short section has more pieces than gaps. Not right after
+    // a run held up by bookends, so the right bookend has books after it or
+    // the next section.
     const inner = Array.from({ length: Math.max(0, units.length - 1) }, (_, i) => i + 1);
-    // A section held up by bookends keeps other decor off its ends, so the
-    // bookends stand right against the books.
     const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)].filter(
-      (gap) => !(gap === 0 && ends?.left) && !(gap === units.length && ends?.right),
+      (gap) => !(gap === 0 && ends),
     );
     const decorAt = new Set(gaps.slice(0, Math.min(pieces, gaps.length)));
     const bookTags = sectionTags(section, options.sort);
@@ -941,26 +991,51 @@ export function layOutShelf<T extends ShelfBook>(
       if (Array.isArray(unit)) items.push({ kind: "stack", key: `stack-${index}-${i}`, books: unit });
       else items.push({ kind: "book", book: unit });
     }
-    if (ends?.right) items.push({ kind: "decor", key: `bookend-${index}-right`, decor: ends.right, bookend: "right" });
   });
   return items;
 }
 
-// The shelf as the page draws it: each bookend joined with the book or
-// stack it holds up, so a row break can never leave a bookend holding
-// nothing (the shelf rows wrap). Everything else stands on its own.
+// The shelf as the page draws it: a run held up by bookends kept together
+// as one group, so a row break can never part a bookend from its books (the
+// shelf rows wrap). Everything else stands on its own. A label plaque isn't
+// a thing on the shelf: it hangs on the board's front edge under the first
+// thing of its section (issue #130), so it rides on that unit as `label`.
 export type ShelfUnit<T> =
-  | { kind: "item"; item: ShelfItem<T> }
-  | { kind: "bookend-group"; key: string; items: ShelfItem<T>[] };
+  | { kind: "item"; item: ShelfItem<T>; label?: ShelfPlaque }
+  | { kind: "bookend-group"; key: string; items: ShelfItem<T>[]; label?: ShelfPlaque };
+
+export interface ShelfPlaque {
+  name: string;
+  // Pixels: about as wide as the section's first row of things, so a short
+  // section's plaque doesn't run under the next section's.
+  maxWidth: number;
+}
 
 function holdsBooks<T>(item: ShelfItem<T> | undefined): boolean {
   return item?.kind === "book" || item?.kind === "stack";
+}
+
+function runOf<T>(item: ShelfItem<T> | undefined): string | undefined {
+  return item && (item.kind === "book" || item.kind === "decor") ? item.run : undefined;
 }
 
 export function groupBookends<T>(items: readonly ShelfItem<T>[]): ShelfUnit<T>[] {
   const units: ShelfUnit<T>[] = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
+    // A run held up by bookends: the bookends and every book between them.
+    const run = runOf(item);
+    if (run !== undefined) {
+      const group = [item];
+      while (runOf(items[i + 1]) === run) group.push(items[++i]);
+      if (group.some((member) => member.kind === "decor" && member.bookend)) {
+        units.push({ kind: "bookend-group", key: `group-${run}`, items: group });
+      } else {
+        units.push(...group.map((member) => ({ kind: "item" as const, item: member })));
+      }
+      continue;
+    }
+    // A bookend with no run (built by hand): joined with the book beside it.
     if (item.kind === "decor" && item.bookend === "left" && holdsBooks(items[i + 1])) {
       const group = [item, items[i + 1]];
       i++;
@@ -985,6 +1060,57 @@ export function groupBookends<T>(items: readonly ShelfItem<T>[]): ShelfUnit<T>[]
     units.push({ kind: "item", item });
   }
   return units;
+}
+
+// About how wide each thing stands on the shelf, in pixels, matching the
+// sizes in globals.css: a spine's own width, a flat stack's longest book,
+// a decor piece's slot. Only used to size plaques.
+export const DECOR_SLOT_WIDTH = 91;
+const ITEM_GAP = 2;
+
+export function itemWidth<T extends { id: string; title: string }>(item: ShelfItem<T>): number {
+  switch (item.kind) {
+    case "book":
+      return spineLook(item.book).width;
+    case "stack":
+      return Math.max(0, ...item.books.map((b) => flatSpineWidth(spineLook(b)))) + 7;
+    case "decor":
+      return item.bookend ? 50 : DECOR_SLOT_WIDTH;
+    case "label":
+      return 0;
+  }
+}
+
+export const MIN_PLAQUE_WIDTH = 44;
+export const MAX_PLAQUE_WIDTH = 176;
+
+// The units as the page draws them, each section's plaque riding on its
+// first unit. A plaque is at most as wide as its section's things (within
+// MIN_PLAQUE_WIDTH and MAX_PLAQUE_WIDTH), and longer names end in "...".
+export function shelfUnits<T extends { id: string; title: string }>(items: readonly ShelfItem<T>[]): ShelfUnit<T>[] {
+  const grouped = groupBookends(items.filter((item) => item.kind !== "label"));
+  // Which unit each plaque goes on: the unit holding the first item after it.
+  const unitOf = new Map<ShelfItem<T>, number>();
+  grouped.forEach((unit, u) => {
+    for (const item of unit.kind === "item" ? [unit.item] : unit.items) unitOf.set(item, u);
+  });
+  const labels = new Map<number, ShelfPlaque>();
+  items.forEach((item, i) => {
+    if (item.kind !== "label") return;
+    let width = 0;
+    let first: number | undefined;
+    for (let j = i + 1; j < items.length && items[j].kind !== "label"; j++) {
+      first ??= unitOf.get(items[j]);
+      width += itemWidth(items[j]) + ITEM_GAP;
+    }
+    if (first === undefined) return;
+    const maxWidth = Math.round(Math.min(MAX_PLAQUE_WIDTH, Math.max(MIN_PLAQUE_WIDTH, width - 6)));
+    labels.set(first, { name: item.name, maxWidth });
+  });
+  return grouped.map((unit, u) => {
+    const label = labels.get(u);
+    return label ? { ...unit, label } : unit;
+  });
 }
 
 // A React key for one shelf item.
@@ -1037,6 +1163,12 @@ export function spineLook(book: { id: string; title: string }): SpineLook {
   // Longer titles get a slightly thicker spine so more of the title fits.
   const width = Math.min(46, 28 + Math.floor(book.title.length / 6) + ((hash >>> 16) % 5));
   return { tone, pattern, heightPercent, width };
+}
+
+// A book lying flat in a stack is as long as a standing book is tall, in
+// pixels (see the Spine component on /bookshelf).
+export function flatSpineWidth(look: SpineLook): number {
+  return Math.round(look.heightPercent * 0.95);
 }
 
 // How a spine reads to a screen reader or an agent: the title and author,

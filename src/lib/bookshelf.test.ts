@@ -4,6 +4,7 @@ import {
   assignBookends,
   authorSortKey,
   bookendPairKey,
+  bookendRunLength,
   bookendSets,
   bookendSide,
   BOOKS_PER_PAGE,
@@ -11,11 +12,15 @@ import {
   DECOR_PIECES,
   decorTagMatches,
   DEFAULT_DECOR,
+  genreShelfName,
   getBookshelfDecor,
   groupBookends,
   layOutShelf,
+  MAX_BOOKEND_RUN,
+  MAX_PLAQUE_WIDTH,
   MIN_BOOKEND_SECTION,
   MIN_NAMED_SECTION,
+  MIN_PLAQUE_WIDTH,
   newSeed,
   normalizeDecor,
   parseDecorForm,
@@ -29,6 +34,7 @@ import {
   seededRandom,
   SHELF_FINISHES,
   shelfHref,
+  shelfUnits,
   showWhere,
   sortShelfBooks,
   spineLabel,
@@ -227,6 +233,31 @@ describe("shelf sections", () => {
       "genre",
     );
     expect(sorted.map((b) => b.id)).toEqual(["f", "r1", "r2", "n"]);
+  });
+
+  it("gives each top-level genre one section, with every path under it together (issue #130)", () => {
+    expect(genreShelfName("Action & Adventure / Epic / Dragons & Mythical Creatures")).toBe("Action & Adventure");
+    expect(genreShelfName("  Fantasy  ")).toBe("Fantasy");
+    expect(genreShelfName("Sci-Fi/Fantasy")).toBe("Sci-Fi");
+    expect(genreShelfName("/ Horror")).toBe("Horror");
+    const books = sortShelfBooks(
+      [
+        book({ id: "e", title: "E", genre: "Action & Adventure / Epic / Dragons", author: "Al Adams" }),
+        book({ id: "a", title: "A", genre: "Action & Adventure", author: "Zed Zane" }),
+        book({ id: "r", title: "R", genre: "Action & Adventure Romance", author: "Bo Bell" }),
+        book({ id: "d", title: "D", genre: "Action & Adventure / Death & Dying", author: "Cy Cole" }),
+        book({ id: "f", title: "F", genre: "Fantasy", author: "Mo Moss" }),
+        book({ id: "e2", title: "E2", genre: "action & adventure / epic / dragons", author: "Ann Able" }),
+      ],
+      "genre",
+    );
+    // Paths under one top level stand together, each path's books together.
+    expect(books.map((b) => b.id)).toEqual(["a", "d", "e2", "e", "r", "f"]);
+    expect(sectionsFor(books, "genre").map((s) => [s.name, s.books.map((b) => b.id)])).toEqual([
+      ["Action & Adventure", ["a", "d", "e2", "e"]],
+      ["Action & Adventure Romance", ["r"]],
+      ["Fantasy", ["f"]],
+    ]);
   });
 });
 
@@ -467,7 +498,7 @@ describe("bookends", () => {
     expect(handSets.filter((set) => set.left && set.right)).toHaveLength(1);
   });
 
-  it("flanks a section with a pair, right against the books, and never puts bookends in gaps", () => {
+  it("flanks a short run of books with a pair, right against the books, and never puts bookends in gaps", () => {
     const pool = [...DECOR_PIECES.map(builtInDecor), handLeft, handRight];
     for (let seed = 1; seed <= 20; seed++) {
       const items = layOutShelf(shelf(40), pool, { ...OPTIONS, density: "lots", seed });
@@ -475,13 +506,23 @@ describe("bookends", () => {
       const held = runs.filter((run) => run.some((item) => item.kind === "decor" && item.bookend));
       expect(held).toHaveLength(1);
       const run = held[0];
+      // The pair opens the section and holds up its first few books: only
+      // standing books between them, no decor or stacks (issue #130).
       const first = run[0];
-      const last = run[run.length - 1];
       expect(first.kind === "decor" && first.bookend === "left" && first.decor.id).toBe("custom:hand-l");
-      expect(last.kind === "decor" && last.bookend === "right" && last.decor.id).toBe("custom:hand-r");
-      // The books stand right inside the bookends.
-      expect(["book", "stack"]).toContain(run[1].kind);
-      expect(["book", "stack"]).toContain(run[run.length - 2].kind);
+      const rightAt = run.findIndex((item) => item.kind === "decor" && item.bookend === "right");
+      const right = run[rightAt];
+      expect(right.kind === "decor" && right.decor.id).toBe("custom:hand-r");
+      const between = run.slice(1, rightAt);
+      expect(between.length).toBeGreaterThanOrEqual(MIN_BOOKEND_SECTION);
+      expect(between.length).toBeLessThanOrEqual(MAX_BOOKEND_RUN);
+      expect(between.every((item) => item.kind === "book")).toBe(true);
+      // The bookends and their books share one run.
+      const runKeys = new Set([first, ...between, right].map((item) => (item.kind !== "label" && "run" in item ? item.run : null)));
+      expect(runKeys.size).toBe(1);
+      expect([...runKeys][0]).toBeTruthy();
+      // The rest of the section follows, with no decor right after the pair.
+      expect(run[rightAt + 1]?.kind).not.toBe("decor");
       // Bookends appear nowhere else.
       const bookendIds = items.flatMap((item) =>
         item.kind === "decor" && item.decor.id.startsWith("custom:hand") ? [item] : [],
@@ -493,23 +534,45 @@ describe("bookends", () => {
     }
   });
 
+  it("ends a bookend run where an author or series gives way to the next", () => {
+    const by = (author: string, n: number, series: string | null = null) =>
+      Array.from({ length: n }, (_, i) => book({ id: `${author}${i}`, title: `${author}${i}`, author, seriesName: series }));
+    expect(bookendRunLength(by("Ann Able", 3))).toBe(3);
+    expect(bookendRunLength(by("Ann Able", 5))).toBe(5);
+    // 4 by one author, then another: the run stops after the 4.
+    expect(bookendRunLength([...by("Ann Able", 4), ...by("Bo Bell", 6)])).toBe(4);
+    // A series of 6 then more: no boundary in reach, so the longest run.
+    expect(bookendRunLength([...by("Cy Cole", 6, "Empyrean"), ...by("Cy Cole", 2)])).toBe(MAX_BOOKEND_RUN);
+    // Two books then a change: too short, so the latest boundary from 5 down.
+    expect(bookendRunLength([...by("Ann Able", 2), ...by("Bo Bell", 3), ...by("Cy Cole", 3)])).toBe(5);
+  });
   it("keeps every book, in order, with bookends on the shelf", () => {
     const books = shelf(BOOKS_PER_PAGE);
     const items = layOutShelf(books, [handLeft, handRight, trex, ampersand], OPTIONS);
     expect(booksOf(items).map((b) => b.id)).toEqual(books.map((b) => b.id));
   });
 
-  it("stands a single bookend at one end, and each set once a page", () => {
+  it("stands a single bookend at one end of its run, and each set once a page", () => {
     const starts = new Set<string>();
     for (let seed = 1; seed <= 20; seed++) {
       const items = layOutShelf(shelf(40), [ampersand], { ...OPTIONS, seed });
       const bookends = items.filter((item) => item.kind === "decor" && item.bookend);
       expect(bookends).toHaveLength(1);
-      const run = sectionRuns(items).find((r) => r.some((item) => item.kind === "decor" && item.bookend)) ?? [];
       const item = bookends[0];
       if (item.kind !== "decor") continue;
       starts.add(item.bookend ?? "");
-      expect(item.bookend === "left" ? run[0] : run[run.length - 1]).toBe(item);
+      const at = items.indexOf(item);
+      if (item.bookend === "left") {
+        // First thing of its section, books after it.
+        expect(items[at - 1].kind).toBe("label");
+        expect(items[at + 1].kind).toBe("book");
+      } else {
+        // Right after the section's first books.
+        const before = items.slice(0, at).reverse();
+        const books = before.findIndex((i) => i.kind !== "book");
+        expect(books).toBeGreaterThanOrEqual(MIN_BOOKEND_SECTION);
+        expect(before[books].kind).toBe("label");
+      }
     }
     // Over many seeds it stands at both ends.
     expect(starts).toEqual(new Set(["left", "right"]));
@@ -518,7 +581,6 @@ describe("bookends", () => {
     const held = sectionRuns(items).filter((run) => run.some((item) => item.kind === "decor" && item.bookend));
     expect(held).toHaveLength(2);
   });
-
   it("is the same for the same seed whatever order the pool came in", () => {
     const pool = [handLeft, handRight, trex, ampersand, ...DECOR_PIECES.map(builtInDecor)];
     const a = layOutShelf(shelf(60), pool, OPTIONS);
@@ -576,7 +638,7 @@ describe("bookends", () => {
     }
   });
 
-  it("joins each bookend with the book it holds up, so a row break can't part them", () => {
+  it("keeps a bookend run together as one group, so a row break can't part it", () => {
     for (let seed = 1; seed <= 10; seed++) {
       const items = layOutShelf(shelf(40), [...DECOR_PIECES.map(builtInDecor), handLeft, handRight], {
         ...OPTIONS,
@@ -587,20 +649,21 @@ describe("bookends", () => {
       // Nothing lost or reordered.
       expect(units.flatMap((unit) => (unit.kind === "item" ? [unit.item] : unit.items))).toEqual(items);
       const groups = units.filter((unit) => unit.kind === "bookend-group");
-      expect(groups).toHaveLength(2);
-      for (const group of groups) {
-        if (group.kind !== "bookend-group") continue;
-        expect(group.items).toHaveLength(2);
-        const [a, b] = group.items;
-        if (a.kind === "decor" && a.bookend === "left") expect(["book", "stack"]).toContain(b.kind);
-        else expect(b.kind === "decor" && b.bookend === "right" && ["book", "stack"].includes(a.kind)).toBe(true);
-      }
+      expect(groups).toHaveLength(1);
+      const group = groups[0];
+      if (group.kind !== "bookend-group") continue;
+      const [first, ...rest] = group.items;
+      const last = rest[rest.length - 1];
+      expect(first.kind === "decor" && first.bookend).toBe("left");
+      expect(last.kind === "decor" && last.bookend).toBe("right");
+      expect(rest.slice(0, -1).every((item) => item.kind === "book")).toBe(true);
       // Other decor stands on its own.
       expect(
         units.some((unit) => unit.kind === "bookend-group" && unit.items.some((i) => i.kind === "decor" && !i.bookend)),
       ).toBe(false);
     }
-    // A run of one book held from both sides is one group.
+    // A bookend with no run (built by hand) still joins the book beside it,
+    // and a one-book run held from both sides is one group.
     const one = book({ id: "x", title: "X" });
     const units = groupBookends<ShelfBook>([
       { kind: "decor", key: "l", decor: handLeft, bookend: "left" },
@@ -610,11 +673,61 @@ describe("bookends", () => {
     expect(units).toHaveLength(1);
     expect(units[0].kind === "bookend-group" && units[0].items).toHaveLength(3);
   });
-
   it("leaves a shelf with no bookends as it was", () => {
     const pool = DECOR_PIECES.map(builtInDecor);
     const items = layOutShelf(shelf(60), pool, OPTIONS);
     expect(items.some((item) => item.kind === "decor" && item.bookend)).toBe(false);
+  });
+});
+
+describe("plaques on the board's front edge (issue #130)", () => {
+  const shelf = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      book({ id: `p${String(i).padStart(3, "0")}`, title: `Book ${i}`, author: ["Ann Able", "Bo Bell"][Math.floor(i / 10) % 2] }),
+    );
+
+  it("hangs each plaque on its section's first thing instead of standing it on the shelf", () => {
+    const pool = [...DECOR_PIECES.map(builtInDecor), custom("l", ["bookend"], "Owl bookend left"), custom("r", ["bookend"], "Owl bookend right")];
+    for (let seed = 1; seed <= 10; seed++) {
+      const items = layOutShelf(shelf(40), pool, { ...OPTIONS, seed });
+      const units = shelfUnits(items);
+      // No plaque stands on the shelf as a thing of its own.
+      const things = units.flatMap((unit) => (unit.kind === "item" ? [unit.item] : unit.items));
+      expect(things.some((item) => item.kind === "label")).toBe(false);
+      expect(things).toEqual(items.filter((item) => item.kind !== "label"));
+      // Each plaque rides on the unit holding the thing right after it.
+      const names = items.flatMap((item) => (item.kind === "label" ? [item.name] : []));
+      expect(units.flatMap((unit) => (unit.label ? [unit.label.name] : []))).toEqual(names);
+      items.forEach((item, i) => {
+        if (item.kind !== "label") return;
+        const next = items[i + 1];
+        const unit = units.find((u) => (u.kind === "item" ? u.item === next : u.items.includes(next)));
+        expect(unit?.label?.name).toBe(item.name);
+      });
+      for (const unit of units) {
+        if (!unit.label) continue;
+        expect(unit.label.maxWidth).toBeGreaterThanOrEqual(MIN_PLAQUE_WIDTH);
+        expect(unit.label.maxWidth).toBeLessThanOrEqual(MAX_PLAQUE_WIDTH);
+      }
+    }
+  });
+
+  it("keeps a short section's plaque about as wide as its books", () => {
+    const books = [
+      book({ id: "a", title: "A", genre: "Horror" }),
+      ...Array.from({ length: 20 }, (_, i) => book({ id: `f${i}`, title: `F${i}`, genre: "Fantasy / Epic" })),
+    ];
+    const units = shelfUnits(layOutShelf(books, [], { ...OPTIONS, sort: "genre", stacks: false }));
+    const [horror, fantasy] = units.filter((unit) => unit.label).map((unit) => unit.label!);
+    expect(fantasy.name).toBe("Fantasy");
+    expect(fantasy.maxWidth).toBe(MAX_PLAQUE_WIDTH);
+    expect(horror.name).toBe("Horror");
+    expect(horror.maxWidth).toBe(MIN_PLAQUE_WIDTH);
+  });
+
+  it("has no plaques when plaques are off", () => {
+    const units = shelfUnits(layOutShelf(shelf(30), [], { ...OPTIONS, labels: false }));
+    expect(units.some((unit) => unit.label)).toBe(false);
   });
 });
 

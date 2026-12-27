@@ -4,6 +4,15 @@ export async function register() {
   // use of Node's fs/net-backed fetch through Prisma) doesn't apply.
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
+  // Decor pictures saved before issue #130 keep their see-through margins
+  // until cut once here; pictures saved since are cut when saved.
+  void import("@/lib/decorAssets")
+    .then(({ trimStoredDecorPictures }) => trimStoredDecorPictures())
+    .then((changed) => {
+      if (changed > 0) console.log(`Trimmed the see-through edges of ${changed} decor pictures`);
+    })
+    .catch((error) => console.error("Trimming decor pictures failed:", error));
+
   const cron = await import("node-cron");
   const { syncAbsCache } = await import("@/lib/absSync");
   const { fetchMissingTbrCovers } = await import("@/lib/tbrCovers");

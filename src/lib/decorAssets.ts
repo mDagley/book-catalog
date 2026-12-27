@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -101,8 +101,102 @@ export async function saveDecorImage(bytes: Uint8Array): Promise<string> {
   if (!ext) throw new DecorUploadError("not a PNG, JPEG or WebP picture");
   await mkdir(decorDir(), { recursive: true });
   const filename = `${randomUUID()}.${ext}`;
-  await writeFile(path.join(decorDir(), filename), bytes);
+  await writeFile(path.join(decorDir(), filename), (await trimSeeThroughEdges(bytes)) ?? bytes);
   return filename;
+}
+
+// ---------- See-through edges (issue #130) ----------
+
+// A sticker-style picture often has a margin of see-through pixels around
+// the thing itself, and on the shelf that margin made the piece hover
+// above the board with empty space around it. The margin is cut off once,
+// when the picture is saved (and at startup for pictures saved before
+// this), so the shelf just draws the picture.
+
+// A pixel this see-through or more counts as empty (alpha 0 to 255).
+const EMPTY_ALPHA = 8;
+
+// The box around a picture's visible pixels, from its alpha channel (one
+// byte per pixel), or null when every pixel is see-through.
+export function visibleBox(
+  alpha: Uint8Array,
+  width: number,
+  height: number,
+): { left: number; top: number; width: number; height: number } | null {
+  let left = width;
+  let right = -1;
+  let top = height;
+  let bottom = -1;
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      if (alpha[row + x] <= EMPTY_ALPHA) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  if (right < 0) return null;
+  return { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+// The picture with its see-through margin cut off, in the same format, or
+// null when there's nothing to cut (no see-through pixels at the edges, no
+// alpha channel, as in a JPEG, nothing visible at all, or an animated
+// picture), or when the
+// image library isn't there: then the picture is kept as it came.
+export async function trimSeeThroughEdges(bytes: Uint8Array): Promise<Uint8Array | null> {
+  let sharp: typeof import("sharp");
+  try {
+    sharp = (await import("sharp")).default;
+  } catch {
+    return null;
+  }
+  try {
+    const image = sharp(bytes);
+    const meta = await image.metadata();
+    if (!meta.hasAlpha || (meta.format !== "png" && meta.format !== "webp")) return null;
+    // An animated picture would lose all but its first frame.
+    if ((meta.pages ?? 1) > 1) return null;
+    // Turned upright first, so the box is in the picture's own way up.
+    const upright = await sharp(bytes).rotate().toBuffer();
+    const { data, info } = await sharp(upright).extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
+    const box = visibleBox(new Uint8Array(data.buffer, data.byteOffset, data.length), info.width, info.height);
+    if (!box || (box.width === info.width && box.height === info.height)) return null;
+    const cut = sharp(upright).extract(box);
+    const out = meta.format === "png" ? await cut.png().toBuffer() : await cut.webp({ lossless: true }).toBuffer();
+    return new Uint8Array(out);
+  } catch {
+    return null;
+  }
+}
+
+// Cuts the see-through margin off every stored decor picture that has one.
+// Safe to run again: a picture already cut has none left. The cut picture
+// gets a new file name, since browsers keep a picture for a year under its
+// old name. Best effort, so a picture that can't be read is left as it is.
+// Returns how many changed.
+export async function trimStoredDecorPictures(): Promise<number> {
+  const rows = await prisma.decorAsset.findMany({ select: { id: true, filename: true } });
+  let changed = 0;
+  for (const { id, filename } of rows) {
+    if (!SAFE_DECOR_FILENAME.test(filename)) continue;
+    try {
+      const trimmed = await trimSeeThroughEdges(new Uint8Array(await readFile(path.join(decorDir(), filename))));
+      if (!trimmed) continue;
+      const renamed = `${randomUUID()}.${filename.split(".").pop()}`;
+      await writeFile(path.join(decorDir(), renamed), trimmed);
+      // Only if the row still has the old picture (it may have been
+      // deleted meanwhile).
+      const { count } = await prisma.decorAsset.updateMany({ where: { id, filename }, data: { filename: renamed } });
+      await deleteDecorImage(count > 0 ? filename : renamed);
+      if (count > 0) changed++;
+    } catch {
+      // Leave this one as it is.
+    }
+  }
+  return changed;
 }
 
 // Best effort, like deleting a cover: never throws.

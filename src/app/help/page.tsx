@@ -346,10 +346,14 @@ export default function HelpPage() {
           first. Press <strong>Show these books</strong> to apply them. The shelf only reads books.
         </p>
         <p>
-          Each section starts with a label plaque, which a screen reader reads as &quot;Section:&quot;
-          and its name. Arranged by author, a series or an author with 3 or more books on the page
-          gets its own section and smaller groups share an unnamed run; arranged by genre, title or
-          newest added, each genre, first letter or month is a section. In sections of 5 or more
+          Each section has a small label plaque hanging on the front edge of the shelf under its
+          first book; it takes no room on the shelf, a long name ends in &quot;...&quot; (point at it
+          to see it whole), and a screen reader reads it as &quot;Section:&quot; and its name.
+          Arranged by author, a series or an author with 3 or more books on the page gets its own
+          section and smaller groups share an unnamed run; arranged by genre, each top-level genre is
+          one section (&quot;Action &amp; Adventure / Epic / Dragons&quot; stands under Action &amp;
+          Adventure, with every path under it together); arranged by title or newest added, each
+          first letter or month is a section. In sections of 5 or more
           books, two or three books lie flat in a small stack, listed as &quot;Books lying
           flat&quot;.
         </p>
@@ -364,11 +368,12 @@ export default function HelpPage() {
           carry a matching genre or theme (for example a piece tagged spooky goes to horror books and
           one tagged space to science fiction); a piece with no tags, or tagged cozy or cute, suits
           any section. Bookends are the exception: a piece tagged bookend (or with bookend in its
-          name) never goes into a gap. It holds up the start or end of a section of 3 or more books,
-          right against the books. A piece with left or right in its name or tags (&quot;Hand bookend
+          name) never goes into a gap. It holds up a short run of 3 to 5 books at the start of a
+          section of 3 or more books, right against the books, and the run and its bookends stay
+          together on one row (on a narrow phone screen they may wrap). A piece with left or right in its name or tags (&quot;Hand bookend
           left&quot; and &quot;Hand bookend right&quot;, or the tags bookend-left and bookend-right)
           stands at that end, and a left and right piece with the same name pair up around one
-          section. A bookend with no side stands alone at one end. Each set of bookends holds up one
+          run. A bookend with no side stands alone at one end. Each set of bookends holds up one
           section per shelf page, a set whose theme tags fit a section&apos;s books goes there first,
           and the amount none takes bookends off too. All of this is saved once for the whole site, so it is the same on every
           device.

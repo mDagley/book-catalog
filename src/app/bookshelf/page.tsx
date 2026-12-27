@@ -4,8 +4,8 @@ import {
   BACKDROP_OPTIONS,
   BOOKS_PER_PAGE,
   DENSITY_OPTIONS,
+  flatSpineWidth,
   getBookshelfDecor,
-  groupBookends,
   layOutShelf,
   parseShelfPage,
   parseShelfShow,
@@ -15,12 +15,14 @@ import {
   SHELF_SORT_OPTIONS,
   shelfHref,
   shelfItemKey,
+  shelfUnits,
   showWhere,
   sortShelfBooks,
   spineLabel,
   spineLook,
   type ShelfBook,
   type ShelfItem,
+  type ShelfPlaque,
   type ShelfShow,
   type ShelfSort,
 } from "@/lib/bookshelf";
@@ -45,7 +47,7 @@ function Spine({ book, flat = false }: { book: ShelfBook; flat?: boolean }) {
   // A book lying flat shows its spine sideways: as long as a standing book
   // is tall, and as thick as it is wide.
   const style = flat
-    ? { width: `${Math.round(look.heightPercent * 0.95)}px`, height: Math.max(16, Math.round(look.width * 0.62)) }
+    ? { width: `${flatSpineWidth(look)}px`, height: Math.max(16, Math.round(look.width * 0.62)) }
     : { height: `${look.heightPercent}%`, width: look.width };
   return (
     <Link
@@ -75,19 +77,34 @@ function ViewFields({ show, sort, page }: { show: ShelfShow; sort: ShelfSort; pa
   );
 }
 
-// One thing on the shelf: a standing book, a flat stack, a plaque or a
-// piece of decor.
-function ShelfItemView({ item }: { item: ShelfItem<ShelfBook> }) {
+// A section's label: a little plaque hanging on the front edge of the
+// board under the section's first thing (issue #130), not a thing standing
+// on the shelf.
+function Plaque({ label }: { label: ShelfPlaque }) {
+  return (
+    <span className="shelf-plaque" title={label.name} style={{ maxWidth: label.maxWidth }}>
+      <span className="sr-only">Section: </span>
+      {label.name}
+    </span>
+  );
+}
+
+// One thing on the shelf: a standing book, a flat stack or a piece of
+// decor, with its section's plaque when it comes first.
+function ShelfItemView({ item, label }: { item: ShelfItem<ShelfBook>; label?: ShelfPlaque }) {
+  const plaque = label ? <Plaque label={label} /> : null;
+  const labeled = label ? " shelf-labeled" : "";
   switch (item.kind) {
     case "book":
       return (
-        <li role="listitem" className="shelf-slot">
+        <li role="listitem" className={`shelf-slot${labeled}`}>
           <Spine book={item.book} />
+          {plaque}
         </li>
       );
     case "stack":
       return (
-        <li role="listitem" className="shelf-slot shelf-stack">
+        <li role="listitem" className={`shelf-slot shelf-stack${labeled}`}>
           <ul aria-label="Books lying flat" className="shelf-stack-books">
             {item.books.map((book) => (
               <li key={book.id}>
@@ -95,26 +112,26 @@ function ShelfItemView({ item }: { item: ShelfItem<ShelfBook> }) {
               </li>
             ))}
           </ul>
+          {plaque}
         </li>
       );
     case "label":
-      return (
-        <li role="listitem" className="shelf-slot shelf-label">
-          <span className="shelf-plaque">
-            <span className="sr-only">Section: </span>
-            {item.name}
-          </span>
-        </li>
-      );
+      return null;
     case "decor":
+      // Decor is hidden from screen readers, but a plaque on it still
+      // names the section, so the slot is only hidden when it has none.
       return (
         <li
           key={item.key}
-          aria-hidden="true"
+          aria-hidden={label ? undefined : "true"}
+          role={label ? "listitem" : undefined}
           title={item.decor.label}
-          className={`shelf-slot shelf-decor${item.bookend ? ` shelf-bookend shelf-bookend-${item.bookend}` : ""}`}
+          className={`shelf-slot shelf-decor${item.bookend ? ` shelf-bookend shelf-bookend-${item.bookend}` : ""}${labeled}`}
         >
-          <DecorPicture decor={item.decor} />
+          <span aria-hidden="true" className="shelf-decor-art">
+            <DecorPicture decor={item.decor} />
+          </span>
+          {plaque}
         </li>
       );
   }
@@ -227,20 +244,20 @@ export default async function BookshelfPage({
           <div className={`shelf-backdrop shelf-backdrop-${decor.backdrop}`}>
             <section aria-label="Bookshelf" className={`bookshelf bookshelf-${decor.finish}`}>
               <ul className="bookshelf-rows">
-                {groupBookends(items).map((unit) =>
+                {shelfUnits(items).map((unit) =>
                   unit.kind === "bookend-group" ? (
-                    // A bookend and the book beside it never wrap apart.
-                    // role none keeps the shelf one flat list for screen
-                    // readers.
+                    // A run held up by bookends stays together on one
+                    // row. role none keeps the shelf one flat list for
+                    // screen readers.
                     <li key={unit.key} role="none" className="shelf-bookend-group">
                       <ul role="none">
-                        {unit.items.map((item) => (
-                          <ShelfItemView key={shelfItemKey(item)} item={item} />
+                        {unit.items.map((item, i) => (
+                          <ShelfItemView key={shelfItemKey(item)} item={item} label={i === 0 ? unit.label : undefined} />
                         ))}
                       </ul>
                     </li>
                   ) : (
-                    <ShelfItemView key={shelfItemKey(unit.item)} item={unit.item} />
+                    <ShelfItemView key={shelfItemKey(unit.item)} item={unit.item} label={unit.label} />
                   ),
                 )}
               </ul>
@@ -278,7 +295,7 @@ export default async function BookshelfPage({
               }. `}
           Decor is scattered between the books, and a piece tagged with a theme (like fantasy or
           cozy) goes to the sections whose books carry that genre or theme. Bookends (pieces tagged
-          bookend) hold up the two ends of a section instead: name them with left or right, like
+          bookend) hold up a short run of books at the start of a section instead: name them with left or right, like
           &quot;Hand bookend left&quot; and &quot;Hand bookend right&quot;, and they stand as a pair. Add your own pictures,
           or pick which pieces are on the shelf, in your{" "}
           <Link href="/bookshelf/decor" className="text-link underline">
@@ -342,8 +359,8 @@ export default async function BookshelfPage({
             <legend className="mb-1 font-bold text-foreground-strong">Books and plaques</legend>
             <label className="flex items-center gap-2">
               <input type="checkbox" name="labels" defaultChecked={decor.labels} />
-              A label plaque at the start of each section (each series or author with 3 or more books
-              when arranged by author, each genre, letter or month otherwise)
+              A small label plaque on the shelf&apos;s front edge under each section (each series or author with
+              3 or more books when arranged by author, each top-level genre, letter or month otherwise)
             </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" name="stacks" defaultChecked={decor.stacks} />
