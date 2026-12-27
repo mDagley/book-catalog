@@ -418,7 +418,7 @@
   align-items: flex-end;
   column-gap: 2px;
 }
-.shelf-bookend .decor-picture {
+.shelf-decor.shelf-bookend .decor-picture {
   max-width: 4rem;
 }
 @container (max-width: 30rem) {
