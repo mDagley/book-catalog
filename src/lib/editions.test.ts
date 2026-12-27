@@ -253,6 +253,27 @@ describe("duplicates with editions", () => {
     expect((await prisma.book.findUniqueOrThrow({ where: { id: keep.id } })).isbn).toBe("9780000000295");
   });
 
+  it("doesn't refuse a merge when a later book can keep an ISBN an earlier one couldn't place", async () => {
+    const keep = await prisma.book.create({
+      data: { title: `${PREFIX} Merge Keep Order`, isbn: "9780000000363", copies: { create: { format: "HARDCOVER", isbn: "9780000000363" } } },
+    });
+    // Two blank print copies: not clear which takes it.
+    const unclear = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Merge Gone Order One`,
+        isbn: "9780000000370",
+        copies: { create: [{ format: "PAPERBACK" }, { format: "OTHER" }] },
+      },
+    });
+    const clear = await prisma.book.create({
+      data: { title: `${PREFIX} Merge Gone Order Two`, isbn: "9780000000370", copies: { create: { format: "MASS_MARKET" } } },
+    });
+
+    expect(await mergeBooksData(keep.id, [unclear.id, clear.id])).toEqual({ ok: true });
+    const copies = await prisma.physicalCopy.findMany({ where: { bookId: keep.id } });
+    expect(copies.filter((c) => c.isbn === "9780000000370")).toHaveLength(1);
+  });
+
   it("keeps two merged-away books' shared ISBN on one copy only, and its ISBN-10 counts as the same ISBN", async () => {
     const keep = await prisma.book.create({
       data: { title: `${PREFIX} Merge Keep Shared`, isbn: "9780000000349", copies: { create: { format: "HARDCOVER", isbn: "9780000000349" } } },

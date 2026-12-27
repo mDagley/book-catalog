@@ -34,4 +34,13 @@ describe("labelledBookIsbns", () => {
     });
     expect(describeLabelledIsbn(only)).toBe("9780000000004 (Paperback)");
   });
+
+  it("labels a book-level ISBN-10 with the formats of the copy carrying its ISBN-13 (issue #137)", () => {
+    const [main] = labelledBookIsbns({
+      isbn: "1508211450",
+      copies: [{ isbn: null, format: "HARDCOVER" }],
+      audiobookCopies: [{ isbn: "9781508211457" }],
+    });
+    expect(describeLabelledIsbn(main)).toBe("1508211450 (Audiobook)");
+  });
 });

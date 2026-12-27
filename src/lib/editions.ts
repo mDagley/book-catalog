@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { isbnKey } from "@/lib/isbn";
 
 // Multiple editions of one book: each copy row (PhysicalCopy, EbookCopy,
 // AudiobookCopy) keeps its own edition's ISBN, while Book.isbn stays the
@@ -88,17 +89,20 @@ export interface LabelledIsbn {
 // bookIsbns(), with each ISBN labelled by the formats it belongs to, so a
 // book page can say which edition each ISBN is for.
 export function labelledBookIsbns(book: BookWithFormatIsbns): LabelledIsbn[] {
+  // Keyed by ISBN-13 form, so a book-level ISBN-10 shows the formats of
+  // the copy carrying its ISBN-13 (and isn't called "on no copy").
   const formatsByIsbn = new Map<string, string[]>();
   const add = (isbn: string | null, format: string) => {
     if (!isbn) return;
-    const list = formatsByIsbn.get(isbn) ?? [];
+    const key = isbnKey(isbn);
+    const list = formatsByIsbn.get(key) ?? [];
     if (!list.includes(format)) list.push(format);
-    formatsByIsbn.set(isbn, list);
+    formatsByIsbn.set(key, list);
   };
   for (const copy of book.copies ?? []) add(copy.isbn, PHYSICAL_FORMAT_NAMES[copy.format] ?? "Print");
   for (const copy of book.ebookCopies ?? []) add(copy.isbn, "Ebook");
   for (const copy of book.audiobookCopies ?? []) add(copy.isbn, "Audiobook");
-  return bookIsbns(book).map((isbn) => ({ isbn, formats: formatsByIsbn.get(isbn) ?? [] }));
+  return bookIsbns(book).map((isbn) => ({ isbn, formats: formatsByIsbn.get(isbnKey(isbn)) ?? [] }));
 }
 
 // "978... (Hardcover, Ebook)"; an ISBN no copy carries is the book-level

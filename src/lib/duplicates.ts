@@ -691,7 +691,9 @@ export async function mergeBooksData(
     [...printCopies, ...ebookCopies, ...audiobookCopies, keep].flatMap((c) => (c.isbn ? [isbnKey(c.isbn)] : [])),
   );
   const carryIsbns: Prisma.PrismaPromise<unknown>[] = [];
-  const unplaced: { title: string; isbn: string }[] = [];
+  // Placements first, for every book, so which ISBNs need the kept book's
+  // slot doesn't depend on the order the books come in.
+  const waiting: { title: string; isbn: string }[] = [];
   for (const book of toMerge) {
     if (!book.isbn || kept.has(isbnKey(book.isbn))) continue;
     const placed = placeBookIsbn({
@@ -700,14 +702,21 @@ export async function mergeBooksData(
       ebookCopies: ebookCopies.filter((c) => c.bookId === book.id),
       audiobookCopies: audiobookCopies.filter((c) => c.bookId === book.id),
     });
-    kept.add(isbnKey(book.isbn));
     if (placed) {
+      kept.add(isbnKey(book.isbn));
       carryIsbns.push(
         prisma.physicalCopy.updateMany({ where: { id: placed.id, isbn: placed.isbn }, data: { isbn: book.isbn } }),
       );
     } else {
-      unplaced.push({ title: book.title, isbn: book.isbn });
+      waiting.push({ title: book.title, isbn: book.isbn });
     }
+  }
+  // What's left: ISBNs no placement kept, each once.
+  const unplaced: { title: string; isbn: string }[] = [];
+  for (const book of waiting) {
+    if (kept.has(isbnKey(book.isbn))) continue;
+    kept.add(isbnKey(book.isbn));
+    unplaced.push(book);
   }
   const keepIsbn = keep.isbn === null && unplaced.length > 0 ? unplaced[0].isbn : null;
   const lost = keepIsbn === null ? unplaced : unplaced.slice(1);
