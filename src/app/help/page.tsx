@@ -321,6 +321,29 @@ export default function HelpPage() {
         </p>
       </section>
 
+      <section className={sectionClass} aria-labelledby="bookshelf">
+        <h2 id="bookshelf" className={h2Class}>
+          Look at the catalog as a decorated bookshelf
+        </h2>
+        <p>
+          <Link href="/bookshelf" className="text-link underline">/bookshelf</Link> shows catalog books
+          as spines on shelves, 120 to a shelf page, with decor pieces (plants, candles and small
+          treasures) between them. Each spine is a link named with the book&apos;s title and author,
+          plus &quot;reading now&quot; for a book being read. <strong>Show</strong> picks All books,
+          Reading now, Read, Not read yet or Favorites (rated 4½ stars or more); <strong>Arrange
+          by</strong> picks Author (by last name, each series in order), Title or Newest added first.
+          Press <strong>Show these books</strong> to apply them. The shelf only reads books.
+        </p>
+        <p>
+          Under <strong>Decorate the shelf</strong>, pick a <strong>Shelf color</strong> and a decor
+          piece (or Empty) for each of the 12 spots, then press <strong>Save decor</strong>. Spot 1 is
+          before the first book on a shelf page and each later spot comes after another 10 books.{" "}
+          <strong>Shuffle the decor</strong> picks a new random arrangement and{" "}
+          <strong>Take all decor off</strong> empties every spot; both keep the shelf color. The decor
+          is saved once for the whole site, so it is the same on every device.
+        </p>
+      </section>
+
       <section className={sectionClass} aria-labelledby="reading-tracker">
         <h2 id="reading-tracker" className={h2Class}>
           Track a book read but not owned (reading tracker)

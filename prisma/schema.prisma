@@ -550,6 +550,19 @@ model AuthorProfile {
   updatedAt DateTime      @updatedAt
 }
 
+// How the owner has decorated the bookshelf view (/bookshelf, issue #107).
+// One row, id "main": this is a single-owner app. Saved by hand from the
+// page's Decorate form, so it is the same on every device.
+model BookshelfDecor {
+  id        String   @id @default("main")
+  // Shelf color: one of SHELF_FINISHES in src/lib/bookshelf.ts.
+  finish    String   @default("honey")
+  // One decor piece id (DECOR_PIECES in src/lib/bookshelf.ts) per decor
+  // spot, in spot order; "" leaves that spot empty.
+  spots     String[]
+  updatedAt DateTime @updatedAt
+}
+
 // Seasonal shelves and the short list (issue #113). Both are lists the owner
 // picks books for by hand, on top of the catalog, the TBR and the reading
 // tracker; nothing on them changes those books. SEASONAL shelves are made,
