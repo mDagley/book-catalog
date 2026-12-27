@@ -108,6 +108,12 @@ export default async function HomePage({
           <Link href="/reading" className="text-link underline">
             Reading tracker
           </Link>
+          <Link href="/up-next" className="text-link underline">
+            Up next
+          </Link>
+          <Link href="/seasonal" className="text-link underline">
+            Seasonal shelves
+          </Link>
           <Link href="/stats" className="text-link underline">
             Library stats
           </Link>

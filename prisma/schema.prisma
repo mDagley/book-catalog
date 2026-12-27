@@ -84,6 +84,8 @@ model Book {
   preorders Preorder[]
   // Reading tracker entries the owner linked to this book (see ReadingEntry).
   readingEntries ReadingEntry[]
+  // Places on seasonal shelves and the short list (see CuratedShelfItem).
+  curatedShelfItems CuratedShelfItem[]
 
   @@index([isbn])
   @@index([duplicateGroupId])
@@ -257,6 +259,7 @@ model GoodreadsTbrItem {
   releaseDate             DateTime?    @db.Date
   retailerMatches         RetailerMatch[]
   preorders               Preorder[]
+  curatedShelfItems       CuratedShelfItem[]
 
   // Looked up by file name on every public shelf cover request (see
   // isPublicCoverFile in src/lib/publicShelf.ts).
@@ -414,6 +417,8 @@ model ReadingEntry {
   leadDisability    Boolean   @default(false)
   diversityNote     String?
 
+  curatedShelfItems CuratedShelfItem[]
+
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
@@ -463,4 +468,68 @@ model AuthorProfile {
   note      String?
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
+}
+
+// Seasonal shelves and the short list (issue #113). Both are lists the owner
+// picks books for by hand, on top of the catalog, the TBR and the reading
+// tracker; nothing on them changes those books. SEASONAL shelves are made,
+// renamed and deleted freely. SHORT_LIST is the one "up next" list, a single
+// row with the fixed id "short-list" (see SHORT_LIST_ID in
+// src/lib/curatedShelves.ts) that holds only a few books by design and is
+// never deleted.
+enum CuratedShelfKind {
+  SEASONAL
+  SHORT_LIST
+}
+
+// The season a seasonal shelf is for. Null means any time of year (a mood
+// shelf). The shelves page lists the current season's shelves first.
+enum ShelfSeason {
+  SPRING
+  SUMMER
+  AUTUMN
+  WINTER
+}
+
+model CuratedShelf {
+  id          String             @id @default(cuid())
+  kind        CuratedShelfKind   @default(SEASONAL)
+  name        String
+  description String?
+  season      ShelfSeason?
+  items       CuratedShelfItem[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([kind])
+}
+
+// One book on a seasonal shelf or the short list. It points at exactly one
+// of a catalog Book, a TBR row or a reading tracker entry, and keeps its own
+// copy of the title and author, like Preorder: if that book is deleted the
+// link falls back to null and the shelf still shows what was there. The
+// unique pairs keep the same book from going on one shelf twice (Postgres
+// lets any number of nulls through). position orders the shelf, lowest first.
+model CuratedShelfItem {
+  id             String            @id @default(cuid())
+  shelfId        String
+  shelf          CuratedShelf      @relation(fields: [shelfId], references: [id], onDelete: Cascade)
+  title          String
+  author         String?
+  position       Int
+  bookId         String?
+  book           Book?             @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  tbrItemId      String?
+  tbrItem        GoodreadsTbrItem? @relation(fields: [tbrItemId], references: [id], onDelete: SetNull)
+  readingEntryId String?
+  readingEntry   ReadingEntry?     @relation(fields: [readingEntryId], references: [id], onDelete: SetNull)
+  createdAt      DateTime          @default(now())
+
+  @@unique([shelfId, bookId])
+  @@unique([shelfId, tbrItemId])
+  @@unique([shelfId, readingEntryId])
+  @@index([shelfId, position])
+  @@index([bookId])
+  @@index([tbrItemId])
+  @@index([readingEntryId])
 }
