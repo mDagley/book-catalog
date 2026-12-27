@@ -126,6 +126,19 @@ describe("addShelfBooks", () => {
     expect(state.results?.[0].bookId).not.toBe(ebook.id);
   });
 
+  it("makes a new book when a row with no author could be either of two owned books", async () => {
+    const a = await prisma.book.create({ data: { title: `${PREFIX} Home`, author: "Toni Morrison", hasEbook: true } });
+    const b = await prisma.book.create({ data: { title: `${PREFIX} Home`, author: "Marilynne Robinson", hasEbook: true } });
+
+    const lookup = await submit([item(`${PREFIX} Home`, { author: "" })]);
+    const typed = await submit([item(`${PREFIX} Home`, { author: "", fromLookup: false })]);
+
+    for (const state of [lookup, typed]) {
+      expect(state.results?.[0].bookId).toBeTruthy();
+      expect([a.id, b.id]).not.toContain(state.results?.[0].bookId);
+    }
+  });
+
   it("still joins the same title's ebook with a series ending", async () => {
     const ebook = await prisma.book.create({
       data: { title: `${PREFIX} Quiet Harbor (Harbor, #1)`, author: "Pat Writer", hasEbook: true },

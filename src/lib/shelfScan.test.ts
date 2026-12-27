@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/prisma";
 import type { BookSuggestion } from "@/lib/bookLookup";
+import { sameShelfTitle } from "@/lib/nameMatch";
 import {
   isPhotoReadingEnabled,
   matchShelfCandidates,
@@ -173,6 +174,8 @@ describe("authorsMatch", () => {
     expect(authorsMatch("Gabriel García Márquez", "Gabriel Garcia Marquez")).toBe(true);
     expect(authorsMatch("Ann Lee", "Joann Leech")).toBe(false);
     expect(authorsMatch("John Smith", "Jane Smith")).toBe(false);
+    expect(authorsMatch("J. R. Smith", "John A. Smith")).toBe(false);
+    expect(authorsMatch("J. Smith", "John Smith")).toBe(true);
     expect(authorsMatch("余华", "莫言")).toBe(false);
     expect(authorsMatch("余华", "余华")).toBe(true);
     expect(authorsMatch("", "Someone")).toBeNull();
@@ -188,6 +191,14 @@ describe("sameFullTitle", () => {
     expect(sameFullTitle("Chronicle: 春", "Chronicle: 秋")).toBe(false);
     expect(sameFullTitle("दिन", "दान")).toBe(false);
     expect(sameFullTitle("Café Society", "cafe society")).toBe(true);
+  });
+});
+
+describe("sameShelfTitle", () => {
+  it("ignores only a numbered series note, and keeps different numbers apart", () => {
+    expect(sameShelfTitle("Quiet Harbor (Harbor, #1)", "Quiet Harbor")).toBe(true);
+    expect(sameShelfTitle("Saga (Saga, #1)", "Saga (Saga, #2)")).toBe(false);
+    expect(sameShelfTitle("Hamlet (Annotated)", "Hamlet")).toBe(false);
   });
 });
 

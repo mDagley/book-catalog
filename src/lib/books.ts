@@ -147,7 +147,10 @@ export async function createBookWithCopyData(
       select: { id: true, author: true },
       orderBy: { createdAt: "asc" },
     });
-    const existing = sameTitle.find((book) => authorCompatible(book.author));
+    const compatible = sameTitle.filter((book) => authorCompatible(book.author));
+    // A shelf pick with no author can't tell two same-titled books apart, so
+    // it joins one only when there's just one; otherwise it's a new record.
+    const existing = input.strictMatch && !lookupAuthor && compatible.length > 1 ? undefined : compatible[0];
     if (existing) {
       await prisma.physicalCopy.create({
         data: { ...copyData, bookId: existing.id },
@@ -185,12 +188,13 @@ export async function createBookWithCopyData(
     select: { id: true, title: true, author: true },
     orderBy: { createdAt: "asc" },
   });
-  const titleMatch = findBestTitleMatch(
-    candidates.filter(
-      (book) => authorCompatible(book.author) && (!input.strictMatch || sameShelfTitle(book.title, title)),
-    ),
-    title,
+  const pool = candidates.filter(
+    (book) => authorCompatible(book.author) && (!input.strictMatch || sameShelfTitle(book.title, title)),
   );
+  // Same rule for the shelf scan as above: with no author, only an
+  // unambiguous match is joined.
+  const titleMatch =
+    input.strictMatch && !lookupAuthor && pool.length > 1 ? null : findBestTitleMatch(pool, title);
   if (titleMatch) {
     await prisma.physicalCopy.create({
       data: { ...copyData, bookId: titleMatch.id },

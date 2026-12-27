@@ -15,9 +15,10 @@ export function nameWords(text: string | null | undefined): string[] {
 }
 
 // True when two author names are the same person as far as the text shows:
-// the same words, or the same last name where one first name is just an
-// initial that fits the other ("M. Miller" and "Madeline Miller", but never
-// "John Smith" and "Jane Smith"). Null when either name is missing.
+// the same words, or the same words after a first name that is just an
+// initial fitting the other ("M. Miller" and "Madeline Miller", but never
+// "John Smith" and "Jane Smith", or "J. R. Smith" and "John A. Smith").
+// Null when either name is missing.
 export function authorsMatch(a: string | null | undefined, b: string | null | undefined): boolean | null {
   const x = nameWords(a);
   const y = nameWords(b);
@@ -25,7 +26,7 @@ export function authorsMatch(a: string | null | undefined, b: string | null | un
   if (x.join(" ") === y.join(" ")) return true;
   if (x.length === 1 || y.length === 1) return false;
   const initialFits = (x[0].length === 1 || y[0].length === 1) && x[0][0] === y[0][0];
-  return initialFits && x[x.length - 1] === y[y.length - 1];
+  return initialFits && x.slice(1).join(" ") === y.slice(1).join(" ");
 }
 
 function titleKey(title: string): string {
@@ -42,11 +43,16 @@ export function sameFullTitle(a: string, b: string): boolean {
   return x !== "" && x === titleKey(b);
 }
 
-// A trailing "(Series, #1)" note, which catalog titles from Goodreads and
-// Audiobookshelf often carry and spines never do.
-const SERIES_NOTE = /\s*\([^()]*\)\s*$/;
+// A trailing numbered series note, "(Series, #1)", which catalog titles from
+// Goodreads and Audiobookshelf often carry and spines never do.
+const SERIES_NOTE = /\s*\([^()]*#\s*(\d+(?:\.\d+)?)\s*\)\s*$/;
 
-// sameFullTitle, with a trailing series note ignored on either side.
+// sameFullTitle, with a numbered series note ignored on either side, unless
+// both titles carry one and the numbers differ ("Saga (Saga, #1)" and
+// "Saga (Saga, #2)" are different books). Other parentheses count.
 export function sameShelfTitle(a: string, b: string): boolean {
+  const noteA = SERIES_NOTE.exec(a);
+  const noteB = SERIES_NOTE.exec(b);
+  if (noteA && noteB && Number(noteA[1]) !== Number(noteB[1])) return false;
   return sameFullTitle(a.replace(SERIES_NOTE, ""), b.replace(SERIES_NOTE, ""));
 }

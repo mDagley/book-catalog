@@ -66,6 +66,13 @@ function FormatSelect({
   );
 }
 
+// Typing over the title or author means the picked result may be wrong, so
+// the row moves to "none of these" and is unticked until she confirms it.
+function editText(row: ReviewRow, change: { title?: string; author?: string }): ReviewRow {
+  const next = { ...row, ...change };
+  return row.choice >= 0 ? { ...next, choice: -1, include: false } : next;
+}
+
 function ReviewRowCard({
   row,
   index,
@@ -206,7 +213,7 @@ function ReviewRowCard({
           <input
             id={`${prefix}-title`}
             value={row.title}
-            onChange={(e) => onChange({ ...row, title: e.target.value })}
+            onChange={(e) => onChange(editText(row, { title: e.target.value }))}
             onKeyDown={stopEnter}
             className={fieldClass}
           />
@@ -218,7 +225,7 @@ function ReviewRowCard({
           <input
             id={`${prefix}-author`}
             value={row.author}
-            onChange={(e) => onChange({ ...row, author: e.target.value })}
+            onChange={(e) => onChange(editText(row, { author: e.target.value }))}
             onKeyDown={stopEnter}
             className={fieldClass}
           />
