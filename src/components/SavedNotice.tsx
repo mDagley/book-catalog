@@ -76,6 +76,10 @@ export const SAVED_MESSAGES = {
   "timer-not-running": "Nothing was changed. The timer wasn't running.",
   "session-added": "Saved. The session was added to your reading days.",
   "session-removed": "Removed. That session is no longer in your reading days.",
+  "quote-added": "Saved. The quote was added to this book.",
+  "quote-saved": "Saved. The quote was updated.",
+  "quote-deleted": "Deleted. That quote was removed from this book.",
+  "quote-not-found": "Nothing was changed. That quote was already gone.",
   "session-not-found": "Nothing was removed. That session was already gone.",
   "author-details": "Saved. The author's details were updated.",
   "reading-saved-linked":

@@ -37,6 +37,10 @@ import { saveReadingDiversity } from "@/lib/actions/readingDiversity";
 import { authorPeople } from "@/lib/readingTracker";
 import { getRunningTimer, listEntrySessions } from "@/lib/readingTimer";
 import { EntryTimerSection } from "@/components/EntryTimerSection";
+import { QuoteForm } from "@/components/QuoteForm";
+import { addQuoteAction } from "@/lib/actions/quotes";
+import { isPhotoReadingEnabled } from "@/lib/photoUpload";
+import { listEntryQuotes } from "@/lib/quotes";
 
 export const dynamic = "force-dynamic";
 
@@ -71,10 +75,11 @@ export default async function ReadingEntryPage({
     ? progressInputValues(entry.progress[0])
     : { format: "PRINT", unit: PROGRESS_UNITS_BY_FORMAT.PRINT[0], position: "", total: "" };
 
-  const [matches, running, entrySessions] = await Promise.all([
+  const [matches, running, entrySessions, quotes] = await Promise.all([
     entry.book ? [] : findCatalogMatches(entry),
     getRunningTimer(),
     listEntrySessions(entry.id),
+    listEntryQuotes(entry.id),
   ]);
 
   return (
@@ -132,6 +137,39 @@ export default async function ReadingEntryPage({
           defaults={progressDefaults}
           saved={savedProgress}
         />
+      </section>
+
+      <section className="mb-6 space-y-3" aria-labelledby="quotes">
+        <h2 id="quotes" className={h2Class}>
+          Quotes
+        </h2>
+        {quotes.length > 0 ? (
+          <ul className="space-y-3" aria-label="Saved quotes">
+            {quotes.map((quote) => (
+              <li key={quote.id} className="rounded-2xl border-2 border-perforation bg-surface p-3 text-sm">
+                <blockquote className="whitespace-pre-line text-foreground">{quote.text}</blockquote>
+                {quote.location && <p className="mt-1 text-xs text-foreground-muted">{quote.location}</p>}
+                {quote.note && <p className="mt-1 text-xs text-foreground-muted">Note: {quote.note}</p>}
+                <Link href={`/reading/quotes/${quote.id}`} className="mt-1 inline-block text-link underline">
+                  Make a quote card, edit or delete
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-foreground-muted">No quotes saved for this book yet.</p>
+        )}
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium text-link underline">Add a quote</summary>
+          <div className="mt-2">
+            <QuoteForm
+              action={addQuoteAction.bind(null, entry.id)}
+              defaults={{ text: "", location: "", note: "" }}
+              submitLabel="Save quote"
+              photoEnabled={isPhotoReadingEnabled()}
+            />
+          </div>
+        </details>
       </section>
 
       <section className="mb-6 space-y-2 text-sm" aria-labelledby="catalog-link">
