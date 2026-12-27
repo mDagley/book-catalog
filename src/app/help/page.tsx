@@ -281,6 +281,23 @@ export default function HelpPage() {
         </p>
       </section>
 
+      <section className={sectionClass} aria-labelledby="series">
+        <h2 id="series" className={h2Class}>
+          See where the owner stands in each series
+        </h2>
+        <p>
+          <Link href="/series" className="text-link underline">/series</Link> lists every series in
+          the catalog in reading order, grouped as In progress, Not started and Finished. Each series
+          shows how many of its catalog books are read (&quot;3 of 5 read&quot; counts only the books
+          in the catalog), the book being read now, the next unread book after the furthest one the
+          owner got to, the books skipped (not read and earlier than a book that is read, being read,
+          on hold or not finished) and the average rating where books are rated. A book counts as read
+          when its own status or a linked reading tracker entry says Read. The page only reads; to put
+          a book in a series or change its number, use the book&apos;s edit page. A book&apos;s page
+          links to its series with <strong>Series progress</strong>.
+        </p>
+      </section>
+
       <section className={sectionClass} aria-labelledby="reading-tracker">
         <h2 id="reading-tracker" className={h2Class}>
           Track a book read but not owned (reading tracker)
