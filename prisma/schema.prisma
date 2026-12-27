@@ -566,12 +566,38 @@ model AuthorProfile {
 // One row, id "main": this is a single-owner app. Saved by hand from the
 // page's Decorate form, so it is the same on every device.
 model BookshelfDecor {
-  id        String   @id @default("main")
+  id           String   @id @default("main")
   // Shelf color: one of SHELF_FINISHES in src/lib/bookshelf.ts.
-  finish    String   @default("honey")
-  // One decor piece id (DECOR_PIECES in src/lib/bookshelf.ts) per decor
-  // spot, in spot order; "" leaves that spot empty.
-  spots     String[]
+  finish       String   @default("honey")
+  // "light" or "dark": what the shelf stands against.
+  backdrop     String   @default("light")
+  // How much decor: "none", "few", "some" or "lots" (DENSITY_OPTIONS).
+  density      String   @default("some")
+  // A label plaque at the start of each shelf section.
+  labels       Boolean  @default(true)
+  // Some books lying flat in small stacks.
+  stacks       Boolean  @default(true)
+  // Built-in decor piece ids (DECOR_PIECES) taken off the shelf.
+  hiddenPieces String[] @default([])
+  // Picks the random arrangement; Shuffle saves a new one.
+  seed         Int      @default(1)
+  updatedAt    DateTime @updatedAt
+}
+
+// The owner's own bookshelf decor (issue #107 follow-up): pictures of cute
+// things, uploaded on /bookshelf/decor, shown on the shelf next to the
+// built-in pieces. The picture is a file in the uploads folder's decor/
+// subfolder, like covers are; see src/lib/decorAssets.ts.
+model DecorAsset {
+  id        String   @id @default(cuid())
+  label     String
+  // UUID plus extension (png, jpg or webp), in <UPLOADS_DIR>/decor/.
+  filename  String   @unique
+  // Theme, genre or vibe words, lower case, used to place the piece in
+  // matching shelf sections and to browse the collection.
+  tags      String[] @default([])
+  onShelf   Boolean  @default(true)
+  createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
