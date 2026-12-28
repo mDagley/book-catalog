@@ -1,3 +1,4 @@
+import { refreshBookCategories } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
 import { prepareTags } from "@/lib/tags";
 import type { ReadStatus } from "@prisma/client";
@@ -130,5 +131,6 @@ export async function updateGenreLanguageData(
       tagsManual: true,
     },
   });
+  await refreshBookCategories([bookId]);
   return { ok: true };
 }

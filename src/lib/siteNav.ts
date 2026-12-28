@@ -27,6 +27,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/books/scan", label: "Scan a barcode" },
       { href: "/books/shelf-scan", label: "Shelf scan" },
       { href: "/series", label: "Series" },
+      { href: "/categories", label: "Categories" },
       { href: "/books/duplicates", label: "Duplicates" },
     ],
   },

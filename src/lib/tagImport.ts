@@ -12,6 +12,7 @@
 // Audiobookshelf sync never fills them again. Nothing is added or removed.
 
 import { prisma } from "@/lib/prisma";
+import { refreshBookCategories } from "@/lib/categories";
 import { parseCsv } from "@/lib/readingImport";
 import { canonicalizeTags, getTagVocabulary, parseTagInput, type TagList } from "@/lib/tags";
 
@@ -243,6 +244,11 @@ export async function runTagImport(
       }
     }
     report.changed.push(change);
+  }
+  // Catalog books whose genre or themes changed get their category worked
+  // out again (see src/lib/categories.ts).
+  if (options.commit && list === "catalog") {
+    await refreshBookCategories(report.changed.map((change) => change.id));
   }
   return report;
 }

@@ -505,11 +505,13 @@ describe("syncAbsCache", () => {
 
     const after = await prisma.book.findMany({
       where: { id: { in: [empty.id, manual.id, kept.id] } },
-      select: { id: true, genre: true, themes: true, tagsManual: true },
+      select: { id: true, genre: true, themes: true, tagsManual: true, category: true },
     });
     const byId = new Map(after.map((b) => [b.id, b]));
     expect(byId.get(empty.id)).toMatchObject({
       genre: "Test Abs Sync Fantasy",
+      // Its category is worked out from the genre the sync filled in.
+      category: "Fantasy",
       // A label with a comma stays one theme, its comma written as a slash.
       themes: ["Test Abs Sync Dragons / Wyverns & More"],
       tagsManual: false,

@@ -46,6 +46,9 @@ export const SAVED_MESSAGES = {
   "genre-invalid":
     "Nothing was saved. Genre and language must be 100 characters or fewer, and themes 20 or fewer of up to 50 characters each.",
   "shelf-tags": "Saved. The book's tags were updated.",
+  category: "Saved. The book's category was updated.",
+  "category-rule": "Saved. Every book's category was worked out again.",
+  "category-invalid": "Nothing was saved. Pick one of the categories in the list.",
   "shelf-tags-invalid": "Nothing was saved. Use 20 tags or fewer, each 50 characters or fewer.",
   "tbr-shelf-tags": "Saved. The tags were updated.",
   "tbr-shelf-tags-not-saved":

@@ -1,3 +1,4 @@
+import { refreshBookCategories } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
 import { prepareTags, type ParsedTags } from "@/lib/tags";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
@@ -238,6 +239,7 @@ export async function createBookWithCopyData(
   // fuzzy-title matches above attach a copy to an already-existing book and
   // never introduce a new owned title, so they don't get this hook.
   await markTbrItemsOwnedByTitle(title);
+  if (tags.genre || tags.themes.length > 0) await refreshBookCategories([book.id]);
 
   return { bookId: book.id };
 }
@@ -245,6 +247,7 @@ export async function createBookWithCopyData(
 // Gives a book the genre and themes typed when adding a copy to it, each only
 // where the book has none, so tags already on the book are never replaced.
 async function fillEmptyTags(bookId: string, tags: ParsedTags): Promise<void> {
+  if (!tags.genre && tags.themes.length === 0) return;
   if (tags.genre) {
     await prisma.book.updateMany({
       where: { id: bookId, genre: null },
@@ -257,6 +260,7 @@ async function fillEmptyTags(bookId: string, tags: ParsedTags): Promise<void> {
       data: { themes: tags.themes, tagsManual: true },
     });
   }
+  await refreshBookCategories([bookId]);
 }
 
 // Open Library is the only source CoverPicker ever populates selectedCoverDataUrl
