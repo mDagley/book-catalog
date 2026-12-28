@@ -13,7 +13,7 @@
 
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { ensureBookCategories, refreshBookCategories } from "@/lib/categories";
+import { bookIdsInSeries, ensureBookCategories, refreshBookCategories } from "@/lib/categories";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { bookHasIsbnWhere } from "@/lib/editions";
 import { CATALOG_EXPORT_SELECT, toCatalogExportBook } from "@/lib/exportData";
@@ -296,6 +296,7 @@ export async function runBulkEdit(parsed: ParsedBulkEdit, options: { commit: boo
   const newTitles: string[] = [];
   let refreshDuplicates = false;
   const refreshCategoriesFor: string[] = [];
+  const leftSeries: string[] = [];
 
   for (const row of candidates) {
     const book = books.get(row.id);
@@ -359,6 +360,12 @@ export async function runBulkEdit(parsed: ParsedBulkEdit, options: { commit: boo
         if (c.field === "genre" || c.field === "themes" || c.field === "category") {
           refreshCategoriesFor.push(book.id);
         }
+        // A series goes to one category, so the book and the series it
+        // left are worked out again.
+        if (c.field === "series") {
+          refreshCategoriesFor.push(book.id);
+          if (c.before) leftSeries.push(c.before);
+        }
       }
     }
     report.changed.push({ line: row.line, id: book.id, title: book.title, changes: changes.map(showChange) });
@@ -371,6 +378,7 @@ export async function runBulkEdit(parsed: ParsedBulkEdit, options: { commit: boo
       await recheckOwnedTbrItems();
       await markTbrItemsOwnedByTitles(newTitles);
     }
+    for (const name of leftSeries) refreshCategoriesFor.push(...(await bookIdsInSeries(name)));
     if (refreshCategoriesFor.length > 0) await refreshBookCategories(refreshCategoriesFor);
     // Also brings the ISBN review flags up to date.
     if (refreshDuplicates) await refreshDuplicateGroupsCache();

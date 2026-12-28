@@ -13,7 +13,7 @@ import {
   setYoungAdultSplit,
 } from "@/lib/categories";
 import { parseCategoryImportText, runCategoryImport } from "@/lib/categoryImport";
-import { createBookWithCopyData } from "@/lib/books";
+import { createBookWithCopyData, updateSeriesData } from "@/lib/books";
 import { updateGenreLanguageData } from "@/lib/readingProgress";
 import { parseTagImportText, runTagImport } from "@/lib/tagImport";
 import { countCatalog, searchCatalog } from "@/lib/search";
@@ -118,6 +118,53 @@ describe("working out and storing categories", () => {
     if ("error" in parsed) throw new Error(parsed.error);
     await runTagImport("catalog", parsed, { commit: true, onlyEmpty: true });
     expect(await categoryOf(b.id)).toBe("Cooking");
+  });
+});
+
+describe("a series in one category (Melissa, Dec 28)", () => {
+  const series = `${PREFIX} Crawler`;
+
+  it("puts every book of a series in the category most of it gets, and keeps books set by hand", async () => {
+    const one = await book("Crawler 1", `${G} LitRPG`, [], { seriesName: series, seriesPosition: 1 });
+    const two = await book("Crawler 2", `${G} Science Fiction`, [], { seriesName: series, seriesPosition: 2 });
+    const three = await book("Crawler 3", `${G} Epic Fantasy`, [], { seriesName: series.toUpperCase(), seriesPosition: 3 });
+    const four = await book("Crawler 4", null, [], { seriesName: series, seriesPosition: 4 });
+    const byHand = await book("Crawler 5", `${G} Horror`, [], {
+      seriesName: series,
+      category: "Horror",
+      categoryManual: true,
+    });
+    const other = await book("Other", `${G} Science Fiction`);
+
+    await refreshBookCategories([one.id, two.id, three.id, four.id, byHand.id, other.id]);
+
+    expect(await categoryOf(one.id)).toBe("Fantasy");
+    expect(await categoryOf(two.id)).toBe("Fantasy");
+    expect(await categoryOf(three.id)).toBe("Fantasy");
+    expect(await categoryOf(four.id)).toBe("Fantasy");
+    expect(await categoryOf(byHand.id)).toBe("Horror");
+    expect(await categoryOf(other.id)).toBe("Sci-fi");
+  });
+
+  it("works the rest of a series out again when one book changes, or leaves it", async () => {
+    const one = await book("Lattes 1", `${G} Fantasy`, [], { seriesName: series });
+    const two = await book("Lattes 2", `${G} Romance`, [], { seriesName: series });
+    const three = await book("Lattes 3", `${G} Romance`, [], { seriesName: series });
+    await refreshBookCategories();
+    expect(await categoryOf(one.id)).toBe("Romance");
+
+    // Refreshing one book brings its series along.
+    await prisma.book.update({ where: { id: two.id }, data: { genre: `${G} Fantasy` } });
+    await refreshBookCategories([two.id]);
+    expect(await categoryOf(one.id)).toBe("Fantasy");
+    expect(await categoryOf(three.id)).toBe("Fantasy");
+
+    // A book that leaves the series goes back to its own; the rest follow
+    // what's left.
+    await updateSeriesData(one.id, { seriesName: "", seriesPosition: "" });
+    expect(await categoryOf(one.id)).toBe("Fantasy");
+    expect(await categoryOf(two.id)).toBe("Fantasy");
+    expect(await categoryOf(three.id)).toBe("Fantasy");
   });
 });
 

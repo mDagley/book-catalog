@@ -433,10 +433,15 @@ describe("layOutShelf", () => {
     ];
     const expected = ["h1", "h2", "a", "e", "m1", "m2", "w1", "w2", "s"];
     expect(sortShelfBooks(raw, "category").map((b) => b.id)).toEqual(expected);
+    // With a bookend pair too, so the bookend runs are laid out as well.
+    const pool = [...BUILT_IN, custom("cat-l", ["bookend"], "Hand bookend left"), custom("cat-r", ["bookend"], "Hand bookend right")];
+    let bookendsSeen = 0;
     for (let seed = 1; seed <= 20; seed++) {
-      const items = layOutShelf(sortShelfBooks(raw, "category"), BUILT_IN, { ...OPTIONS, sort: "category", seed, density: "lots" });
+      const items = layOutShelf(sortShelfBooks(raw, "category"), pool, { ...OPTIONS, sort: "category", seed, density: "lots" });
       expect(booksOf(items).map((b) => b.id)).toEqual(expected);
+      bookendsSeen += items.filter((item) => item.kind === "decor" && item.decor.id.startsWith("custom:cat-")).length;
     }
+    expect(bookendsSeen).toBeGreaterThan(0);
   });
 
   it("never puts decor between two books of the same series", () => {

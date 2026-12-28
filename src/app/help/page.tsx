@@ -823,6 +823,11 @@ export default function HelpPage() {
             Categories page lists the details.
           </li>
           <li>
+            The books of one series stay together: they all go to the category most of them get (a
+            tie goes to the one earlier in your list). A book set by hand stays where you put it, and a
+            manga or light novel edition keeps its own category.
+          </li>
+          <li>
             Young Adult can be switched on or off on the Categories page. On, a YA book is Young Adult
             with its own category inside (Young Adult · Fantasy), and the bookshelf gives each its own
             plaque. Off, YA books go to their own categories.
