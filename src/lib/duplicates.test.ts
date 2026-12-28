@@ -759,6 +759,12 @@ describe("findDuplicateBookGroups", () => {
 });
 
 describe("mergeBooksData", () => {
+  it("does nothing, without failing, when there's nothing to merge", async () => {
+    const keep = await prisma.book.create({ data: { title: "Test Duplicates Nothing To Merge" } });
+    expect(await mergeBooksData(keep.id, [])).toEqual({ ok: true });
+    expect(await prisma.book.findUnique({ where: { id: keep.id } })).not.toBeNull();
+  });
+
   it("keeps a merged-away book's spine photo when the kept book has none, and deletes the rest", async () => {
     const dir = process.env.UPLOADS_DIR ?? "./uploads";
     await mkdir(dir, { recursive: true });

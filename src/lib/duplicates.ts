@@ -827,7 +827,12 @@ export async function mergeBooksData(
     // have at that moment, even if an upload changed one since they were
     // read: the kept book takes the first merged-away book's photo when it
     // has none, and gives back every merged-away photo, kept or not.
-    prisma.$queryRaw<{ deletedPaths: string[] | null; keptPath: string | null }[]>`
+    // Nothing to delete when the merge list is empty (Prisma.join needs at
+    // least one id).
+    ...(mergeIds.length === 0
+      ? []
+      : [
+          prisma.$queryRaw<{ deletedPaths: string[] | null; keptPath: string | null }[]>`
       WITH deleted AS (
         DELETE FROM "Book" WHERE "id" IN (${Prisma.join(mergeIds)})
         RETURNING "id", "spineImagePath", "spineAspect"
@@ -847,10 +852,12 @@ export async function mergeBooksData(
       SELECT
         (SELECT array_agg("spineImagePath") FROM deleted WHERE "spineImagePath" IS NOT NULL) AS "deletedPaths",
         (SELECT "path" FROM kept) AS "keptPath"`,
+        ]),
   ]);
   // The merged-away photos the kept book didn't take have nothing left
   // pointing at them, so their files go.
-  const spines = results[results.length - 1] as { deletedPaths: string[] | null; keptPath: string | null }[];
+  const spines =
+    mergeIds.length === 0 ? [] : (results[results.length - 1] as { deletedPaths: string[] | null; keptPath: string | null }[]);
   for (const path of spines[0]?.deletedPaths ?? []) {
     if (path !== spines[0]?.keptPath) await deleteSpineFile(path);
   }
