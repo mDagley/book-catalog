@@ -1,6 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { parseCopyFields } from "@/lib/books";
-import { resolveCoverUpdate, type CoverSelectionInput } from "@/lib/copyCovers";
+import {
+  catalogLookupIsbnBefore,
+  isCoverRemoval,
+  keepRemovedCoverOff,
+  resolveCoverUpdate,
+  type CoverSelectionInput,
+} from "@/lib/copyCovers";
 import { deleteCoverImage } from "@/lib/coverStorage";
 import { recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
@@ -86,22 +92,33 @@ export async function updateCopyData(
   const clash = isbn && isbn !== existing.isbn ? await printIsbnProblem(existing.bookId, isbn) : null;
   if (clash) return { error: clash };
 
-  const coverResult = await resolveCoverUpdate(input, existing.coverImagePath);
+  // "Remove cover" (issue #142) leaves the copy with no cover. The old file
+  // is deleted only after the copy stops pointing at it.
+  const removing = isCoverRemoval(input) && existing.coverImagePath !== null;
+  const isbnBefore = removing ? await catalogLookupIsbnBefore(existing.bookId) : null;
+  const coverResult = removing
+    ? { coverImagePath: null }
+    : await resolveCoverUpdate(input, existing.coverImagePath);
   if ("error" in coverResult) {
     return coverResult;
   }
 
-  // The cover is written only when a new one was picked. Writing back the
-  // value read above would undo a cover the background cover lookup
-  // (catalogCovers.ts) saved between that read and this update.
+  // The cover is written only when a new one was picked or it was removed.
+  // Writing back the value read above would undo a cover the background
+  // cover lookup (catalogCovers.ts) saved between that read and this update.
   await prisma.physicalCopy.update({
     where: { id: copyId },
     data: {
       ...parsed,
-      ...(input.selectedCoverDataUrl ? { coverImagePath: coverResult.coverImagePath } : {}),
+      ...(input.selectedCoverDataUrl || removing ? { coverImagePath: coverResult.coverImagePath } : {}),
       ...(isbn !== undefined ? { isbn } : {}),
     },
   });
+
+  if (removing && existing.coverImagePath) {
+    await deleteCoverImage(existing.coverImagePath);
+    await keepRemovedCoverOff(existing.bookId, isbnBefore);
+  }
 
   if (isbn !== undefined && isbn !== existing.isbn) {
     await refreshDuplicateGroupsCache();

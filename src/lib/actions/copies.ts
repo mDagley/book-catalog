@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { addCopyData, updateCopyData, deleteCopyData, type CopyFormState } from "@/lib/copies";
 import { stringField, optionalStringField } from "@/lib/formData";
+import { removeCoverField } from "@/lib/copyCovers";
 
 export async function addCopy(
   bookId: string,
@@ -42,6 +43,7 @@ export async function updateCopy(
     isbn: optionalStringField(formData, "isbn"),
     selectedCoverDataUrl: stringField(formData, "selectedCoverDataUrl"),
     selectedCoverSource: optionalStringField(formData, "selectedCoverSource"),
+    removeCover: removeCoverField(formData),
   });
 
   if ("error" in result) {

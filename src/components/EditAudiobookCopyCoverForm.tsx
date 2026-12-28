@@ -13,6 +13,9 @@ interface EditAudiobookCopyCoverFormProps {
   bookId: string;
   currentCoverPath: string | null;
   bookIsbn: string | null;
+  // For the cover editor's "Find by title and author".
+  bookTitle?: string;
+  bookAuthor?: string | null;
   // Names the copy for screen readers and AI agents (e.g. "ebook #2"), so
   // the several "Save" buttons on the edit page are told apart. Rendered
   // as visually hidden text, so the button still looks the same.
@@ -24,6 +27,8 @@ export function EditAudiobookCopyCoverForm({
   bookId,
   currentCoverPath,
   bookIsbn,
+  bookTitle,
+  bookAuthor,
   label,
 }: EditAudiobookCopyCoverFormProps) {
   const updateThisCopy = updateAudiobookCopyCover.bind(null, copyId, bookId);
@@ -35,6 +40,8 @@ export function EditAudiobookCopyCoverForm({
       <CoverEditor
         currentCoverPath={currentCoverPath}
         bookIsbn={bookIsbn}
+        bookTitle={bookTitle}
+        bookAuthor={bookAuthor}
         onBusyChange={setIsPreparingCover}
       />
       {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}

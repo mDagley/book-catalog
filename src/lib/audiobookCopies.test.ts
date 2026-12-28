@@ -39,7 +39,7 @@ describe("updateAudiobookCopyCoverData", () => {
       selectedCoverSource: "dataUrl",
     });
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, removed: false });
     const updated = await prisma.audiobookCopy.findUniqueOrThrow({ where: { id: copy.id } });
     expect(updated.coverImagePath).toMatch(/^[a-f0-9-]+\.png$/);
     savedPaths.push(updated.coverImagePath as string);
@@ -64,7 +64,7 @@ describe("updateAudiobookCopyCoverData", () => {
       selectedCoverSource: "dataUrl",
     });
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, removed: false });
     const updated = await prisma.audiobookCopy.findUniqueOrThrow({ where: { id: copy.id } });
     expect(updated.coverImagePath).not.toBe(oldPath);
     savedPaths.push(updated.coverImagePath as string);

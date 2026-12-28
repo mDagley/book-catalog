@@ -194,6 +194,7 @@ export default async function BookDetailPage({
             )}
           </div>
         </div>
+        <div className="flex flex-col items-end gap-1">
         <Link
           href={`/books/${book.id}/edit`}
           // The accessible name starts with the visible word "Edit" (so voice
@@ -204,6 +205,12 @@ export default async function BookDetailPage({
         >
           Edit
         </Link>
+        {/* Straight to the edit page's Covers section (issue #142), where the
+            front cover and the spine photo are each replaced or removed. */}
+        <Link href={`/books/${book.id}/edit#covers`} className="text-sm text-link underline">
+          Change cover or spine
+        </Link>
+        </div>
       </div>
 
       {/* Shown only when at least one OTHER book shares the series -- a

@@ -9,9 +9,68 @@ import { CoverCamera } from "@/components/CoverCamera";
 // defers a guaranteed failure to after a full round-trip.
 const ACCEPTED_COVER_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
+// A picked file bigger than this is shrunk in the browser before it's sent:
+// the form saves through a server action, which takes 1 MB at most (sent as
+// base64, a file grows by a third), so a phone photo would otherwise fail
+// to save (issue #142).
+const MAX_UPLOAD_BYTES = 600 * 1024;
+// The most characters a shrunk cover's data URL may have, under that 1 MB.
+const MAX_DATA_URL_CHARS = 850 * 1024;
+// Longest side and JPEG quality, tried in turn until the cover is small
+// enough. 800px is plenty for any cover in the app.
+const SHRINK_STEPS: [number, number][] = [
+  [1200, 0.85],
+  [1000, 0.8],
+  [800, 0.75],
+  [600, 0.7],
+];
+
+// Reads a picked file as a data URL, shrinking it to a JPEG first when it's
+// too big to send as is.
+async function readCoverFile(file: File): Promise<string> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    const bitmap = await createImageBitmap(file);
+    try {
+      let dataUrl = "";
+      for (const [longSide, quality] of SHRINK_STEPS) {
+        const scale = Math.min(1, longSide / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("no canvas");
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        dataUrl = canvas.toDataURL("image/jpeg", quality);
+        if (dataUrl.length <= MAX_DATA_URL_CHARS) break;
+      }
+      return dataUrl;
+    } finally {
+      bitmap.close();
+    }
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("unreadable")));
+    reader.onerror = () => reject(reader.error ?? new Error("unreadable"));
+    reader.readAsDataURL(file);
+  });
+}
+
+interface FoundCoverInfo {
+  matchedTitle: string;
+  matchedAuthor: string | null;
+  firstPublishYear: number | null;
+  edition: string | null;
+  confidence: "high" | "low";
+}
+
 interface CoverEditorProps {
   currentCoverPath: string | null;
   bookIsbn: string | null;
+  // The book's title and author, for "Find by title and author" (issue
+  // #142), which works when the ISBN is missing or was wrong.
+  bookTitle?: string;
+  bookAuthor?: string | null;
   allowCamera?: boolean;
   // Both FileReader.readAsDataURL and the Open Library lookup fetch are
   // async -- without this, a submit click that lands in the window before
@@ -22,21 +81,74 @@ interface CoverEditorProps {
 }
 
 // Shared cover-picking UI reused across the physical/ebook/audiobook copy
-// edit pages. Outputs the same two hidden fields CoverPicker already
-// established (selectedCoverDataUrl / selectedCoverSource) so the
-// surrounding <form>'s submit handling and resolveCoverUpdate (src/lib/copyCovers.ts)
-// don't need to know which UI produced them.
+// edit pages and the book's Front cover section. Outputs the same two
+// hidden fields CoverPicker already established (selectedCoverDataUrl /
+// selectedCoverSource), plus removeCover="1" for "Remove cover" (issue
+// #142), so the surrounding <form>'s submit handling and resolveCoverUpdate
+// (src/lib/copyCovers.ts) don't need to know which UI produced them.
 export function CoverEditor({
   currentCoverPath,
   bookIsbn,
+  bookTitle,
+  bookAuthor,
   allowCamera = false,
   onBusyChange,
 }: CoverEditorProps) {
   const [selectedDataUrl, setSelectedDataUrl] = useState<string | null>(null);
   const [selectedSource, setSelectedSource] = useState<"dataUrl" | "url" | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [found, setFound] = useState<FoundCoverInfo | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [showCamera, setShowCamera] = useState(false);
+
+  // Any newly picked cover replaces a pending removal or an earlier pick.
+  function pick(dataUrl: string, source: "dataUrl" | "url", info: FoundCoverInfo | null = null) {
+    setSelectedDataUrl(dataUrl);
+    setSelectedSource(source);
+    setFound(info);
+    setRemoving(false);
+  }
+
+  function clearPick() {
+    setSelectedDataUrl(null);
+    setSelectedSource(null);
+    setFound(null);
+  }
+
+  async function handleTitleSearch() {
+    if (!bookTitle) return;
+    setIsSearching(true);
+    setLookupError(null);
+    onBusyChange?.(true);
+    try {
+      const params = new URLSearchParams({ title: bookTitle });
+      if (bookAuthor) params.set("author", bookAuthor);
+      const response = await fetch(`/api/cover-search?${params.toString()}`);
+      const data = await response.json();
+      if (!response.ok || data.failed) {
+        setLookupError("Couldn't reach Open Library. Try again in a moment.");
+        return;
+      }
+      if (!data.found || typeof data.coverUrl !== "string") {
+        setLookupError("Open Library has no cover for this title and author.");
+        return;
+      }
+      pick(data.coverUrl, "url", {
+        matchedTitle: data.matchedTitle,
+        matchedAuthor: data.matchedAuthor ?? null,
+        firstPublishYear: data.firstPublishYear ?? null,
+        edition: data.edition ?? null,
+        confidence: data.confidence === "high" ? "high" : "low",
+      });
+    } catch {
+      setLookupError("Couldn't reach Open Library. Try again in a moment.");
+    } finally {
+      setIsSearching(false);
+      onBusyChange?.(false);
+    }
+  }
 
   async function handleLookup() {
     if (!bookIsbn) return;
@@ -50,8 +162,7 @@ export function CoverEditor({
         setLookupError("No Open Library cover found for this ISBN.");
         return;
       }
-      setSelectedDataUrl(data.coverUrl);
-      setSelectedSource("url");
+      pick(data.coverUrl, "url");
     } catch {
       setLookupError("Couldn't reach the lookup service.");
     } finally {
@@ -62,42 +173,56 @@ export function CoverEditor({
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
     if (!ACCEPTED_COVER_TYPES.includes(file.type)) {
       setLookupError("Please choose a PNG, JPEG, or WebP image.");
-      event.target.value = "";
       return;
     }
     setLookupError(null);
     onBusyChange?.(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setSelectedDataUrl(reader.result);
-        setSelectedSource("dataUrl");
-      }
-      onBusyChange?.(false);
-    };
-    reader.onerror = () => {
-      setLookupError("Couldn't read the selected file.");
-      onBusyChange?.(false);
-    };
-    reader.readAsDataURL(file);
-    event.target.value = "";
+    readCoverFile(file)
+      .then((dataUrl) => pick(dataUrl, "dataUrl"))
+      .catch(() => setLookupError("Couldn't read the selected file."))
+      .finally(() => onBusyChange?.(false));
   }
 
-  const previewSrc =
-    selectedDataUrl ??
-    (currentCoverPath ? `/api/covers/${encodeURIComponent(currentCoverPath)}` : null);
+  const previewSrc = removing
+    ? null
+    : (selectedDataUrl ?? (currentCoverPath ? `/api/covers/${encodeURIComponent(currentCoverPath)}` : null));
 
   return (
     <div>
       <p className="mb-2 text-sm font-medium text-foreground">Cover Image</p>
       {previewSrc ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={previewSrc} alt="Cover" className="mb-2 h-32 w-24 rounded object-cover" />
+        <img
+          src={previewSrc}
+          alt={selectedDataUrl ? "New cover, not saved yet" : "Current cover"}
+          className="mb-2 h-32 w-24 rounded object-cover"
+        />
+      ) : removing ? (
+        <p role="status" className="mb-2 text-sm text-foreground-strong">
+          The cover will be removed when you save.
+        </p>
       ) : (
         <p className="mb-2 text-sm text-foreground-muted">No cover set.</p>
+      )}
+      {selectedDataUrl && !removing && (
+        <p role="status" className="mb-2 text-sm text-foreground-strong">
+          {found
+            ? `Found: ${found.matchedTitle}${found.matchedAuthor ? ` by ${found.matchedAuthor}` : ""}${
+                found.firstPublishYear ? ` (${found.firstPublishYear})` : ""
+              }${found.edition ? `, ${found.edition}` : ""}. ${
+                found.confidence === "high"
+                  ? "Save to use this cover."
+                  : "It may not be the same book, so check it before you save."
+              }`
+            : "New cover picked. Save to use it."}{" "}
+          <button type="button" onClick={clearPick} className="text-link underline">
+            Don&apos;t use it
+          </button>
+        </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <label className="cursor-pointer text-sm text-link underline">
@@ -119,11 +244,39 @@ export function CoverEditor({
             {isLookingUp ? "Looking up..." : "Use Open Library cover"}
           </button>
         )}
+        {bookTitle && (
+          <button
+            type="button"
+            onClick={handleTitleSearch}
+            disabled={isSearching}
+            className="text-sm text-link underline disabled:opacity-50"
+          >
+            {isSearching ? "Searching..." : "Find by title and author"}
+          </button>
+        )}
         {allowCamera && (
           <button type="button" onClick={() => setShowCamera(true)} className="text-sm text-link underline">
             Take a photo
           </button>
         )}
+        {currentCoverPath &&
+          (removing ? (
+            <button type="button" onClick={() => setRemoving(false)} className="text-sm text-link underline">
+              Keep the cover
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                clearPick();
+                setLookupError(null);
+                setRemoving(true);
+              }}
+              className="text-sm text-danger underline"
+            >
+              Remove cover
+            </button>
+          ))}
       </div>
       {lookupError && <p role="alert" className="mt-1 text-sm text-danger">{lookupError}</p>}
       {allowCamera && showCamera && (
@@ -136,8 +289,7 @@ export function CoverEditor({
           <CoverCamera
             onCapture={(dataUrl) => {
               setLookupError(null);
-              setSelectedDataUrl(dataUrl);
-              setSelectedSource("dataUrl");
+              pick(dataUrl, "dataUrl");
               setShowCamera(false);
             }}
             onSkip={() => setShowCamera(false)}
@@ -146,6 +298,7 @@ export function CoverEditor({
       )}
       <input type="hidden" name="selectedCoverDataUrl" value={selectedDataUrl ?? ""} />
       <input type="hidden" name="selectedCoverSource" value={selectedSource ?? ""} />
+      <input type="hidden" name="removeCover" value={removing ? "1" : ""} />
     </div>
   );
 }

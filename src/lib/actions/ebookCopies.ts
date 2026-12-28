@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { updateEbookCopyCoverData } from "@/lib/ebookCopies";
 import type { CopyFormState } from "@/lib/copies";
 import { stringField, optionalStringField } from "@/lib/formData";
+import { removeCoverField } from "@/lib/copyCovers";
 
 export async function updateEbookCopyCover(
   copyId: string,
@@ -15,6 +16,7 @@ export async function updateEbookCopyCover(
   const result = await updateEbookCopyCoverData(copyId, {
     selectedCoverDataUrl: stringField(formData, "selectedCoverDataUrl"),
     selectedCoverSource: optionalStringField(formData, "selectedCoverSource"),
+    removeCover: removeCoverField(formData),
   });
 
   if ("error" in result) {
@@ -23,5 +25,5 @@ export async function updateEbookCopyCover(
 
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
-  redirect(`/books/${bookId}/edit?saved=cover`);
+  redirect(`/books/${bookId}/edit?saved=${result.removed ? "cover-removed" : "cover"}`);
 }
