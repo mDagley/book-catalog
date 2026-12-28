@@ -22,6 +22,9 @@ interface EditCopyFormProps {
   // one, else the book-level ISBN, never an ebook or audiobook ISBN (see
   // printCopyLookupIsbn).
   bookIsbn: string | null;
+  // For the cover editor's "Find by title and author".
+  bookTitle?: string;
+  bookAuthor?: string | null;
   // Names the copy for screen readers and AI agents (e.g. "ebook #2"), so
   // the several "Save" buttons on the edit page are told apart. Rendered
   // as visually hidden text, so the button still looks the same.
@@ -38,6 +41,8 @@ export function EditCopyForm({
   defaultIsbn,
   currentCoverPath,
   bookIsbn,
+  bookTitle,
+  bookAuthor,
   label,
 }: EditCopyFormProps) {
   const updateThisCopy = updateCopy.bind(null, copyId, bookId);
@@ -58,6 +63,8 @@ export function EditCopyForm({
       <CoverEditor
         currentCoverPath={currentCoverPath}
         bookIsbn={bookIsbn}
+        bookTitle={bookTitle}
+        bookAuthor={bookAuthor}
         allowCamera
         onBusyChange={setIsPreparingCover}
       />

@@ -44,6 +44,10 @@ export function spineFileIdCandidates(filenames: readonly string[]): string[] {
 
 export class SpineImageError extends Error {}
 
+// Reasons a photo wasn't saved that aren't about the photo itself.
+export const SPINE_RETRY_REASON = "the book changed while saving; try again";
+export const SPINE_TOOLS_MISSING_REASON = "the picture tools aren't available on the server";
+
 // The photo turned upright (by its camera's orientation tag), turned a
 // quarter clockwise when it's wider than tall (a spine photographed lying
 // down, title reading left to right), shrunk to SPINE_HEIGHT and saved as
@@ -53,7 +57,7 @@ export async function prepareSpineImage(bytes: Uint8Array): Promise<{ data: Buff
   try {
     sharp = (await import("sharp")).default;
   } catch {
-    throw new SpineImageError("the picture tools aren't available on the server");
+    throw new SpineImageError(SPINE_TOOLS_MISSING_REASON);
   }
   let upright: Buffer;
   let width: number;
@@ -96,33 +100,42 @@ export async function importSpineFiles(files: readonly File[]): Promise<SpineImp
       result.skipped.push({ name: file.name, reason: "its name doesn't start with a book id from the spines list" });
       continue;
     }
-    let prepared: { data: Buffer; aspect: number };
-    try {
-      prepared = await prepareSpineImage(new Uint8Array(await file.arrayBuffer()));
-    } catch (e) {
-      if (e instanceof SpineImageError) {
-        result.skipped.push({ name: file.name, reason: e.message });
-        continue;
-      }
-      throw e;
-    }
-    const filename = await saveCoverImage(`data:image/webp;base64,${prepared.data.toString("base64")}`);
-    let replaced: string | null | undefined;
-    try {
-      replaced = await setSpineImage(bookId, filename, prepared.aspect);
-    } catch (e) {
-      await deleteCoverImage(filename).catch(() => {});
-      throw e;
-    }
-    if (replaced === undefined) {
-      await deleteCoverImage(filename).catch(() => {});
-      result.skipped.push({ name: file.name, reason: "the book changed while saving; try again" });
+    const saved = await saveSpineFile(bookId, file);
+    if ("reason" in saved) {
+      result.skipped.push({ name: file.name, reason: saved.reason });
       continue;
     }
-    if (replaced) await deleteCoverImage(replaced).catch(() => {});
     result.added++;
   }
   return result;
+}
+
+// Saves one photo as a book's spine, replacing (and deleting) the photo it
+// had before. Used by the bulk upload and by the book's own edit page
+// (issue #142). Gives the reason when the photo wasn't saved.
+export async function saveSpineFile(bookId: string, file: File): Promise<{ ok: true } | { reason: string }> {
+  if (file.size > MAX_SPINE_BYTES) return { reason: "too large" };
+  let prepared: { data: Buffer; aspect: number };
+  try {
+    prepared = await prepareSpineImage(new Uint8Array(await file.arrayBuffer()));
+  } catch (e) {
+    if (e instanceof SpineImageError) return { reason: e.message };
+    throw e;
+  }
+  const filename = await saveCoverImage(`data:image/webp;base64,${prepared.data.toString("base64")}`);
+  let replaced: string | null | undefined;
+  try {
+    replaced = await setSpineImage(bookId, filename, prepared.aspect);
+  } catch (e) {
+    await deleteCoverImage(filename).catch(() => {});
+    throw e;
+  }
+  if (replaced === undefined) {
+    await deleteCoverImage(filename).catch(() => {});
+    return { reason: SPINE_RETRY_REASON };
+  }
+  if (replaced) await deleteCoverImage(replaced).catch(() => {});
+  return { ok: true };
 }
 
 // Puts a saved photo on a book, only over the photo read just before (so

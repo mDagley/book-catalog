@@ -52,3 +52,42 @@ describe("resolveListingCover", () => {
     expect(result).toBeNull();
   });
 });
+
+describe("frontCoverCopy", () => {
+  it("picks the copy whose cover the book shows, with its label", async () => {
+    const { frontCoverCopy } = await import("@/lib/listingCover");
+    expect(
+      frontCoverCopy({
+        copies: [{ id: "p1", coverImagePath: null }],
+        ebookCopies: [
+          { id: "e1", coverImagePath: null },
+          { id: "e2", coverImagePath: "e2.jpg" },
+        ],
+        audiobookCopies: [{ id: "a1", coverImagePath: "a1.jpg" }],
+      }),
+    ).toEqual({ kind: "ebook", id: "e2", coverImagePath: "e2.jpg", label: "ebook #2" });
+  });
+
+  it("falls back to the first copy, print first, when no copy has a cover", async () => {
+    const { frontCoverCopy } = await import("@/lib/listingCover");
+    expect(
+      frontCoverCopy({
+        copies: [],
+        ebookCopies: [],
+        audiobookCopies: [{ id: "a1", coverImagePath: null }],
+      }),
+    ).toEqual({ kind: "audiobook", id: "a1", coverImagePath: null, label: "audiobook #1" });
+    expect(
+      frontCoverCopy({
+        copies: [{ id: "p1", coverImagePath: null }],
+        ebookCopies: [{ id: "e1", coverImagePath: null }],
+        audiobookCopies: [],
+      }),
+    ).toEqual({ kind: "physical", id: "p1", coverImagePath: null, label: "physical copy #1" });
+  });
+
+  it("is null for a book with no copies", async () => {
+    const { frontCoverCopy } = await import("@/lib/listingCover");
+    expect(frontCoverCopy({ copies: [], ebookCopies: [], audiobookCopies: [] })).toBeNull();
+  });
+});

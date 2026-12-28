@@ -20,6 +20,9 @@ import { readingRatingLabel } from "@/lib/readingTrackerFields";
 import { TicketCard } from "@/components/ui/TicketCard";
 import { Button } from "@/components/ui/Button";
 import { SavedNotice } from "@/components/SavedNotice";
+import { FrontCoverForm } from "@/components/FrontCoverForm";
+import { frontCoverCopy } from "@/lib/listingCover";
+import { removeBookSpine } from "@/lib/actions/covers";
 
 export default async function EditBookPage({
   params,
@@ -43,6 +46,14 @@ export default async function EditBookPage({
     notFound();
   }
   const allShelfTags = await listAllShelfTags();
+  // The copy whose cover the book shows (issue #142), for the Front cover
+  // section; null when the book has no copies to put a cover on.
+  const front = frontCoverCopy(book);
+  const frontLookupIsbn = !front
+    ? null
+    : front.kind === "physical"
+      ? printCopyLookupIsbn(book.copies.find((c) => c.id === front.id)?.isbn ?? null, book)
+      : ([...book.ebookCopies, ...book.audiobookCopies].find((c) => c.id === front.id)?.isbn ?? book.isbn);
 
   const selectClass =
     "rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
@@ -61,6 +72,92 @@ export default async function EditBookPage({
           defaultSeriesPosition={book.seriesPosition?.toString() ?? ""}
         />
       </div>
+
+      {/* Front cover and spine photo (issue #142), two separate pictures:
+          changing or removing one never touches the other. */}
+      <TicketCard as="div" role="region" id="covers" aria-labelledby="covers-heading" className="scroll-mt-4 space-y-4 p-3">
+        <h2 id="covers-heading" className="section-title font-display text-lg font-medium text-foreground-strong">
+          Covers
+        </h2>
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-foreground-strong">Front cover</h3>
+          {front ? (
+            <>
+              <p className="text-xs text-foreground-muted">
+                {front.coverImagePath
+                  ? `The cover this book shows everywhere. It's saved on ${front.label}.`
+                  : `This book has no cover yet. A cover saved here goes on ${front.label}.`}{" "}
+                Replace it, or remove it if it belongs to another book. Removing it doesn&apos;t bring
+                the same cover back on its own later; another copy&apos;s cover shows instead if it has one.
+              </p>
+              <FrontCoverForm
+                key={`${front.kind}-${front.id}-${front.coverImagePath ?? "none"}`}
+                bookId={book.id}
+                copyKind={front.kind}
+                copyId={front.id}
+                currentCoverPath={front.coverImagePath}
+                bookIsbn={frontLookupIsbn}
+                bookTitle={book.title}
+                bookAuthor={book.author}
+              />
+            </>
+          ) : (
+            <p className="text-sm text-foreground-muted">
+              Covers are saved on a copy, and this book has no copies. Add a copy first.
+            </p>
+          )}
+        </div>
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-foreground-strong">Spine photo</h3>
+          <p className="text-xs text-foreground-muted">
+            A photo of the book&apos;s real spine for the bookshelf. Without one, the bookshelf shows a spine
+            colored from the front cover.
+          </p>
+          {book.spineImagePath ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/covers/${encodeURIComponent(book.spineImagePath)}`}
+              alt="Current spine photo"
+              className="h-32 w-auto rounded border border-perforation"
+            />
+          ) : (
+            <p className="text-sm text-foreground-muted">No spine photo.</p>
+          )}
+          <form
+            action={`/api/books/${encodeURIComponent(book.id)}/spine`}
+            method="post"
+            encType="multipart/form-data"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <label htmlFor="spine-picture" className="text-sm font-medium text-foreground">
+              {book.spineImagePath ? "Replace with" : "Add a photo"}
+            </label>
+            <input
+              id="spine-picture"
+              name="picture"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              required
+              className="text-sm"
+            />
+            <Button type="submit" variant="secondary">
+              Save spine photo
+            </Button>
+          </form>
+          {book.spineImagePath && (
+            // A second press to confirm, since the photo is deleted at once.
+            <details>
+              <summary className="cursor-pointer text-sm text-danger underline">Remove spine photo</summary>
+              <form action={removeBookSpine.bind(null, book.id)} className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-sm text-foreground">The photo is deleted. The front cover stays.</span>
+                <Button type="submit" variant="secondary">
+                  Yes, remove the spine photo
+                </Button>
+              </form>
+            </details>
+          )}
+        </div>
+      </TicketCard>
 
       <TicketCard as="div" className="space-y-2 p-3">
         <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Reading Progress</h2>
@@ -243,6 +340,8 @@ export default async function EditBookPage({
                   defaultIsbn={copy.isbn ?? ""}
                   currentCoverPath={copy.coverImagePath}
                   bookIsbn={printCopyLookupIsbn(copy.isbn, book)}
+                  bookTitle={book.title}
+                  bookAuthor={book.author}
                   label={`physical copy #${index + 1}`}
                 />
               </TicketCard>
@@ -270,6 +369,8 @@ export default async function EditBookPage({
                   bookId={book.id}
                   currentCoverPath={copy.coverImagePath}
                   bookIsbn={copy.isbn ?? book.isbn}
+                  bookTitle={book.title}
+                  bookAuthor={book.author}
                   label={`ebook #${index + 1} cover`}
                 />
               </TicketCard>
@@ -300,6 +401,8 @@ export default async function EditBookPage({
                   bookId={book.id}
                   currentCoverPath={copy.coverImagePath}
                   bookIsbn={copy.isbn ?? book.isbn}
+                  bookTitle={book.title}
+                  bookAuthor={book.author}
                   label={`audiobook #${index + 1} cover`}
                 />
               </TicketCard>
