@@ -120,7 +120,7 @@ export async function runCategoryImport(
 
   const books = await prisma.book.findMany({
     where: { id: { in: candidates.map((row) => row.id) } },
-    select: { id: true, title: true, category: true, categoryManual: true },
+    select: { id: true, title: true, category: true, categoryManual: true, subcategory: true },
   });
   const byId = new Map(books.map((book) => [book.id, book]));
   const toRefresh: string[] = [];
@@ -150,7 +150,12 @@ export async function runCategoryImport(
       // Only while the book still has the category the import read, so a
       // change made meanwhile (on its page, or a genre pick) is never undone.
       const { count } = await prisma.book.updateMany({
-        where: { id: book.id, category: book.category, categoryManual: book.categoryManual },
+        where: {
+          id: book.id,
+          category: book.category,
+          categoryManual: book.categoryManual,
+          subcategory: book.subcategory,
+        },
         data,
       });
       if (count === 0) {

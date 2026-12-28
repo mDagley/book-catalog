@@ -814,7 +814,7 @@ export function decorTies(tags: readonly string[]): DecorTies | null {
 // or has it as whole words ("Skyward Flight" for Skyward), any of its
 // authors is the tied author, its category is the tied category, or its
 // title is the tied title.
-export type TieBook = Pick<ShelfBook, "title" | "author" | "seriesName" | "category">;
+export type TieBook = Pick<ShelfBook, "title" | "author" | "seriesName" | "category" | "subcategory">;
 
 export function tiedToBook(ties: DecorTies, book: TieBook): boolean {
   if (ties.series.length > 0 && book.seriesName?.trim()) {
@@ -826,8 +826,11 @@ export function tiedToBook(ties: DecorTies, book: TieBook): boolean {
     if (people.some((person) => ties.authors.includes(lastNameFirst(person).toLowerCase()))) return true;
   }
   if (ties.categories.length > 0) {
-    const category = parseCategory(book.category);
-    if (category && ties.categories.includes(tagKey(category))) return true;
+    // A YA fantasy counts for a piece tied to Fantasy as well as to Young
+    // Adult.
+    for (const category of [parseCategory(book.category), parseCategory(book.subcategory)]) {
+      if (category && ties.categories.includes(tagKey(category))) return true;
+    }
   }
   if (ties.books.length > 0 && ties.books.includes(titleWords(book.title))) return true;
   return false;

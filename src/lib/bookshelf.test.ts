@@ -1312,6 +1312,11 @@ describe("decor tied to books (Goes with)", () => {
     const category = decorTies(["category: fantasy"])!;
     expect(tiedToBook(category, book({ id: "c", title: "C", category: "Fantasy" }))).toBe(true);
     expect(tiedToBook(category, book({ id: "d", title: "D", category: "Horror" }))).toBe(false);
+    // A YA fantasy counts for Fantasy and for Young Adult.
+    const yaFantasy = book({ id: "y", title: "Y", category: "Young Adult", subcategory: "Fantasy" });
+    expect(tiedToBook(category, yaFantasy)).toBe(true);
+    expect(tiedToBook(decorTies(["category: young adult"])!, yaFantasy)).toBe(true);
+    expect(tiedToBook(decorTies(["category: horror"])!, yaFantasy)).toBe(false);
     const title = decorTies(["book: Way of Kings"])!;
     expect(tiedToBook(title, book({ id: "w", title: "The Way of Kings" }))).toBe(true);
     expect(tiedToBook(title, book({ id: "v", title: "Words of Radiance" }))).toBe(false);

@@ -184,8 +184,11 @@ function normalizeLabel(label: string): string {
     .toLowerCase();
 }
 
-function suggestForWords(words: string): Category | null {
+// Categories in ignore are passed over, so "Young Adult Fantasy" still
+// suggests Fantasy when Young Adult is left out.
+function suggestForWords(words: string, ignore: readonly Category[] = []): Category | null {
   for (const [pattern, category] of SUGGESTION_RULES) {
+    if (category && ignore.includes(category)) continue;
     if (pattern.test(words)) return category;
   }
   return null;
@@ -238,13 +241,13 @@ export function categoryForLabel(
   const whole = labelKey(label);
   if (rules.has(whole)) return usable(rules.get(whole) ?? null);
   const parts = labelParts(label);
-  if (parts.length <= 1) return usable(suggestForWords(normalizeLabel(label)));
+  if (parts.length <= 1) return usable(suggestForWords(normalizeLabel(label), ignore));
   let best: Category | null = null;
   let weak: Category | null = null;
   for (const part of parts) {
     const key = labelKey(part);
     const picked = rules.has(key);
-    const category = usable(picked ? (rules.get(key) ?? null) : suggestForWords(normalizeLabel(part)));
+    const category = usable(picked ? (rules.get(key) ?? null) : suggestForWords(normalizeLabel(part), ignore));
     // A bare "Historical" under another part only says the kind of that
     // part ("Romance / Historical", "Biographies & Memoirs / Historical").
     if (!picked && key === "historical") {

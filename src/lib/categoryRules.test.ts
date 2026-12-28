@@ -294,6 +294,13 @@ describe("Children's and Young Adult (issue #152)", () => {
     expect(both("Classics", ["Young Adult"])).toEqual({ category: "Young Adult", subcategory: "Classics" });
   });
 
+  it("reads a one-phrase YA genre like Young Adult Fantasy", () => {
+    expect(both("Young Adult Fantasy")).toEqual({ category: "Young Adult", subcategory: "Fantasy" });
+    expect(both("YA Science Fiction")).toEqual({ category: "Young Adult", subcategory: "Sci-fi" });
+    expect(both("Young Adult Fantasy", [], false)).toEqual({ category: "Fantasy", subcategory: null });
+    expect(both("Fiction / Young Adult Romance", [], false)).toEqual({ category: "Romance", subcategory: null });
+  });
+
   it("sends YA books to their own categories when Young Adult is switched off", () => {
     expect(both("Young Adult", ["Fantasy"], false)).toEqual({ category: "Fantasy", subcategory: null });
     expect(both("Teen & Young Adult / Science Fiction", [], false)).toEqual({ category: "Sci-fi", subcategory: null });
@@ -313,7 +320,8 @@ describe("Children's and Young Adult (issue #152)", () => {
   it("never puts Children's inside Young Adult", () => {
     // The genre comes first among the ages; the one inside Young Adult is
     // never an age.
-    expect(both("Young Adult", ["Juvenile Fiction"])).toEqual({ category: "Young Adult", subcategory: null });
+    // ("Juvenile Fiction" with the ages left out reads as plain fiction.)
+    expect(both("Young Adult", ["Juvenile Fiction"])).toEqual({ category: "Young Adult", subcategory: "Literary Fiction" });
     expect(both("Young Adult", ["Middle Grade", "Fantasy"])).toEqual({ category: "Young Adult", subcategory: "Fantasy" });
     expect(both("Fantasy", ["Middle Grade", "Young Adult"]).category).toBe("Children's");
   });
