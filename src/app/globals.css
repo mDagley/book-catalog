@@ -442,6 +442,13 @@
 .shelf-bookend-hold > ul {
   flex-wrap: nowrap;
 }
+/* A run that would leave the row before it mostly empty gives way to the
+   rows (ShelfPlaqueFit decides, in the browser): its pieces wrap like
+   everything else, and each bookend stays held to its book. */
+.shelf-bookend-group-split,
+.shelf-bookend-group-split > ul {
+  display: contents;
+}
 /* On a phone every bit of row counts: just enough space to set the run
    apart. */
 @container (max-width: 46rem) {
