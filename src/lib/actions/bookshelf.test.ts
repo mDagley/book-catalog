@@ -42,7 +42,16 @@ describe("bookshelf decor actions (database)", () => {
   it("saves the look and goes back to the same shelf view", async () => {
     await saveBookshelfDecor({ ...DEFAULT_DECOR, hiddenPieces: ["cat"], seed: 77 });
     await saveDecor(
-      form({ finish: "walnut", backdrop: "dark", density: "lots", stacks: "on", show: "read", sort: "genre", page: "2" }),
+      form({
+        finish: "walnut",
+        backdrop: "dark",
+        density: "lots",
+        stacks: "on",
+        show: "read",
+        format: "audiobook",
+        sort: "genre",
+        page: "2",
+      }),
     );
     expect(await getBookshelfDecor()).toEqual({
       finish: "walnut",
@@ -53,7 +62,7 @@ describe("bookshelf decor actions (database)", () => {
       hiddenPieces: ["cat"],
       seed: 77,
     });
-    expect(lastRedirect()).toBe("/bookshelf?show=read&sort=genre&page=2&saved=bookshelf-decor");
+    expect(lastRedirect()).toBe("/bookshelf?show=read&format=audiobook&sort=genre&page=2&saved=bookshelf-decor");
   });
 
   it("shuffles to a new seed, bringing decor back after Take all decor off", async () => {
