@@ -29,6 +29,7 @@ import {
   parseShelfShow,
   parseShelfSort,
   pickDecor,
+  sameSeries,
   saveBookshelfDecor,
   sectionsFor,
   sectionTags,
@@ -330,6 +331,38 @@ describe("layOutShelf", () => {
     const books = shelf(BOOKS_PER_PAGE);
     const items = layOutShelf(books, BUILT_IN, OPTIONS);
     expect(booksOf(items).map((b) => b.id)).toEqual(books.map((b) => b.id));
+  });
+
+  it("never puts decor between two books of the same series", () => {
+    // Two series by one author, then books in no series.
+    const books = [
+      ...Array.from({ length: 6 }, (_, i) =>
+        book({ id: `o${i}`, title: `Orisha ${i}`, author: "Tomi Adeyemi", seriesName: "Legacy of Orïsha", seriesPosition: i + 1 }),
+      ),
+      ...Array.from({ length: 6 }, (_, i) =>
+        book({ id: `s${i}`, title: `Siren ${i}`, author: "Tomi Adeyemi", seriesName: "The Siren", seriesPosition: i + 1 }),
+      ),
+      ...Array.from({ length: 6 }, (_, i) => book({ id: `x${i}`, title: `Loose ${i}`, author: "Tomi Adeyemi" })),
+    ];
+    let decorSeen = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const items = layOutShelf(books, BUILT_IN, { ...OPTIONS, density: "lots", seed, stacks: false });
+      expect(booksOf(items).map((b) => b.id)).toEqual(books.map((b) => b.id));
+      items.forEach((item, i) => {
+        if (item.kind !== "decor") return;
+        decorSeen++;
+        const before = items[i - 1];
+        const after = items[i + 1];
+        if (before?.kind === "book" && after?.kind === "book") expect(sameSeries(before.book, after.book)).toBe(false);
+      });
+    }
+    expect(decorSeen).toBeGreaterThan(0);
+    // Same series and author, whatever the case; a different author or no
+    // series is not the same series.
+    const a = book({ id: "a", title: "A", author: "Tomi Adeyemi", seriesName: "Legacy of Orïsha" });
+    expect(sameSeries(a, book({ id: "b", title: "B", author: "Tomi Adeyemi", seriesName: " legacy of orïsha" }))).toBe(true);
+    expect(sameSeries(a, book({ id: "c", title: "C", author: "Someone Else", seriesName: "Legacy of Orïsha" }))).toBe(false);
+    expect(sameSeries(a, book({ id: "d", title: "D", author: "Tomi Adeyemi" }))).toBe(false);
   });
 
   it("is the same for the same seed and changes with a new one", () => {

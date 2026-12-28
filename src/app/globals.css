@@ -411,16 +411,15 @@
   width: calc(var(--decor-h) * 0.8);
 }
 /* Bookends (issue #128) stand right against the books they hold up. A run
-   held up by bookends (at most five books, issue #130) is one group that
-   never wraps apart, with a little space on either side so the pair reads
-   as holding its own run. A bookend stands most of a book's height (issue
-   #140: smaller, they read as random shapes) and at most 5rem wide, and a
-   book is at most 99px wide on a desktop row, so the widest run (five books
-   and two bookends) needs about 44rem; on a shelf narrower than 46rem the
-   group gives way to the row instead, so a run can never be cut off at the
-   shelf's edge. Even then each bookend is held to the book beside it (a
-   .shelf-bookend-hold), so a left bookend is never the last thing on a row
-   and a right bookend never the first. */
+   held up by bookends (at most five books, issue #130) moves as one piece:
+   when it doesn't fit after what comes before it, the whole run starts the
+   next row, with a little space on either side so the pair reads as holding
+   its own run. A bookend stands most of a book's height (issue #140:
+   smaller, they read as random shapes) and at most 5rem wide. Only a run
+   wider than the whole row (a phone) wraps inside itself, and then it takes
+   the full row so it never shares a row with other books, and each bookend
+   stays held to the book beside it (a .shelf-bookend-hold): a left bookend
+   is never the last thing on a row and a right bookend never the first. */
 .shelf-bookend-left {
   padding-right: 0;
 }
@@ -428,33 +427,35 @@
   padding-left: 0;
 }
 .shelf-bookend-group {
+  min-width: 0;
   margin: 0 0.4rem;
 }
-.shelf-bookend-group > ul {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: flex-end;
-  column-gap: 2px;
-}
+.shelf-bookend-group > ul,
 .shelf-bookend-hold > ul {
   display: flex;
-  flex-wrap: nowrap;
   align-items: flex-end;
   column-gap: 2px;
 }
+.shelf-bookend-group > ul {
+  flex-wrap: wrap;
+}
+.shelf-bookend-hold > ul {
+  flex-wrap: nowrap;
+}
+/* On a phone every bit of row counts: just enough space to set the run
+   apart. */
 @container (max-width: 46rem) {
-  .shelf-bookend-group,
-  .shelf-bookend-group > ul {
-    display: contents;
+  .shelf-bookend-group {
+    margin: 0 0.15rem;
   }
-  /* The group's space on either side moves to its bookends. */
-  .shelf-bookend-hold-start,
-  .shelf-bookend-hold-both {
-    margin-left: 0.4rem;
+  .shelf-decor {
+    padding-left: 0.15rem;
+    padding-right: 0.15rem;
   }
-  .shelf-bookend-hold-end,
-  .shelf-bookend-hold-both {
-    margin-right: 0.4rem;
+  .shelf-bookend-left,
+  .shelf-bookend-right {
+    padding-left: 0;
+    padding-right: 0;
   }
 }
 /* The owner's own decor pictures: kept whole, never taller than the
