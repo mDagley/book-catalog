@@ -19,6 +19,7 @@ import { CatalogFilters } from "@/components/CatalogFilters";
 import { CoverGridCard } from "@/components/CoverGridCard";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/Kawaii";
+import { LogOut } from "@/components/SiteNav";
 
 export const dynamic = "force-dynamic";
 
@@ -208,11 +209,7 @@ export default async function HomePage({
           </ul>
         ))}
 
-      <form action="/api/logout" method="post" className="mt-6">
-        <button type="submit" className="text-sm text-link underline">
-          Log out
-        </button>
-      </form>
+      <LogOut className="mt-6" buttonClassName="text-sm text-link underline" />
     </main>
   );
 }
