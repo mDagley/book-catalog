@@ -248,10 +248,13 @@ export default async function BookshelfPage({
   const requestedPage = parseShelfPage(params.page);
   // Works out every book's category the first time (or after the rules
   // change); a single small read otherwise. Every arrangement needs them:
-  // decor tagged with a category finds its books by them.
+  // decor tagged with a category, or tied to one ("Goes with"), finds its
+  // books by them.
   await ensureBookCategories();
+  const [decor, assets] = await Promise.all([getBookshelfDecor(), listDecorAssets()]);
+  const pool = shelfDecorPool(decor, assets);
 
-  const [rows, decor, assets] = await Promise.all([
+  const [rows] = await Promise.all([
     prisma.book.findMany({
       where: { AND: [showWhere(show), formatWhere(format)] },
       select: {
@@ -271,8 +274,6 @@ export default async function BookshelfPage({
         spineAspect: true,
       },
     }),
-    getBookshelfDecor(),
-    listDecorAssets(),
   ]);
   const books = sortShelfBooks(rows, sort);
   const pageCount = Math.max(1, Math.ceil(books.length / BOOKS_PER_PAGE));
@@ -287,7 +288,6 @@ export default async function BookshelfPage({
   });
   const covers = new Map(coverRows.map((row) => [row.id, resolveListingCover(row)]));
   const pageBooks = shownBooks.map((book) => ({ ...book, coverImagePath: covers.get(book.id) ?? null }));
-  const pool = shelfDecorPool(decor, assets);
   const items = layOutShelf(pageBooks, pool, {
     sort,
     seed: decor.seed,

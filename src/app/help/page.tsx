@@ -387,7 +387,10 @@ export default function HelpPage() {
           random, but a piece tagged with a theme, genre or vibe goes to the sections whose books
           carry a matching genre or theme (for example a piece tagged spooky goes to horror books and
           one tagged space to science fiction); a piece with no tags, or tagged cozy or cute, suits
-          any section. Bookends are the exception: a piece tagged bookend (or with bookend in its
+          any section. A piece tied to books under <strong>Goes with</strong> on its Edit (a
+          category, an author, a series or a single book) stands only beside those books, and not
+          at all on a page without them. The same piece never shows on nearby rows: it comes back
+          only after about half a page, even when it was uploaded twice under one name. Bookends are the exception: a piece tagged bookend (or with bookend in its
           name) never goes into a gap. It holds up a short run of 3 to 5 books at the start of a
           section of 3 or more books, right against the books, and the run and its bookends stay
           together on one row when they fit; if moving the whole run to the next row would leave a big gap, the run carries on across the rows instead. Either way a left bookend always has books to its right and a right bookend books to its left, never alone at a row&apos;s end. Decor never goes between two books of the same series. A piece with left or right in its name or tags (&quot;Hand bookend

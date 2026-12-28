@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { bookendSide, getBookshelfDecor } from "@/lib/bookshelf";
+import { bookendSide, decorTies, getBookshelfDecor, unmatchedTies } from "@/lib/bookshelf";
+import { ensureBookCategories } from "@/lib/categories";
+import { CATEGORIES } from "@/lib/categoryRules";
+import { prisma } from "@/lib/prisma";
 import {
   browseDecor,
   collectionEntries,
@@ -12,6 +15,7 @@ import {
   MAX_DECOR_LABEL,
   MAX_DECOR_TAGS,
   parseDecorSort,
+  splitDecorTags,
   parseDecorSource,
   type CollectionEntry,
   type DecorSort,
@@ -57,14 +61,23 @@ function ViewFields({ tag, source, sort }: { tag: string; source: DecorSource; s
   );
 }
 
+const TIE_NAMES = { category: "category", author: "author", series: "series", book: "book" } as const;
+
 function DecorCard({
   entry,
   view,
+  unmatched,
 }: {
   entry: CollectionEntry;
   view: { tag: string; source: DecorSource; sort: DecorSort };
+  // Ties that match no book in the catalog.
+  unmatched: readonly string[];
 }) {
   const { decor } = entry;
+  const { plain, ties } = splitDecorTags(decor.tags);
+  const goesWith = (Object.keys(ties) as (keyof typeof ties)[]).flatMap((kind) =>
+    ties[kind].map((value) => `${value} (${TIE_NAMES[kind]})`),
+  );
   return (
     <li className="paper-card flex flex-col gap-2 p-3 text-sm">
       <div className="flex h-28 items-end justify-center">
@@ -77,9 +90,20 @@ function DecorCard({
         {entry.source === "mine" && decor.size ? ` Size: ${decor.size}.` : ""}
         {bookendNote(decor)}
       </p>
-      {decor.tags.length > 0 ? (
+      {goesWith.length > 0 && (
+        <p className="text-xs text-foreground">
+          <span className="font-bold">Goes with:</span> {goesWith.join(", ")}. It stands only beside
+          these books.
+          {unmatched.length > 0 && (
+            <span className="block text-foreground-muted">
+              No book in your catalog matches {unmatched.join(", ")}, so check the spelling.
+            </span>
+          )}
+        </p>
+      )}
+      {plain.length > 0 ? (
         <ul aria-label={`Tags for ${decor.label}`} className="flex flex-wrap gap-1">
-          {decor.tags.map((tag) => (
+          {plain.map((tag) => (
             <li key={tag}>
               <Link
                 href={decorCollectionHref({ ...view, tag })}
@@ -90,7 +114,7 @@ function DecorCard({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : goesWith.length > 0 ? null : (
         <p className="text-xs text-foreground-muted">No tags, so it suits any section.</p>
       )}
 
@@ -124,7 +148,7 @@ function DecorCard({
             </label>
             <label className="flex flex-col gap-1">
               <span>Tags (theme, genre or vibe, separated by commas)</span>
-              <input name="tags" defaultValue={decor.tags.join(", ")} className={inputClass} />
+              <input name="tags" defaultValue={plain.join(", ")} className={inputClass} />
             </label>
             <label className="flex flex-col gap-1">
               <span>Size on the shelf</span>
@@ -136,6 +160,59 @@ function DecorCard({
                 ))}
               </select>
             </label>
+            <fieldset className="space-y-2 rounded-xl border-2 border-perforation p-2">
+              <legend className="px-1 font-bold">Goes with (optional)</legend>
+              <p className="text-xs text-foreground-muted">
+                Tie it to books and it stands only beside them, never anywhere else. Leave these
+                empty and it goes wherever its tags suit.
+              </p>
+              <div>
+                <span className="block">Categories</span>
+                <div className="flex flex-wrap gap-x-3 gap-y-1">
+                  {CATEGORIES.map((category) => (
+                    <label key={category} className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        name="goesCategory"
+                        value={category}
+                        defaultChecked={ties.category.some((c) => c.toLowerCase() === category.toLowerCase())}
+                      />
+                      {category}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <label className="flex flex-col gap-1">
+                <span>Authors (one per line)</span>
+                <textarea
+                  name="goesAuthors"
+                  rows={2}
+                  defaultValue={ties.author.join("\n")}
+                  placeholder="Brandon Sanderson"
+                  className={inputClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span>Series (one per line)</span>
+                <textarea
+                  name="goesSeries"
+                  rows={2}
+                  defaultValue={ties.series.join("\n")}
+                  placeholder="Skyward"
+                  className={inputClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span>Books, by title (one per line)</span>
+                <textarea
+                  name="goesBooks"
+                  rows={2}
+                  defaultValue={ties.book.join("\n")}
+                  placeholder="Starsight"
+                  className={inputClass}
+                />
+              </label>
+            </fieldset>
             <label className="flex items-center gap-2">
               <input type="checkbox" name="onShelf" defaultChecked={entry.onShelf} />
               On the shelf
@@ -187,6 +264,14 @@ export default async function DecorCollectionPage({
 
   const [settings, assets] = await Promise.all([getBookshelfDecor(), listDecorAssets()]);
   const entries = collectionEntries(settings, assets);
+  // The catalog's books, read only when some piece is tied to books, to say
+  // which ties match no book.
+  const tied = entries.filter((entry) => decorTies(entry.decor.tags));
+  let catalog: { title: string; author: string | null; seriesName: string | null; category: string | null }[] = [];
+  if (tied.length > 0) {
+    if (tied.some((entry) => decorTies(entry.decor.tags)?.categories.length)) await ensureBookCategories();
+    catalog = await prisma.book.findMany({ select: { title: true, author: true, seriesName: true, category: true } });
+  }
   const tagCounts = decorTagCounts(entries);
   const shown = browseDecor(entries, view);
   const onShelf = entries.filter((entry) => entry.onShelf).length;
@@ -218,7 +303,11 @@ export default async function DecorCollectionPage({
         or vibe (like fantasy, spooky or botanical) goes to the sections whose books carry a matching
         genre or theme. A piece with no tags, or tagged cozy or cute, suits any section. A piece
         tagged bookend holds up the start or end of a section instead; add left or right to its
-        name (or tag it bookend-left or bookend-right) so a left and right piece pair up.
+        name (or tag it bookend-left or bookend-right) so a left and right piece pair up. Under
+        Edit, Goes with ties one of your pieces to a category, an author, a series or a book: it
+        then stands only beside those books (Muse can tag it series: Skyward, author: Brandon
+        Sanderson, category: Fantasy or book: Starsight for the same). The same piece never shows on
+        rows near each other, even when it was uploaded twice under one name.
       </p>
 
       <section aria-labelledby="add-decor" className="paper-card mb-6 p-4 text-sm">
@@ -337,7 +426,12 @@ export default async function DecorCollectionPage({
       ) : (
         <ul aria-label="Decor pieces" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {shown.map((entry) => (
-            <DecorCard key={entry.decor.id} entry={entry} view={view} />
+            <DecorCard
+              key={entry.decor.id}
+              entry={entry}
+              view={view}
+              unmatched={decorTies(entry.decor.tags) ? unmatchedTies(entry.decor.tags, catalog) : []}
+            />
           ))}
         </ul>
       )}

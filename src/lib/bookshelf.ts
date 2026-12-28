@@ -694,18 +694,27 @@ function suitsAnySection(decor: ShelfDecor): boolean {
 // other books lands here. Pieces themed for other books are used only when
 // no piece fits and no general piece is on the shelf, or the section's
 // books have no genres or themes at all. Returns null for an empty pool.
+//
+// A piece in `blocked` (one that stood too close before) is never picked,
+// so when every piece the spot could take is blocked the spot stays empty
+// instead of showing the same piece twice near each other.
 export function pickDecor(
   pool: readonly ShelfDecor[],
   bookTags: ReadonlySet<string>,
   used: ReadonlySet<string>,
   random: () => number,
+  blocked: ReadonlySet<string> = new Set(),
 ): ShelfDecor | null {
   const choose = (list: readonly ShelfDecor[]) => list[Math.floor(random() * list.length)];
   const fitting = pool.filter((d) => fitsSection(d, bookTags));
   const general = pool.filter((d) => !fitsSection(d, bookTags) && suitsAnySection(d));
   // A section with no genres or themes has no theme to clash with, so any
-  // piece suits it.
-  const tiers = bookTags.size > 0 && (fitting.length > 0 || general.length > 0) ? [fitting, general] : [pool];
+  // piece suits it. Blocked pieces are taken out only after the tiers are
+  // chosen, so a blocked fitting piece doesn't let a piece themed for other
+  // books in.
+  const tiers = (
+    bookTags.size > 0 && (fitting.length > 0 || general.length > 0) ? [fitting, general] : [pool]
+  ).map((tier) => tier.filter((d) => !blocked.has(d.id)));
   for (const tier of tiers) {
     const unused = tier.filter((d) => !used.has(d.id));
     if (unused.length > 0) return choose(unused);
@@ -714,6 +723,125 @@ export function pickDecor(
     if (tier.length > 0) return choose(tier);
   }
   return null;
+}
+
+// ---------- Decor tied to books ----------
+
+// A piece can belong with particular books, like a ship model from
+// Brandon Sanderson's Skyward books. Its "Goes with" ties are kept as tags
+// with a kind in front, so Muse can set them by tagging too:
+//   series: Skyward          beside books of that series
+//   author: Brandon Sanderson beside that author's books
+//   category: Fantasy        beside books in that category
+//   book: Skyward            beside that one book (by title)
+// A tied piece stands only beside a book it is tied to (any of its ties),
+// never as filler elsewhere: when none of its books are on the page, it
+// isn't either. A piece with no ties is general filler as before.
+export type DecorTieKind = "series" | "author" | "category" | "book";
+
+export const DECOR_TIE_KINDS: readonly DecorTieKind[] = ["category", "author", "series", "book"];
+
+export interface DecorTies {
+  series: string[];
+  authors: string[];
+  categories: string[];
+  books: string[];
+}
+
+const TIE_TAG = /^(series|author|category|book)\s*[:=]\s*(.+)$/i;
+
+// A tag that ties a piece to books, split into its kind and value, or null
+// for a plain theme tag.
+export function parseTieTag(tag: string): { kind: DecorTieKind; value: string } | null {
+  const match = TIE_TAG.exec(tag.trim());
+  if (!match) return null;
+  const value = match[2].replace(/\s+/g, " ").trim();
+  return value ? { kind: match[1].toLowerCase() as DecorTieKind, value } : null;
+}
+
+export function tieTag(kind: DecorTieKind, value: string): string {
+  return `${kind}: ${value.replace(/\s+/g, " ").trim()}`;
+}
+
+function plainWords(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+// Without a leading "the" or a trailing "series": "The Skyward Series" and
+// "skyward" are the same series.
+function seriesWords(name: string): string {
+  return plainWords(name)
+    .replace(/^the /, "")
+    .replace(/ (series|saga|books|trilogy|cycle)$/, "")
+    .trim();
+}
+
+// Titles match without "The", "A" or "An" in front, case or punctuation.
+function titleWords(title: string): string {
+  return plainWords(titleSortKey(title));
+}
+
+// The series, authors, categories and books a piece's tags tie it to, or
+// null for a piece tied to no books.
+export function decorTies(tags: readonly string[]): DecorTies | null {
+  const ties: DecorTies = { series: [], authors: [], categories: [], books: [] };
+  for (const tag of tags) {
+    const tie = parseTieTag(tag);
+    if (!tie) continue;
+    if (tie.kind === "series") {
+      const words = seriesWords(tie.value);
+      if (words) ties.series.push(words);
+    } else if (tie.kind === "author") {
+      const key = authorSortKey(tie.value);
+      if (key !== "\uffff") ties.authors.push(key);
+    } else if (tie.kind === "category") {
+      ties.categories.push(tagKey(tie.value));
+    } else {
+      const words = titleWords(tie.value);
+      if (words) ties.books.push(words);
+    }
+  }
+  const count = ties.series.length + ties.authors.length + ties.categories.length + ties.books.length;
+  return count > 0 ? ties : null;
+}
+
+// Whether a book is one the piece is tied to: its series is the tied series
+// or has it as whole words ("Skyward Flight" for Skyward), any of its
+// authors is the tied author, its category is the tied category, or its
+// title is the tied title.
+export type TieBook = Pick<ShelfBook, "title" | "author" | "seriesName" | "category">;
+
+export function tiedToBook(ties: DecorTies, book: TieBook): boolean {
+  if (ties.series.length > 0 && book.seriesName?.trim()) {
+    const series = seriesWords(book.seriesName);
+    if (ties.series.some((tied) => series === tied || containsPhrase(series, tied))) return true;
+  }
+  if (ties.authors.length > 0 && book.author?.trim()) {
+    const people = authorPeople(book.author.replace(SUFFIX_AFTER_COMMA, " "));
+    if (people.some((person) => ties.authors.includes(lastNameFirst(person).toLowerCase()))) return true;
+  }
+  if (ties.categories.length > 0) {
+    const category = parseCategory(book.category);
+    if (category && ties.categories.includes(tagKey(category))) return true;
+  }
+  if (ties.books.length > 0 && ties.books.includes(titleWords(book.title))) return true;
+  return false;
+}
+
+// The ties among these tags that match none of these books, as written
+// ("series: Skyward"), so the collection can say a misspelt tie keeps a
+// piece off the shelf.
+export function unmatchedTies(tags: readonly string[], books: readonly TieBook[]): string[] {
+  return tags.filter((tag) => {
+    if (!parseTieTag(tag)) return false;
+    const ties = decorTies([tag]);
+    return !ties || !books.some((book) => tiedToBook(ties, book));
+  });
 }
 
 // ---------- Bookends (issue #128) ----------
@@ -875,8 +1003,17 @@ export function assignBookends(
   );
   if (eligible.length === 0 || sets.length === 0) return assigned;
   const tagsOf = new Map(eligible.map((index) => [index, sectionTags(sections[index], sort)]));
-  const fits = (set: BookendSet, index: number) =>
-    set.tags.some((tag) => decorTagMatches(tag, tagsOf.get(index) ?? new Set<string>()));
+  // A set tied to a series or an author holds up only a run with those
+  // books in it, and never stands anywhere else.
+  const tiesOf = new Map(sets.map((set) => [set, decorTies(set.tags)]));
+  const fits = (set: BookendSet, index: number) => {
+    const ties = tiesOf.get(set);
+    if (ties) {
+      const books = sections[index].books;
+      return books.slice(0, bookendRunLength(books)).some((book) => tiedToBook(ties, book));
+    }
+    return set.tags.some((tag) => decorTagMatches(tag, tagsOf.get(index) ?? new Set<string>()));
+  };
   const order = shuffleInPlace([...sets], random);
   // Matching themed sets to the sections they fit, as many as can be
   // (augmenting paths), so one set never takes the only section another
@@ -906,7 +1043,7 @@ export function assignBookends(
     random,
   );
   for (const set of order) {
-    if (placed.has(set)) continue;
+    if (placed.has(set) || tiesOf.get(set)) continue;
     const index = free.shift();
     if (index === undefined) break;
     holder.set(index, set);
@@ -991,6 +1128,18 @@ function stackUp<T>(books: readonly T[], random: () => number): (T | T[])[] {
   return units;
 }
 
+// A piece comes back on the same page only after at least this many books
+// (half a page), so the same piece never stands on two nearby rows. With
+// enough pieces every piece shows once a page; a spot whose pieces all
+// stood too close stays empty.
+export const MIN_DECOR_REPEAT_BOOKS = 60;
+
+// What a piece looks like on the shelf, by its name: two copies of one
+// picture uploaded twice ("Ship" and "ship") are one look.
+function decorLook(decor: ShelfDecor): string {
+  return decor.label.replace(/\s+/g, " ").trim().toLowerCase() || decor.id;
+}
+
 // Bookends hold up a short run of books, at most this many, like a pair of
 // bookends at home (issue #130): a run that fits on one row, so the pair
 // stands on either side of it instead of rows apart.
@@ -1036,13 +1185,25 @@ export function layOutShelf<T extends ShelfBook>(
 ): ShelfItem<T>[] {
   const items: ShelfItem<T>[] = [];
   const used = new Set<string>();
+  // How many books stood on the page before each piece was last placed,
+  // so a piece doesn't come back within MIN_DECOR_REPEAT_BOOKS books. Kept
+  // by name, so two uploaded copies of one piece count as one.
+  const lastPlaced = new Map<string, number>();
+  const usedLooks = new Set<string>();
+  let booksSoFar = 0;
   const every = booksPerPiece(options.density);
   // A fixed order, so the same seed picks the same pieces however the pool
   // was listed. Bookends hold up the ends of sections instead of going
-  // into gaps (issue #128).
-  const sortedPool = [...pool]
+  // into gaps (issue #128). Pieces tied to books (Goes with) go only
+  // beside those books, so they are kept out of the general pool.
+  const gapPieces = [...pool]
     .filter((decor) => bookendSide(decor) === null)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const tied = gapPieces.flatMap((decor) => {
+    const ties = decorTies(decor.tags);
+    return ties ? [{ decor, ties }] : [];
+  });
+  const sortedPool = gapPieces.filter((decor) => decorTies(decor.tags) === null);
   const sections = sectionsFor(books, options.sort);
   const bookends =
     every > 0
@@ -1069,6 +1230,7 @@ export function layOutShelf<T extends ShelfBook>(
         items.push({ kind: "decor", key: `bookend-${index}-left`, decor: ends.left, bookend: "left", run });
       }
       for (const book of section.books.slice(0, length)) items.push({ kind: "book", book, run });
+      booksSoFar += length;
       if (ends.right) {
         items.push({ kind: "decor", key: `bookend-${index}-right`, decor: ends.right, bookend: "right", run });
       }
@@ -1078,7 +1240,7 @@ export function layOutShelf<T extends ShelfBook>(
     const units = options.stacks && rest.length >= STACK_MIN_SECTION ? stackUp(rest, random) : [...rest];
 
     let pieces = 0;
-    if (every > 0 && sortedPool.length > 0) {
+    if (every > 0 && (sortedPool.length > 0 || tied.length > 0)) {
       const expected = rest.length / every;
       pieces = Math.floor(expected) + (random() < expected - Math.floor(expected) ? 1 : 0);
     }
@@ -1101,19 +1263,50 @@ export function layOutShelf<T extends ShelfBook>(
     const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)].filter(
       (gap) => !(gap === 0 && ends) && !splitsSeries(gap),
     );
-    const decorAt = new Set(gaps.slice(0, Math.min(pieces, gaps.length)));
+    // A piece tied to books (Goes with) first takes a gap right beside
+    // its books, once a page, and counts toward the section's pieces.
+    const tiedAt = new Map<number, ShelfDecor>();
+    if (every > 0) {
+      const unitBooks = (unit: T | T[]) => (Array.isArray(unit) ? unit : [unit]);
+      for (const { decor, ties } of tied) {
+        if (used.has(decor.id) || usedLooks.has(decorLook(decor))) continue;
+        const beside = gaps.filter(
+          (gap) =>
+            !tiedAt.has(gap) &&
+            [units[gap - 1], units[gap]].some((unit) => unit !== undefined && unitBooks(unit).some((b) => tiedToBook(ties, b))),
+        );
+        if (beside.length === 0) continue;
+        tiedAt.set(beside[Math.floor(random() * beside.length)], decor);
+        used.add(decor.id);
+        usedLooks.add(decorLook(decor));
+      }
+    }
+    const decorAt = new Set(
+      gaps.filter((gap) => !tiedAt.has(gap)).slice(0, Math.max(0, Math.min(pieces, gaps.length) - tiedAt.size)),
+    );
     const bookTags = sectionTags(section, options.sort);
 
     for (let i = 0; i <= units.length; i++) {
-      if (decorAt.has(i)) {
-        const decor = pickDecor(sortedPool, bookTags, used, random);
-        if (decor) {
-          used.add(decor.id);
-          items.push({ kind: "decor", key: `decor-${index}-${i}`, decor });
-        }
+      const place = (decor: ShelfDecor) => {
+        used.add(decor.id);
+        usedLooks.add(decorLook(decor));
+        lastPlaced.set(decorLook(decor), booksSoFar);
+        items.push({ kind: "decor", key: `decor-${index}-${i}`, decor });
+      };
+      const tiedDecor = tiedAt.get(i);
+      if (tiedDecor) place(tiedDecor);
+      else if (decorAt.has(i)) {
+        // Pieces placed within the last MIN_DECOR_REPEAT_BOOKS books are
+        // blocked, so one piece never shows on nearby rows.
+        const near = (d: ShelfDecor) => booksSoFar - (lastPlaced.get(decorLook(d)) ?? -Infinity) < MIN_DECOR_REPEAT_BOOKS;
+        const blocked = new Set(sortedPool.filter(near).map((d) => d.id));
+        const shown = new Set(sortedPool.filter((d) => usedLooks.has(decorLook(d))).map((d) => d.id));
+        const decor = pickDecor(sortedPool, bookTags, shown, random, blocked);
+        if (decor) place(decor);
       }
       const unit = units[i];
       if (unit === undefined) continue;
+      booksSoFar += Array.isArray(unit) ? unit.length : 1;
       if (Array.isArray(unit)) items.push({ kind: "stack", key: `stack-${index}-${i}`, books: unit });
       else items.push({ kind: "book", book: unit });
     }

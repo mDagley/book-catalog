@@ -23,6 +23,8 @@ import {
   cleanDecorLabel,
   decorCollectionHref,
   deleteDecorImage,
+  goesWithTags,
+  mergeDecorTags,
   parseDecorSize,
   parseDecorSort,
   parseDecorSource,
@@ -105,7 +107,15 @@ export async function updateDecorAsset(formData: FormData): Promise<void> {
     where: { id },
     data: {
       ...(label ? { label } : {}),
-      tags: parseDecorTags(stringField(formData, "tags")),
+      tags: mergeDecorTags(
+        parseDecorTags(stringField(formData, "tags")),
+        goesWithTags({
+          categories: formData.getAll("goesCategory").filter((v): v is string => typeof v === "string"),
+          authors: stringField(formData, "goesAuthors"),
+          series: stringField(formData, "goesSeries"),
+          books: stringField(formData, "goesBooks"),
+        }),
+      ),
       onShelf: stringField(formData, "onShelf") === "on",
       // A form from before sizes keeps the piece's size.
       ...(stringField(formData, "size") ? { size: parseDecorSize(stringField(formData, "size")) } : {}),

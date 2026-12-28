@@ -7,6 +7,9 @@ import { sniffImageType } from "@/lib/photoUpload";
 import {
   builtInDecor,
   DECOR_PIECES,
+  parseTieTag,
+  tieTag,
+  type DecorTieKind,
   type BookshelfDecorSettings,
   type ShelfDecor,
 } from "@/lib/bookshelf";
@@ -26,6 +29,8 @@ export const MAX_DECOR_FILES = 20;
 export const MAX_DECOR_LABEL = 60;
 export const MAX_DECOR_TAGS = 10;
 export const MAX_DECOR_TAG_LENGTH = 30;
+export const MAX_DECOR_TIES = 20;
+export const MAX_DECOR_TIE_LENGTH = 120;
 
 // How big one of the owner's pieces stands on the shelf (issue #148
 // follow-up). Medium is what every piece had before; a new piece starts
@@ -63,20 +68,68 @@ export function decorDir(): string {
 
 // Tags as typed: separated by commas, semicolons or new lines, lower case,
 // inner spaces squeezed. Tags longer than MAX_DECOR_TAG_LENGTH are dropped,
-// repeats kept once and at most MAX_DECOR_TAGS kept.
+// repeats kept once and at most MAX_DECOR_TAGS kept. "Goes with" ties
+// ("series: Skyward", see decorTies) keep their spelling, may be up to
+// MAX_DECOR_TIE_LENGTH long and count apart, up to MAX_DECOR_TIES.
 export function parseDecorTags(raw: string): string[] {
+  return cleanDecorTags(raw.split(/[,;\n]/));
+}
+
+function cleanDecorTags(pieces: readonly string[]): string[] {
   const tags: string[] = [];
-  for (const piece of raw.split(/[,;\n]/)) {
-    const tag = piece.replace(/\s+/g, " ").trim().toLowerCase();
-    if (!tag || tag.length > MAX_DECOR_TAG_LENGTH || tags.includes(tag)) continue;
+  const seen = new Set<string>();
+  let plain = 0;
+  let ties = 0;
+  for (const piece of pieces) {
+    const tie = parseTieTag(piece);
+    const tag = tie ? tieTag(tie.kind, tie.value) : piece.replace(/\s+/g, " ").trim().toLowerCase();
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    if (tie ? tag.length > MAX_DECOR_TIE_LENGTH || ties === MAX_DECOR_TIES : tag.length > MAX_DECOR_TAG_LENGTH || plain === MAX_DECOR_TAGS) continue;
+    seen.add(key);
     tags.push(tag);
-    if (tags.length === MAX_DECOR_TAGS) break;
+    if (tie) ties++;
+    else plain++;
   }
   return tags;
 }
 
+// The Edit form's "Goes with" fields as ties: the ticked categories and the
+// authors, series and book titles typed one per line (a name may hold a
+// comma: "Sanderson, Brandon").
+export function goesWithTags(fields: {
+  categories: readonly string[];
+  authors: string;
+  series: string;
+  books: string;
+}): string[] {
+  const lines = (text: string) => text.split(/\n/).map((line) => line.trim()).filter(Boolean);
+  return [
+    ...fields.categories.filter((c) => c.trim()).map((c) => tieTag("category", c)),
+    ...lines(fields.authors).map((a) => tieTag("author", a)),
+    ...lines(fields.series).map((name) => tieTag("series", name)),
+    ...lines(fields.books).map((title) => tieTag("book", title)),
+  ];
+}
+
+// A piece's tags and ties as the Edit form shows them: theme tags in the
+// tags box, each kind of tie in its own field.
+export function splitDecorTags(tags: readonly string[]): {
+  plain: string[];
+  ties: Record<DecorTieKind, string[]>;
+} {
+  const ties: Record<DecorTieKind, string[]> = { category: [], author: [], series: [], book: [] };
+  const plain: string[] = [];
+  for (const tag of tags) {
+    const tie = parseTieTag(tag);
+    if (tie) ties[tie.kind].push(tie.value);
+    else plain.push(tag);
+  }
+  return { plain, ties };
+}
+
 export function mergeDecorTags(...lists: readonly string[][]): string[] {
-  return parseDecorTags(lists.flat().join(","));
+  return cleanDecorTags(lists.flat());
 }
 
 // A label as typed: inner spaces squeezed, cut to MAX_DECOR_LABEL.
@@ -471,7 +524,7 @@ export function browseDecor(
   const tag = filter.tag?.trim().toLowerCase();
   const shown = entries.filter(
     (entry) =>
-      (!tag || entry.decor.tags.includes(tag)) &&
+      (!tag || entry.decor.tags.some((t) => t.toLowerCase() === tag)) &&
       (!filter.source || filter.source === "all" || entry.source === filter.source),
   );
   return shown.sort((a, b) => {
