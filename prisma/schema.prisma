@@ -621,6 +621,13 @@ model BookshelfDecor {
   hiddenPieces String[] @default([])
   // Picks the random arrangement; Shuffle saves a new one.
   seed         Int      @default(1)
+  // The view the bookshelf opens on, saved with its Set as default button.
+  // Null means the built-in view (All books, Any format, by author). Kept
+  // here so the default is the same on every device. A link that names a
+  // filter still wins over it for that filter.
+  defaultShow   String?
+  defaultFormat String?
+  defaultSort   String?
   updatedAt    DateTime @updatedAt
 }
 

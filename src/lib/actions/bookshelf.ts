@@ -31,6 +31,7 @@ import {
   parseDecorTags,
 } from "@/lib/decorAssets";
 import { stringField } from "@/lib/formData";
+import { getShelfDefaultView, saveShelfDefaultView, type ShelfView } from "@/lib/shelfDefaultView";
 import { prisma } from "@/lib/prisma";
 import { removeSpineImage } from "@/lib/spineImages";
 
@@ -39,14 +40,20 @@ import { removeSpineImage } from "@/lib/spineImages";
 // returns to the same view (its filters come along as hidden fields) with
 // a saved notice.
 
-function backToShelf(formData: FormData, saved: string): string {
-  return shelfHref({
+function viewFromForm(formData: FormData): ShelfView {
+  return {
     show: parseShelfShow(stringField(formData, "show")),
     format: parseShelfFormat(stringField(formData, "format")),
     sort: parseShelfSort(stringField(formData, "sort")),
-    page: parseShelfPage(stringField(formData, "page")),
-    saved,
-  });
+  };
+}
+
+// Back to the view the form came from. Filters that match the saved
+// default view are left out of the address, and any that differ are kept,
+// so the same books show.
+async function backToShelf(formData: FormData, saved: string): Promise<string> {
+  const { view: base } = await getShelfDefaultView();
+  return shelfHref({ ...viewFromForm(formData), page: parseShelfPage(stringField(formData, "page")), saved, base });
 }
 
 function backToCollection(formData: FormData, saved: string): string {
@@ -67,7 +74,7 @@ export async function saveDecor(formData: FormData): Promise<void> {
   const { finish, backdrop, density, labels, stacks } = parseDecorForm(formData, DEFAULT_DECOR);
   await updateBookshelfDecor({ finish, backdrop, density, labels, stacks });
   revalidateShelf();
-  redirect(backToShelf(formData, "bookshelf-decor"));
+  redirect(await backToShelf(formData, "bookshelf-decor"));
 }
 
 // A new random arrangement of the same pieces, stacks and plaques.
@@ -75,7 +82,7 @@ export async function shuffleDecor(formData: FormData): Promise<void> {
   // Shuffling an empty shelf brings decor back at the usual amount.
   await shuffleBookshelfDecor(newSeed((await getBookshelfDecor()).seed));
   revalidateShelf();
-  redirect(backToShelf(formData, "bookshelf-shuffled"));
+  redirect(await backToShelf(formData, "bookshelf-shuffled"));
 }
 
 // Takes every piece off the shelf by setting the amount of decor to none.
@@ -83,7 +90,31 @@ export async function shuffleDecor(formData: FormData): Promise<void> {
 export async function clearDecor(formData: FormData): Promise<void> {
   await updateBookshelfDecor({ density: "none" });
   revalidateShelf();
-  redirect(backToShelf(formData, "bookshelf-cleared"));
+  redirect(await backToShelf(formData, "bookshelf-cleared"));
+}
+
+// The bookshelf's Set as default button: saves the Show, Format and Arrange
+// by choices in the form, so the bookshelf opens on them on every device,
+// and shows that view.
+export async function saveShelfDefault(formData: FormData): Promise<void> {
+  const view = viewFromForm(formData);
+  await saveShelfDefaultView(view);
+  revalidatePath("/bookshelf");
+  redirect(shelfHref({ ...view, saved: "bookshelf-default", base: view }));
+}
+
+// Goes back to the built-in view (All books, Any format, by author) as the
+// one the bookshelf opens on, staying on the view that was showing.
+export async function clearShelfDefault(formData: FormData): Promise<void> {
+  await saveShelfDefaultView(null);
+  revalidatePath("/bookshelf");
+  redirect(
+    shelfHref({
+      ...viewFromForm(formData),
+      page: parseShelfPage(stringField(formData, "page")),
+      saved: "bookshelf-default-cleared",
+    }),
+  );
 }
 
 // ---------- The decor collection ----------
