@@ -11,6 +11,7 @@ import {
   formatWhere,
   DENSITY_OPTIONS,
   getBookshelfDecor,
+  decorTies,
   layOutShelf,
   parseShelfFormat,
   parseShelfPage,
@@ -248,9 +249,15 @@ export default async function BookshelfPage({
   const requestedPage = parseShelfPage(params.page);
   // Works out every book's category the first time (or after the rules
   // change); a single small read otherwise.
-  if (sort === "category") await ensureBookCategories();
+  // Decor tied to a category ("Goes with") needs the categories too, in
+  // every arrangement.
+  const [decor, assets] = await Promise.all([getBookshelfDecor(), listDecorAssets()]);
+  const pool = shelfDecorPool(decor, assets);
+  if (sort === "category" || pool.some((piece) => decorTies(piece.tags)?.categories.length)) {
+    await ensureBookCategories();
+  }
 
-  const [rows, decor, assets] = await Promise.all([
+  const [rows] = await Promise.all([
     prisma.book.findMany({
       where: { AND: [showWhere(show), formatWhere(format)] },
       select: {
@@ -269,8 +276,6 @@ export default async function BookshelfPage({
         spineAspect: true,
       },
     }),
-    getBookshelfDecor(),
-    listDecorAssets(),
   ]);
   const books = sortShelfBooks(rows, sort);
   const pageCount = Math.max(1, Math.ceil(books.length / BOOKS_PER_PAGE));
@@ -285,7 +290,6 @@ export default async function BookshelfPage({
   });
   const covers = new Map(coverRows.map((row) => [row.id, resolveListingCover(row)]));
   const pageBooks = shownBooks.map((book) => ({ ...book, coverImagePath: covers.get(book.id) ?? null }));
-  const pool = shelfDecorPool(decor, assets);
   const items = layOutShelf(pageBooks, pool, {
     sort,
     seed: decor.seed,
