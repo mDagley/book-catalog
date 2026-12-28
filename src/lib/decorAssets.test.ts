@@ -260,6 +260,31 @@ describe("decor pictures and the upload route (files and database)", () => {
     expect(await prisma.decorAsset.count()).toBe(2);
   });
 
+  it("replaces a piece really named like the stand-in name", async () => {
+    await importDecorFiles([new File([PNG], "My decor.png", { type: "image/png" })], "");
+    const result = await importDecorFiles([new File([PNG], "my_decor.png", { type: "image/png" })], "");
+    expect(result).toEqual({ added: 0, replaced: 1, skipped: [] });
+    expect(await prisma.decorAsset.count()).toBe(1);
+  });
+
+  it("never adds a copy when the piece changes while its picture is being replaced", async () => {
+    await importDecorFiles([new File([PNG], "Mug.png", { type: "image/png" })], "");
+    // Every attempt finds the piece's picture already changed.
+    const spy = vi.spyOn(prisma.decorAsset, "updateMany").mockResolvedValue({ count: 0 });
+    try {
+      const result = await importDecorFiles([new File([PNG], "Mug.png", { type: "image/png" })], "");
+      expect(result.added).toBe(0);
+      expect(result.replaced).toBe(0);
+      expect(result.skipped).toEqual([{ name: "Mug.png", reason: "its piece was changing; upload it again" }]);
+    } finally {
+      spy.mockRestore();
+    }
+    const pieces = await listDecorAssets();
+    expect(pieces).toHaveLength(1);
+    // The unused new picture is deleted.
+    expect(await readdir(decorDir())).toEqual([pieces[0].filename]);
+  });
+
   it("never replaces a piece for a file with no name of its own", async () => {
     await importDecorFiles([new File([PNG], "[spooky].png", { type: "image/png" })], "");
     const result = await importDecorFiles([new File([PNG], "[cozy].png", { type: "image/png" })], "");
@@ -326,12 +351,24 @@ describe("cutting see-through edges off decor pictures (issue #130)", () => {
     const hazy = new Uint8Array([20, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0]);
     expect(visibleBox(hazy, 4, 3)).toEqual({ left: 1, top: 1, width: 2, height: 2 });
 
-    // 600x600: a solid block plus one stray visible pixel in the far corner.
+    // A 600x600 picture: a solid block plus one stray visible pixel in the far corner.
     const size = 600;
     const alpha = new Uint8Array(size * size);
     for (let y = 100; y < 300; y++) for (let x = 200; x < 400; x++) alpha[y * size + x] = 255;
     alpha[590 * size + 590] = 255;
     expect(visibleBox(alpha, size, size)).toEqual({ left: 200, top: 100, width: 200, height: 200 });
+  });
+
+  it("keeps a thin part of the thing, like a wick one pixel wide, padded or cropped tight", () => {
+    // A 200x200 body with a 1px wick 100px tall standing on it.
+    const draw = (width: number, height: number, left: number, top: number) => {
+      const alpha = new Uint8Array(width * height);
+      for (let y = top + 100; y < top + 300; y++) for (let x = left; x < left + 200; x++) alpha[y * width + x] = 255;
+      for (let y = top; y < top + 100; y++) alpha[y * width + left + 100] = 255;
+      return alpha;
+    };
+    expect(visibleBox(draw(600, 600, 200, 150), 600, 600)).toEqual({ left: 200, top: 150, width: 200, height: 300 });
+    expect(visibleBox(draw(200, 300, 0, 0), 200, 300)).toEqual({ left: 0, top: 0, width: 200, height: 300 });
   });
 
   it("gives a padded picture and the same picture cropped tight the same size", async () => {

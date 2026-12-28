@@ -91,12 +91,22 @@ export const FALLBACK_DECOR_LABEL = "My decor";
 // cozy and botanical. Dashes and underscores become spaces and the first
 // letter is capitalized. A name with nothing left becomes "My decor".
 export function labelFromFilename(filename: string): { label: string; tags: string[] } {
+  const { cleaned, tagText } = splitFilename(filename);
+  const label = cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : FALLBACK_DECOR_LABEL;
+  return { label, tags: tagText === null ? [] : parseDecorTags(tagText) };
+}
+
+// Whether a file name has a name of its own ("[spooky].png" has none, and
+// comes in under the stand-in name).
+export function fileHasOwnName(filename: string): boolean {
+  return splitFilename(filename).cleaned !== "";
+}
+
+function splitFilename(filename: string): { cleaned: string; tagText: string | null } {
   const base = path.basename(filename).replace(/\.[a-z0-9]+$/i, "");
   const bracket = /^(.*?)\s*\[([^\]]*)\]\s*$/.exec(base);
   const words = (bracket ? bracket[1] : base).replace(/[_-]+/g, " ");
-  const cleaned = cleanDecorLabel(words);
-  const label = cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : FALLBACK_DECOR_LABEL;
-  return { label, tags: bracket ? parseDecorTags(bracket[2]) : [] };
+  return { cleaned: cleanDecorLabel(words), tagText: bracket ? bracket[2] : null };
 }
 
 export class DecorUploadError extends Error {
@@ -136,37 +146,37 @@ export async function saveDecorImage(bytes: Uint8Array): Promise<string> {
 export const EMPTY_ALPHA = 24;
 
 // The box around a picture's visible pixels, from its alpha channel (one
-// byte per pixel), or null when every pixel is see-through. On a picture of
-// 600 pixels or more, a row or column at the edge with only a lone visible
-// pixel (left-over dust from cutting out) doesn't
-// count either, so a stray speck far from the thing can't hold the margin.
+// byte per pixel), or null when every pixel is see-through. A lone visible
+// pixel with no visible pixel touching it (left-over dust from cutting
+// out) doesn't count, so a stray speck far from the thing can't hold the
+// margin. Thin parts of the thing itself, like a wick or a stem one pixel
+// wide, touch the rest and still count.
 export function visibleBox(
   alpha: Uint8Array,
   width: number,
   height: number,
 ): { left: number; top: number; width: number; height: number } | null {
-  const rows = new Uint32Array(height);
-  const columns = new Uint32Array(width);
+  const visible = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < width && y < height && alpha[y * width + x] > EMPTY_ALPHA;
+  const touched = (x: number, y: number) => {
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && visible(x + dx, y + dy)) return true;
+    return false;
+  };
+  let left = width;
+  let right = -1;
+  let top = height;
+  let bottom = -1;
   for (let y = 0; y < height; y++) {
-    const row = y * width;
     for (let x = 0; x < width; x++) {
-      if (alpha[row + x] <= EMPTY_ALPHA) continue;
-      rows[y]++;
-      columns[x]++;
+      if (!visible(x, y) || !touched(x, y)) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
     }
   }
-  // 0 under 600 pixels (every visible pixel counts), 1 for a 1024 picture,
-  // so only a lone pixel is dust and a thin wick or stem still counts.
-  const speck = Math.floor(Math.min(width, height) / 600);
-  let top = 0;
-  let bottom = height - 1;
-  let left = 0;
-  let right = width - 1;
-  while (top <= bottom && rows[top] <= speck) top++;
-  while (bottom >= top && rows[bottom] <= speck) bottom--;
-  while (left <= right && columns[left] <= speck) left++;
-  while (right >= left && columns[right] <= speck) right--;
-  if (top > bottom || left > right) return null;
+  if (right < 0) return null;
   return { left, top, width: right - left + 1, height: bottom - top + 1 };
 }
 
@@ -275,6 +285,33 @@ async function pieceNamed(label: string): Promise<{ id: string; filename: string
   return matches.reduce((best, piece) => (piece.tags.length > best.tags.length ? piece : best));
 }
 
+// Puts a newly saved picture on the piece with the same name, if there is
+// one. The swap only goes through if the piece still has the picture just
+// read, so a startup trim or another upload changing it at the same moment
+// is never undone; then it reads the piece again and tries once more.
+// "busy" if it kept changing, "none" if there's no such piece.
+async function replacePiece(
+  label: string,
+  filename: string,
+  extra: string[],
+  tags: string[],
+): Promise<"replaced" | "none" | "busy"> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await pieceNamed(label);
+    if (!existing) return "none";
+    // Its own tags first, so they always fit under the limit.
+    const { count } = await prisma.decorAsset.updateMany({
+      where: { id: existing.id, filename: existing.filename },
+      data: { filename, tags: mergeDecorTags(existing.tags, extra, tags) },
+    });
+    if (count > 0) {
+      await deleteDecorImage(existing.filename);
+      return "replaced";
+    }
+  }
+  return "busy";
+}
+
 // Adds each uploaded picture as a piece of decor on the shelf. Its label
 // and tags come from its file name, plus `batchTags` (typed once for the
 // whole upload). A file named like a piece already in the collection
@@ -308,18 +345,15 @@ export async function importDecorFiles(files: readonly File[], batchTags: string
     try {
       // A file with no name of its own never replaces anything: its
       // stand-in name says nothing about which piece it is.
-      const existing = label === FALLBACK_DECOR_LABEL ? null : await pieceNamed(label);
-      if (existing) {
-        // Its own tags first, so they always fit under the limit.
-        const { count } = await prisma.decorAsset.updateMany({
-          where: { id: existing.id, filename: existing.filename },
-          data: { filename, tags: mergeDecorTags(existing.tags, extra, tags) },
-        });
-        if (count > 0) {
-          await deleteDecorImage(existing.filename);
-          result.replaced++;
-          continue;
-        }
+      const outcome = fileHasOwnName(file.name) ? await replacePiece(label, filename, extra, tags) : "none";
+      if (outcome === "replaced") {
+        result.replaced++;
+        continue;
+      }
+      if (outcome === "busy") {
+        await deleteDecorImage(filename);
+        result.skipped.push({ name: file.name, reason: "its piece was changing; upload it again" });
+        continue;
       }
       // The typed tags first, so they always fit under the limit.
       await prisma.decorAsset.create({ data: { label, filename, tags: mergeDecorTags(extra, tags) } });
