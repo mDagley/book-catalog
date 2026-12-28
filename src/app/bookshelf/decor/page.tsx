@@ -7,6 +7,8 @@ import {
   decorTagCounts,
   listDecorAssets,
   MAX_DECOR_FILES,
+  DECOR_SIZES,
+  DEFAULT_DECOR_SIZE,
   MAX_DECOR_LABEL,
   MAX_DECOR_TAGS,
   parseDecorSort,
@@ -72,6 +74,7 @@ function DecorCard({
       <p className="text-xs text-foreground-muted">
         {entry.source === "mine" ? "Your picture" : "Built-in drawing"}.{" "}
         {entry.onShelf ? "On the shelf." : "Off the shelf."}
+        {entry.source === "mine" && decor.size ? ` Size: ${decor.size}.` : ""}
         {bookendNote(decor)}
       </p>
       {decor.tags.length > 0 ? (
@@ -109,7 +112,7 @@ function DecorCard({
           {/* Keyed by the saved values, so a bulk on/off or another save
               resets the fields instead of a later Save undoing it. */}
           <form
-            key={`${decor.label}:${decor.tags.join(",")}:${entry.onShelf}`}
+            key={`${decor.label}:${decor.tags.join(",")}:${entry.onShelf}:${decor.size}`}
             action={updateDecorAsset}
             className="mt-2 space-y-2"
           >
@@ -122,6 +125,16 @@ function DecorCard({
             <label className="flex flex-col gap-1">
               <span>Tags (theme, genre or vibe, separated by commas)</span>
               <input name="tags" defaultValue={decor.tags.join(", ")} className={inputClass} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span>Size on the shelf</span>
+              <select name="size" defaultValue={decor.size ?? DEFAULT_DECOR_SIZE} className={inputClass}>
+                {DECOR_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size.charAt(0).toUpperCase() + size.slice(1)}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" name="onShelf" defaultChecked={entry.onShelf} />
@@ -164,7 +177,7 @@ function countParam(value: string | undefined): number | null {
 export default async function DecorCollectionPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<"tag" | "source" | "sort" | "saved" | "added" | "skipped", string | string[] | undefined>>;
+  searchParams: Promise<Record<"tag" | "source" | "sort" | "saved" | "added" | "replaced" | "skipped", string | string[] | undefined>>;
 }) {
   const params = await searchParams;
   const tag = firstParam(params.tag)?.trim().toLowerCase() ?? "";
@@ -178,6 +191,7 @@ export default async function DecorCollectionPage({
   const shown = browseDecor(entries, view);
   const onShelf = entries.filter((entry) => entry.onShelf).length;
   const added = countParam(firstParam(params.added));
+  const replaced = countParam(firstParam(params.replaced));
   const skipped = countParam(firstParam(params.skipped));
 
   return (
@@ -193,6 +207,7 @@ export default async function DecorCollectionPage({
       {(added !== null || skipped !== null) && (
         <p role="status" className="mb-3 text-sm text-foreground">
           {added ?? 0} {added === 1 ? "picture was" : "pictures were"} added.
+          {replaced ? ` ${replaced} ${replaced === 1 ? "piece got its" : "pieces got their"} new picture, keeping ${replaced === 1 ? "its" : "their"} tags.` : ""}
           {skipped ? ` ${skipped} ${skipped === 1 ? "file was" : "files were"} skipped: only PNG, JPEG or WebP pictures of 5 MB or less, up to ${MAX_DECOR_FILES} at a time, can be added.` : ""}
         </p>
       )}
@@ -218,7 +233,11 @@ export default async function DecorCollectionPage({
           cozy and botanical. For bookends, upload the left and right pieces as two pictures, like{" "}
           <strong>Hand bookend left [bookend].png</strong> and{" "}
           <strong>Hand bookend right [bookend].png</strong>. Tags typed below go on every picture in this upload. A piece can have up
-          to {MAX_DECOR_TAGS} tags.
+          to {MAX_DECOR_TAGS} tags. A picture named like a piece you already have replaces that
+          piece&apos;s picture and keeps its tags, so a re-cropped picture never makes a second copy.
+          Any see-through margin around the thing is cut off, so a piece sits on the shelf at the
+          same size however it was cropped, keeping its own shape. A new piece stands medium; pick
+          small or large for it under Edit.
         </p>
         <form action="/api/decor" method="post" encType="multipart/form-data" className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">

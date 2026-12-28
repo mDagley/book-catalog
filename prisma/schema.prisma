@@ -633,6 +633,9 @@ model DecorAsset {
   // matching shelf sections and to browse the collection.
   tags      String[] @default([])
   onShelf   Boolean  @default(true)
+  // How big the piece stands on the shelf: small, medium or large (issue
+  // #148 follow-up). See DECOR_SIZES in src/lib/decorAssets.ts.
+  size      String   @default("medium")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

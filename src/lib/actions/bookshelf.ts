@@ -23,6 +23,7 @@ import {
   cleanDecorLabel,
   decorCollectionHref,
   deleteDecorImage,
+  parseDecorSize,
   parseDecorSort,
   parseDecorSource,
   parseDecorTags,
@@ -95,8 +96,8 @@ export async function setBuiltInOnShelf(formData: FormData): Promise<void> {
   redirect(backToCollection(formData, piece ? "decor-saved" : "decor-gone"));
 }
 
-// Saves one of the owner's pieces: its label, tags and whether it is on
-// the shelf. An empty label keeps the old one.
+// Saves one of the owner's pieces: its label, tags, size and whether it is
+// on the shelf. An empty label keeps the old one.
 export async function updateDecorAsset(formData: FormData): Promise<void> {
   const id = stringField(formData, "asset");
   const label = cleanDecorLabel(stringField(formData, "label"));
@@ -106,6 +107,8 @@ export async function updateDecorAsset(formData: FormData): Promise<void> {
       ...(label ? { label } : {}),
       tags: parseDecorTags(stringField(formData, "tags")),
       onShelf: stringField(formData, "onShelf") === "on",
+      // A form from before sizes keeps the piece's size.
+      ...(stringField(formData, "size") ? { size: parseDecorSize(stringField(formData, "size")) } : {}),
     },
   });
   if (count > 0) revalidateShelf();

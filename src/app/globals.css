@@ -465,14 +465,34 @@
     padding-right: 0;
   }
 }
-/* The owner's own decor pictures: kept whole, never taller than the
-   drawings, with a soft shadow so a sticker-style cutout sits on the
-   board. */
+/* The owner's own decor pictures: kept whole, as tall as the drawings
+   whatever the picture's own pixel size (issue #148), with a soft shadow
+   so a sticker-style cutout sits on the board. Their see-through margins
+   are cut off when saved, so the thing itself fills the height. A wide
+   piece is held to 6rem across and sits at the bottom of its box, on the
+   board, not floating in the middle. */
 .shelf-decor .decor-picture {
+  height: min(6.5rem, calc(var(--shelf-cover) * 0.75));
+  width: auto;
   max-height: min(6.5rem, calc(var(--shelf-cover) * 0.75));
   max-width: 6rem;
   object-fit: contain;
+  object-position: 50% 100%;
   filter: drop-shadow(0 2px 2px rgba(74, 63, 69, 0.25));
+}
+/* The size picked for each piece (issue #148 follow-up). Only the height
+   changes; the width follows the picture's own shape, so a piece is never
+   stretched or squashed. Large stays within a book's height, so it never
+   pokes into the shelf above. Bookends keep the book height below. */
+.shelf-decor .decor-picture.decor-size-small {
+  height: min(4.25rem, calc(var(--shelf-cover) * 0.5));
+  max-height: min(4.25rem, calc(var(--shelf-cover) * 0.5));
+  max-width: 4.5rem;
+}
+.shelf-decor .decor-picture.decor-size-large {
+  height: calc(var(--shelf-cover) * 0.95);
+  max-height: calc(var(--shelf-cover) * 0.95);
+  max-width: 8rem;
 }
 .shelf-decor.shelf-bookend .decor-picture {
   height: calc(var(--shelf-cover) * 0.8);

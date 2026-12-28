@@ -5,7 +5,7 @@ import { decorCollectionHref, importDecorFiles } from "@/lib/decorAssets";
 // Behind the same login as every other route (see middleware.ts). The
 // upload form on /bookshelf/decor posts its `pictures` files and the `tags`
 // typed for all of them here as a plain multipart form, and comes back to
-// the collection with how many were added and skipped.
+// the collection with how many were added, replaced and skipped.
 
 // A relative Location, so the browser stays on whatever address it used,
 // whatever host the app sees behind EasyPanel's proxy.
@@ -32,8 +32,9 @@ export async function POST(request: Request) {
   revalidatePath("/bookshelf/decor");
   return backTo(
     decorCollectionHref({
-      saved: result.added > 0 ? "decor-added" : "decor-none",
+      saved: result.added > 0 ? "decor-added" : result.replaced > 0 ? "decor-replaced" : "decor-none",
       added: result.added,
+      replaced: result.replaced,
       skipped: result.skipped.length,
     }),
   );

@@ -63,6 +63,9 @@ export interface ShelfDecor {
   // The stored picture's file name (served from /api/decor/<file>), or null
   // for a built-in drawing.
   image: string | null;
+  // How big the owner's own picture stands (issue #148 follow-up); built-in
+  // drawings have one size.
+  size?: "small" | "medium" | "large";
 }
 
 export function builtInDecor(piece: DecorPiece): ShelfDecor {
@@ -1227,6 +1230,7 @@ export function bookendGroupParts<T>(items: readonly ShelfItem<T>[]): BookendGro
 // sizes in globals.css: a standing book's cover, a flat stack's longest
 // book, a decor piece's slot. Only used to size plaques.
 export const DECOR_SLOT_WIDTH = 91;
+const DECOR_SIZE_SLOT_WIDTH: Record<string, number> = { small: 70, medium: DECOR_SLOT_WIDTH, large: 124 };
 const ITEM_GAP = 2;
 
 export function itemWidth<T extends { id: string; title: string }>(item: ShelfItem<T>): number {
@@ -1236,7 +1240,7 @@ export function itemWidth<T extends { id: string; title: string }>(item: ShelfIt
     case "stack":
       return Math.max(0, ...item.books.map((b) => flatLength(b))) + 7;
     case "decor":
-      return item.bookend ? 50 : DECOR_SLOT_WIDTH;
+      return item.bookend ? 50 : (DECOR_SIZE_SLOT_WIDTH[item.decor.size ?? "medium"] ?? DECOR_SLOT_WIDTH);
     case "label":
       return 0;
   }
