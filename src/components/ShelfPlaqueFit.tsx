@@ -26,17 +26,23 @@ const MIN_VISIBLE = 14;
 // rest.
 const SPLIT = "shelf-bookend-group-split";
 
-// The box of the last thing drawn before a run: a split run before it draws
-// none, so its own last piece counts.
-function lastBox(el: Element | null): DOMRect | null {
+// Where the last thing drawn before a run ends, its right margin included
+// (a whole run before it keeps a little space on its sides): a split run
+// before it draws no box, so its own last piece counts.
+function outerBox(el: Element): { right: number; bottom: number } {
+  const box = el.getBoundingClientRect();
+  return { right: box.right + (parseFloat(getComputedStyle(el).marginRight) || 0), bottom: box.bottom };
+}
+
+function lastBox(el: Element | null): { right: number; bottom: number } | null {
   while (el) {
     if (el.classList.contains(SPLIT)) {
       const last = el.querySelector(":scope > ul")?.lastElementChild;
-      if (last) return last.getBoundingClientRect();
+      if (last) return outerBox(last);
       el = el.previousElementSibling;
       continue;
     }
-    return el.getBoundingClientRect();
+    return outerBox(el);
   }
   return null;
 }
