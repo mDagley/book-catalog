@@ -419,6 +419,26 @@ describe("layOutShelf", () => {
     expect(booksOf(items).map((b) => b.id)).toEqual(books.map((b) => b.id));
   });
 
+  it("keeps each category in author, then series order through the whole layout", () => {
+    const raw = [
+      book({ id: "w2", title: "Words of Radiance", author: "Brandon Sanderson", category: "Fantasy", seriesName: "Stormlight", seriesPosition: 2 }),
+      book({ id: "e", title: "Elantris", author: "Sanderson, Brandon", category: "Fantasy" }),
+      book({ id: "h2", title: "Royal Assassin", author: "Robin Hobb", category: "Fantasy", seriesName: "Farseer", seriesPosition: 2 }),
+      book({ id: "m1", title: "Mistborn", author: "Brandon Sanderson", category: "Fantasy", seriesName: "Mistborn", seriesPosition: 1 }),
+      book({ id: "h1", title: "Assassin's Apprentice", author: "Robin Hobb", category: "Fantasy", seriesName: "Farseer", seriesPosition: 1 }),
+      book({ id: "w1", title: "The Way of Kings", author: "Brandon Sanderson", category: "Fantasy", seriesName: "Stormlight", seriesPosition: 1 }),
+      book({ id: "m2", title: "Well of Ascension", author: "Brandon Sanderson", category: "Fantasy", seriesName: "Mistborn", seriesPosition: 2 }),
+      book({ id: "a", title: "Blood Song", author: "Anthony Ryan", category: "Fantasy" }),
+      book({ id: "s", title: "Dune", author: "Frank Herbert", category: "Sci-fi" }),
+    ];
+    const expected = ["h1", "h2", "a", "e", "m1", "m2", "w1", "w2", "s"];
+    expect(sortShelfBooks(raw, "category").map((b) => b.id)).toEqual(expected);
+    for (let seed = 1; seed <= 20; seed++) {
+      const items = layOutShelf(sortShelfBooks(raw, "category"), BUILT_IN, { ...OPTIONS, sort: "category", seed, density: "lots" });
+      expect(booksOf(items).map((b) => b.id)).toEqual(expected);
+    }
+  });
+
   it("never puts decor between two books of the same series", () => {
     // Two series by one author, then books in no series.
     const books = [

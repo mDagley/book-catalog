@@ -216,6 +216,22 @@ describe("a book's category when it fits two", () => {
     expect(cat("Translated Fiction")).toBe("Translated Fiction");
   });
 
+  it("lets Fantasy win over Romance wherever the two meet (Melissa, Dec 28)", () => {
+    expect(suggestCategory("Fantasy / Romance")).toBe("Fantasy");
+    expect(suggestCategory("Romance / Fantasy")).toBe("Fantasy");
+    expect(suggestCategory("Romance / Paranormal / Fantasy")).toBe("Fantasy");
+    expect(cat("Fantasy / Romance", ["Romance"])).toBe("Fantasy");
+    expect(cat("Contemporary Romance", ["Fae"])).toBe("Fantasy");
+    expect(resolveCategories({ genre: "Young Adult", themes: ["Romance / Fantasy"] }, none)).toEqual({
+      category: "Young Adult",
+      subcategory: "Fantasy",
+    });
+    expect(resolveCategories({ genre: "Teen & Young Adult / Romance", themes: ["Fantasy"] }, none)).toEqual({
+      category: "Young Adult",
+      subcategory: "Fantasy",
+    });
+  });
+
   it("sends romantasy to Fantasy, whichever is the genre", () => {
     expect(cat("Romance", ["Fantasy"])).toBe("Fantasy");
     expect(cat("Fantasy", ["Romance"])).toBe("Fantasy");
