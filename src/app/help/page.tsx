@@ -351,7 +351,10 @@ export default function HelpPage() {
           between the books. A book with a spine photo shows it; others get a spine colored from their
           cover picture (or a soft color when they have none), with the whole title written along it,
           the spine as wide as the title needs. About one book in twelve with a cover picture faces out
-          as a display copy, showing its cover.{" "}
+          as a display copy, showing its cover. Set as default, next to Show these books, saves the
+          Show, Format and Arrange by choices as the view the bookshelf opens on, on every device; Go
+          back to the built-in view undoes it. A filter named in the address (like ?sort=category)
+          still wins over the default for that filter.{" "}
           <Link href="/bookshelf/spines" className="text-link underline">/bookshelf/spines</Link> takes
           spine photos in a batch: download the spines list, name each photo with its book&apos;s id
           (anything after the id and a space, dash, underscore or dot is ignored), and upload up to 40
@@ -828,7 +831,7 @@ export default function HelpPage() {
             category whatever its genre says, until you pick &quot;From its genre and themes&quot; again.
           </li>
           <li>
-            The <Link href="/bookshelf?sort=category" className="text-link underline">bookshelf</Link>{" "}
+            The <Link href="/bookshelf?show=all&format=any&sort=category" className="text-link underline">bookshelf</Link>{" "}
             can stand in categories (sort=category), with a plaque for each, and{" "}
             <Link href="/books" className="text-link underline">All Books</Link> can filter by one
             (category=, or {NO_CATEGORY} for books with none yet).
