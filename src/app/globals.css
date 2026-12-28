@@ -508,7 +508,6 @@ img.decor-card-picture {
   flex: none;
   height: var(--book-h);
   width: calc(var(--book-h) * 0.6667);
-  overflow: hidden;
   border-radius: 2px 5px 5px 2px;
   box-shadow: 0 2px 3px rgba(74, 63, 69, 0.28);
   color: var(--foreground-strong);
@@ -533,6 +532,13 @@ img.decor-card-picture {
   border-radius: 2px 0 0 2px;
   background: linear-gradient(to right, rgba(74, 63, 69, 0.22), rgba(255, 255, 255, 0.18) 60%, transparent);
   pointer-events: none;
+}
+/* The cover itself, clipped to the book's box (the ribbon sits outside). */
+.shelf-book-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
 }
 .shelf-book-wash,
 .shelf-book-art {

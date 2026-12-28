@@ -103,9 +103,12 @@ function Spine({ book, flat = false }: { book: ShelfBook; flat?: boolean }) {
       {/* With a cover picture, the plain cover waits behind it in case the
           picture can't be loaded. The picture is fitted whole into the
           book's box over a blurred wash of itself, so a cover of any shape
-          shows uncut and nothing moves when it loads. */}
-      {plain}
-      {cover && <ShelfCoverPicture src={cover} />}
+          shows uncut and nothing moves when it loads. The face clips the
+          wash; the reading ribbon stays outside it so it can peek out. */}
+      <span className="shelf-book-face">
+        {plain}
+        {cover && <ShelfCoverPicture key={cover} src={cover} />}
+      </span>
       {ribbon}
     </Link>
   );
