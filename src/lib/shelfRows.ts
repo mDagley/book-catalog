@@ -59,8 +59,10 @@ export interface FillerChoice {
   look: string;
   // Its width on the shelf, with its margins (pixels).
   width: number;
-  // The sections it suits, or null for any.
-  sections: readonly number[] | null;
+  // The sections its theme suits.
+  sections: readonly number[];
+  // Whether it suits any section too (no tags, or cozy or cute).
+  general: boolean;
   // For a piece tied to books, the books it may stand beside.
   books: readonly string[] | null;
 }
@@ -86,9 +88,9 @@ export function pickFiller(fillers: readonly FillerChoice[], used: ReadonlySet<n
     .filter(({ filler, index }) => !used.has(index) && !row.nearbyLooks.has(filler.look) && filler.width <= row.gap);
   const tied = open.find(({ filler }) => filler.books?.some((id) => row.books.has(id)));
   if (tied) return tied.index;
-  const themed = open.find(({ filler }) => !filler.books && filler.sections?.some((s) => row.sections.has(s)));
+  const themed = open.find(({ filler }) => !filler.books && filler.sections.some((s) => row.sections.has(s)));
   if (themed) return themed.index;
-  const general = open.find(({ filler }) => !filler.books && filler.sections === null);
+  const general = open.find(({ filler }) => !filler.books && filler.general);
   return general ? general.index : -1;
 }
 

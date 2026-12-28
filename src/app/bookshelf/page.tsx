@@ -465,7 +465,8 @@ export default async function BookshelfPage({
                       role="none"
                       data-filler-index={index}
                       data-filler-look={filler.look}
-                      data-filler-sections={filler.sections ? JSON.stringify(filler.sections) : undefined}
+                      data-filler-sections={JSON.stringify(filler.sections)}
+                      data-filler-general={filler.general ? "true" : "false"}
                       data-filler-books={filler.books ? JSON.stringify(filler.books) : undefined}
                     >
                       <ul role="none">

@@ -1436,9 +1436,15 @@ describe("spare decor for gaps (Melissa, Dec 28)", () => {
     expect(ids.filter((id) => id.startsWith("custom:plant"))).toHaveLength(1);
     const shipFiller = fillers.find((f) => f.decor.id === "custom:ship");
     expect(shipFiller?.books).toEqual(books.slice(0, 6).map((b) => b.id));
-    expect(fillers.find((f) => f.decor.id === "custom:plant")?.sections).toBeNull();
+    expect(fillers.find((f) => f.decor.id === "custom:plant")).toMatchObject({ sections: [], general: true });
     const sectionOf = sectionOfBooks(books, "author");
-    expect(fillers.find((f) => f.decor.id === "custom:rex")?.sections).toEqual([sectionOf.get("d0")]);
+    expect(fillers.find((f) => f.decor.id === "custom:rex")).toMatchObject({ sections: [sectionOf.get("d0")], general: false });
+    // A themed piece tagged cozy too keeps both.
+    const lantern = custom("lantern", ["dinosaurs", "cozy"], "Lantern");
+    expect(fillerDecor(books, [lantern], [], { sort: "author", density: "some" })[0]).toMatchObject({
+      sections: [sectionOf.get("d0")],
+      general: true,
+    });
   });
 
   it("puts pieces not on the page first, offers at most MAX_FILLERS, and none with decor off", () => {

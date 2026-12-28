@@ -51,9 +51,9 @@ describe("loneBookends", () => {
 });
 
 describe("pickFiller", () => {
-  const general = { look: "plant", width: 60, sections: null, books: null };
-  const themed = { look: "rocket", width: 70, sections: [2], books: null };
-  const tied = { look: "ship", width: 80, sections: null, books: ["skyward-1"] };
+  const general = { look: "plant", width: 60, sections: [], general: true, books: null };
+  const themed = { look: "rocket", width: 70, sections: [2], general: false, books: null };
+  const tied = { look: "ship", width: 80, sections: [], general: false, books: ["skyward-1"] };
   const row = (gap: number, extra: Partial<{ sections: number[]; books: string[]; looks: string[] }> = {}) => ({
     gap,
     sections: new Set(extra.sections ?? [1]),
@@ -72,6 +72,12 @@ describe("pickFiller", () => {
     expect(pickFiller(fillers, new Set(), row(100))).toBe(0);
   });
 
+  it("uses a themed piece that also suits any section for its theme first", () => {
+    const lantern = { look: "lantern", width: 60, sections: [2], general: true, books: null };
+    expect(pickFiller([general, lantern], new Set(), row(100, { sections: [2] }))).toBe(1);
+    expect(pickFiller([lantern], new Set(), row(100))).toBe(0);
+  });
+
   it("never uses a piece tied to other books or themed for another section", () => {
     expect(pickFiller([themed, tied], new Set(), row(100))).toBe(-1);
   });
@@ -82,7 +88,7 @@ describe("pickFiller", () => {
   });
 
   it("skips a piece already used or standing on a nearby row", () => {
-    const other = { look: "lamp", width: 50, sections: null, books: null };
+    const other = { look: "lamp", width: 50, sections: [], general: true, books: null };
     expect(pickFiller([general, other], new Set([0]), row(100))).toBe(1);
     expect(pickFiller([general, other], new Set(), row(100, { looks: ["plant"] }))).toBe(1);
     expect(pickFiller([general], new Set(), row(100, { looks: ["plant"] }))).toBe(-1);

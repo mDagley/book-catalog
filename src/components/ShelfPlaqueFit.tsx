@@ -176,7 +176,10 @@ function slotsOf(el: Element): HTMLElement[] {
 function thingOf(slot: HTMLElement): RowThing {
   if (slot.classList.contains("shelf-bookend-left")) return { kind: "left", run: slot.dataset.run };
   if (slot.classList.contains("shelf-bookend-right")) return { kind: "right", run: slot.dataset.run };
-  return slot.classList.contains("shelf-decor") ? { kind: "other" } : { kind: "book" };
+  // A flat stack holds two or three books, so it isn't one lone book.
+  return slot.classList.contains("shelf-decor") || slot.classList.contains("shelf-stack")
+    ? { kind: "other" }
+    : { kind: "book" };
 }
 
 // A whole bookend set that starts its row with only one book after it
@@ -243,7 +246,8 @@ function fillGaps(rows: HTMLElement, spares: HTMLElement | null) {
       choice: {
         look: li.dataset.fillerLook ?? "",
         width,
-        sections: readList<number>(li.dataset.fillerSections),
+        sections: readList<number>(li.dataset.fillerSections) ?? [],
+        general: li.dataset.fillerGeneral === "true",
         books: readList<string>(li.dataset.fillerBooks),
       },
     });
@@ -274,10 +278,14 @@ function fillGaps(rows: HTMLElement, spares: HTMLElement | null) {
     if (run && run === next.el.closest(".shelf-bookend-group")) continue;
     // Between two books of one series, which stays together: the slots on
     // either side of the gap, inside a run or hold too.
+    // Bookends don't part a series here: a run can end partway through
+    // one, so the books past them count.
+    const notBookend = (slot: HTMLElement) => !slot.classList.contains("shelf-bookend");
     const slotBefore = slotsOf(last.el).at(-1);
-    const slotAfter = slotsOf(next.el)[0];
-    const seriesBefore = slotBefore?.dataset.seriesLast;
-    if (seriesBefore && seriesBefore === slotAfter?.dataset.seriesFirst) continue;
+    const bookBefore = slotsOf(last.el).filter(notBookend).at(-1);
+    const bookAfter = slotsOf(next.el).find(notBookend);
+    const seriesBefore = bookBefore?.dataset.seriesLast;
+    if (seriesBefore && seriesBefore === bookAfter?.dataset.seriesFirst) continue;
     const sections = new Set<number>();
     for (const { el } of lines[r]) {
       for (const node of [el, ...el.querySelectorAll("[data-section]")]) {
@@ -325,6 +333,7 @@ export function ShelfPlaqueFit() {
       for (const el of rows.querySelectorAll<HTMLElement>(`[${LONE}]`)) {
         el.style.marginLeft = "";
         el.style.marginRight = "";
+        el.removeAttribute(LONE);
       }
       for (const el of rows.querySelectorAll(`[${FILLER}], [${BREAK}]`)) el.remove();
       for (const el of rows.querySelectorAll<HTMLElement>(`[${CENTERED}]`)) {

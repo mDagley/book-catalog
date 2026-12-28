@@ -1324,7 +1324,7 @@ export function layOutShelf<T extends ShelfBook>(
 // Dec 28). The browser fills such a gap with a spare piece of decor that
 // fits it (see ShelfPlaqueFit). These are the pieces it may use, at most
 // MAX_FILLERS of them, each once: regular pieces (no bookends), each with
-// the sections it suits (null for a general piece that suits any) and,
+// the sections its theme suits, whether it suits any section and,
 // for a piece tied to books (Goes with), the books on this page it may
 // stand beside. Pieces not yet on the page come first. With decor off
 // there are none.
@@ -1334,7 +1334,10 @@ export interface FillerDecor {
   decor: ShelfDecor;
   // The piece's look, so the browser keeps it off rows near another copy.
   look: string;
-  sections: number[] | null;
+  // The sections its theme suits.
+  sections: number[];
+  // Whether it suits any section too (no tags, or cozy or cute).
+  general: boolean;
   books: string[] | null;
 }
 
@@ -1360,12 +1363,13 @@ export function fillerDecor<T extends ShelfBook>(
     let filler: FillerDecor | null = null;
     if (ties) {
       const tiedBooks = books.filter((book) => tiedToBook(ties, book)).map((book) => book.id);
-      if (tiedBooks.length > 0) filler = { decor, look, sections: null, books: tiedBooks };
-    } else if (suitsAnySection(decor)) {
-      filler = { decor, look, sections: null, books: null };
+      if (tiedBooks.length > 0) filler = { decor, look, sections: [], general: false, books: tiedBooks };
     } else {
+      // A piece can fit some sections by its theme and still suit any
+      // (a fantasy lantern tagged cozy): its own sections come first.
       const fits = tagsOf.flatMap((tags, index) => (fitsSection(decor, tags) ? [index] : []));
-      if (fits.length > 0) filler = { decor, look, sections: fits, books: null };
+      const general = suitsAnySection(decor);
+      if (fits.length > 0 || general) filler = { decor, look, sections: fits, general, books: null };
     }
     if (!filler) continue;
     looks.add(look);
