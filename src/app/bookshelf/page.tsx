@@ -35,6 +35,7 @@ import { clearDecor, saveDecor, shuffleDecor } from "@/lib/actions/bookshelf";
 import { DecorPicture } from "@/components/BookshelfDecorArt";
 import { EmptyState } from "@/components/Kawaii";
 import { SavedNotice } from "@/components/SavedNotice";
+import { ShelfCoverPicture } from "@/components/ShelfCoverPicture";
 import { Button } from "@/components/ui/Button";
 
 // The decoratable bookshelf (issue #107 and its follow-up): every catalog
@@ -96,16 +97,15 @@ function Spine({ book, flat = false }: { book: ShelfBook; flat?: boolean }) {
       href={`/books/${book.id}`}
       aria-label={label}
       title={label}
-      className={`shelf-book${cover ? " shelf-book-has-cover" : ""}`}
+      className="shelf-book"
       style={height}
     >
       {/* With a cover picture, the plain cover waits behind it in case the
-          picture can't be loaded. */}
+          picture can't be loaded. The picture is fitted whole into the
+          book's box over a blurred wash of itself, so a cover of any shape
+          shows uncut and nothing moves when it loads. */}
       {plain}
-      {cover && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={cover} alt="" loading="lazy" decoding="async" className="shelf-book-art" />
-      )}
+      {cover && <ShelfCoverPicture src={cover} />}
       {ribbon}
     </Link>
   );
@@ -214,26 +214,24 @@ export default async function BookshelfPage({
         genre: true,
         themes: true,
         createdAt: true,
-        // The first cover picture of each kind of copy, picked from the way
-        // listings pick a book's cover (print, then ebook, then audiobook).
-        copies: coverSelect,
-        ebookCopies: coverSelect,
-        audiobookCopies: coverSelect,
       },
     }),
     getBookshelfDecor(),
     listDecorAssets(),
   ]);
-  const books = sortShelfBooks(
-    rows.map(({ copies, ebookCopies, audiobookCopies, ...book }) => ({
-      ...book,
-      coverImagePath: resolveListingCover({ copies, ebookCopies, audiobookCopies }),
-    })),
-    sort,
-  );
+  const books = sortShelfBooks(rows, sort);
   const pageCount = Math.max(1, Math.ceil(books.length / BOOKS_PER_PAGE));
   const page = Math.min(requestedPage, pageCount);
-  const pageBooks = books.slice((page - 1) * BOOKS_PER_PAGE, page * BOOKS_PER_PAGE);
+  // Cover pictures only for the books on this page: the first of each kind
+  // of copy, picked the way listings pick a book's cover (print, then ebook,
+  // then audiobook).
+  const shownBooks = books.slice((page - 1) * BOOKS_PER_PAGE, page * BOOKS_PER_PAGE);
+  const coverRows = await prisma.book.findMany({
+    where: { id: { in: shownBooks.map((book) => book.id) } },
+    select: { id: true, copies: coverSelect, ebookCopies: coverSelect, audiobookCopies: coverSelect },
+  });
+  const covers = new Map(coverRows.map((row) => [row.id, resolveListingCover(row)]));
+  const pageBooks = shownBooks.map((book) => ({ ...book, coverImagePath: covers.get(book.id) ?? null }));
   const pool = shelfDecorPool(decor, assets);
   const items = layOutShelf(pageBooks, pool, {
     sort,

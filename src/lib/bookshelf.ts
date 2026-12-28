@@ -1073,14 +1073,9 @@ const ITEM_GAP = 2;
 
 export function itemWidth<T extends { id: string; title: string }>(item: ShelfItem<T>): number {
   switch (item.kind) {
-    case "book": {
-      const look = spineLook(item.book);
-      // A cover picture can be as narrow as 0.55 of the book's height (see
-      // .shelf-book-art), so count the narrowest it can be: a plaque sized
-      // from this never runs past its book.
-      const cover = "coverImagePath" in item.book && item.book.coverImagePath;
-      return cover ? Math.floor((SHELF_COVER_ROOM * look.heightPercent * MIN_COVER_ASPECT) / 100) : look.width;
-    }
+    case "book":
+      // A cover picture and a plain cover take the same box.
+      return spineLook(item.book).width;
     case "stack":
       return Math.max(0, ...item.books.map((b) => flatSpineWidth(spineLook(b)))) + 7;
     case "decor":
@@ -1162,8 +1157,7 @@ export interface SpineLook {
   pattern: SpinePattern;
   // How tall the book stands, as a percent of the room on a shelf row.
   heightPercent: number;
-  // About how wide the book stands face out on a desktop shelf, in pixels:
-  // a plain cover's exact width, a cover picture's usual one.
+  // How wide the book stands face out on a desktop shelf, in pixels.
   width: number;
   // How thick the book is lying flat in a stack, in pixels.
   flatHeight: number;
@@ -1174,10 +1168,10 @@ export interface SpineLook {
 // globals.css). Books stand face out (not as spines) so they look like
 // their real covers.
 export const SHELF_COVER_ROOM = 148;
-// A plain cover is as wide as a usual paperback: two thirds of its height.
+// A book stands in a box as wide as a usual paperback, two thirds of its
+// height, whether it shows its cover picture or a plain cover, so nothing
+// moves when cover pictures load.
 export const COVER_ASPECT = 2 / 3;
-// A cover picture is between 0.55 and 0.85 of its height wide.
-export const MIN_COVER_ASPECT = 0.55;
 // A book lying flat shows its spine, a little shorter than the book is
 // tall, which leaves room for its title on up to three lines.
 export const FLAT_LENGTH = 0.85;

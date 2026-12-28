@@ -41,7 +41,6 @@ import {
   spineLook,
   SHELF_COVER_ROOM,
   COVER_ASPECT,
-  MIN_COVER_ASPECT,
   plaqueMaxWidthCss,
   flatTitleLines,
   coverTitleSize,
@@ -752,17 +751,16 @@ describe("plaques on the board's front edge (issue #130)", () => {
     }
   });
 
-  it("sizes a plaque under a book with a cover picture for the narrowest a cover can be", () => {
-    const books = [
+  it("sizes a plaque the same under a book with a cover picture as one without", () => {
+    const withCover = [
       book({ id: "a", title: "A", genre: "Horror", coverImagePath: "a.jpg" }),
       book({ id: "b", title: "B", genre: "Mystery" }),
     ];
-    const units = shelfUnits(layOutShelf(books, [], { ...OPTIONS, sort: "genre", stacks: false }));
-    const horror = units.find((unit) => unit.label?.name === "Horror")!.label!;
-    const look = spineLook(books[0]);
-    const narrowest = (SHELF_COVER_ROOM * look.heightPercent * MIN_COVER_ASPECT) / 100;
-    expect(horror.maxWidth).toBeLessThanOrEqual(narrowest);
-    expect(horror.maxWidth).toBeLessThan(look.width - 10);
+    const without = withCover.map((b) => ({ ...b, coverImagePath: null }));
+    const plaques = (books: ShelfBook[]) =>
+      shelfUnits(layOutShelf(books, [], { ...OPTIONS, sort: "genre", stacks: false })).map((unit) => unit.label);
+    expect(plaques(withCover)).toEqual(plaques(without));
+    expect(plaques(withCover)[0]!.maxWidth).toBeLessThan(spineLook(withCover[0]).width);
   });
 
   it("shrinks a plaque's cap with the row, as books shrink on a phone", () => {
