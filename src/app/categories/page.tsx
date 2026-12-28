@@ -123,6 +123,9 @@ export default async function CategoriesPage({
             <li key={category}>
               <Link href={booksHref(category)} className="inline-block rounded-full border-2 border-perforation px-3 py-1 text-foreground hover:border-accent-strong">
                 {category} <span className="text-foreground-muted">{counts.byCategory.get(category) ?? 0}</span>
+                {(counts.inYoungAdult.get(category) ?? 0) > 0 && (
+                  <span className="text-foreground-muted"> (+{counts.inYoungAdult.get(category)} in Young Adult)</span>
+                )}
               </Link>
             </li>
           ))}

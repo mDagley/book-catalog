@@ -278,7 +278,10 @@ describe("Children's and Young Adult (issue #152)", () => {
     expect(both("Juvenile Fiction", ["Fantasy"])).toEqual({ category: "Children's", subcategory: null });
     expect(both("Fantasy", ["Middle Grade"]).category).toBe("Children's");
     expect(both("Juvenile Fiction / Comics & Graphic Novels / Fantasy").category).toBe("Graphic Novels");
-    expect(both("Nonfiction", ["Children's Books"]).category).toBe("Children's");
+    // A non-fiction genre keeps its place against an age theme.
+    expect(both("Nonfiction", ["Children's Books"]).category).toBe("Non Fiction");
+    expect(both("Parenting", ["Teens"]).category).toBe("Non Fiction");
+    expect(suggestCategory("Parenting / Teens")).toBe("Non Fiction");
   });
 
   it("puts a YA book on Young Adult, with its own category inside", () => {
@@ -298,6 +301,23 @@ describe("Children's and Young Adult (issue #152)", () => {
     expect(both("Juvenile Fiction", [], false).category).toBe("Children's");
   });
 
+  it("lets a bare Historical under another part keep that part", () => {
+    expect(suggestCategory("Romance / Historical")).toBe("Romance");
+    expect(suggestCategory("Biographies & Memoirs / Historical")).toBe("Non Fiction");
+    expect(suggestCategory("Fiction / Historical")).toBe("Historical Fiction");
+    expect(suggestCategory("Historical")).toBe("Historical Fiction");
+    expect(suggestCategory("Historical Biography")).toBe("Non Fiction");
+    expect(suggestCategory("Historical Literary Fiction")).toBe("Historical Fiction");
+  });
+
+  it("never puts Children's inside Young Adult", () => {
+    // The genre comes first among the ages; the one inside Young Adult is
+    // never an age.
+    expect(both("Young Adult", ["Juvenile Fiction"])).toEqual({ category: "Young Adult", subcategory: null });
+    expect(both("Young Adult", ["Middle Grade", "Fantasy"])).toEqual({ category: "Young Adult", subcategory: "Fantasy" });
+    expect(both("Fantasy", ["Middle Grade", "Young Adult"]).category).toBe("Children's");
+  });
+
   it("reads Historical Fiction with the genre fiction, Classics first", () => {
     expect(both("Historical Fiction", ["Romance"]).category).toBe("Historical Fiction");
     expect(both("Romance", ["Historical"]).category).toBe("Romance");
@@ -310,7 +330,9 @@ describe("Children's and Young Adult (issue #152)", () => {
     expect(both("Comedy & Humor").category).toBe("Humor");
     expect(both("Humor", ["Fantasy"]).category).toBe("Fantasy");
     expect(both("Poetry", ["Literary Fiction"]).category).toBe("Poetry");
-    expect(both("Christian Living", ["Fantasy"]).category).toBe("Religion & Spirituality");
+    expect(both("Christian Living").category).toBe("Religion & Spirituality");
+    expect(both("Christian Fiction", ["Romance"]).category).toBe("Romance");
+    expect(both("Christian Fiction").category).toBe("Religion & Spirituality");
   });
 
   it("writes a Young Adult book's category with the one inside", () => {

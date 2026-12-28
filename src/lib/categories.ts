@@ -12,7 +12,6 @@ import {
   NO_CATEGORY,
   parseCategory,
   resolveCategories,
-  suggestCategory,
   youngAdultInner,
   type Category,
 } from "@/lib/categoryRules";
@@ -137,8 +136,9 @@ export interface CategoryLabelRow {
 // Every genre and every theme on catalog books, each once (by key, with the
 // most used spelling), most used first, with the category each stands for.
 export async function listCategoryLabels(): Promise<{ genres: CategoryLabelRow[]; themes: CategoryLabelRow[] }> {
-  const [rules, genreRows, themeRows] = await Promise.all([
+  const [rules, youngAdult, genreRows, themeRows] = await Promise.all([
     loadCategoryRules(),
+    getYoungAdultSplit(),
     prisma.$queryRaw<{ value: string; n: bigint }[]>`
       SELECT "genre" AS value, COUNT(*) AS n FROM "Book"
       WHERE "genre" IS NOT NULL AND "genre" <> ''
@@ -148,6 +148,7 @@ export async function listCategoryLabels(): Promise<{ genres: CategoryLabelRow[]
       WHERE value IS NOT NULL AND value <> ''
       GROUP BY value`,
   ]);
+  const ignore: Category[] = youngAdult ? [] : ["Young Adult"];
   const build = (rows: { value: string; n: bigint }[], kind: "genre" | "theme"): CategoryLabelRow[] => {
     const byKey = new Map<string, { label: string; labelCount: number; books: number }>();
     for (const row of rows) {
@@ -169,9 +170,11 @@ export async function listCategoryLabels(): Promise<{ genres: CategoryLabelRow[]
         key,
         kind,
         books,
-        category: categoryForLabel(label, rules),
+        // With the Young Adult switch off, young adult words count for no
+        // category, as they do for books.
+        category: categoryForLabel(label, rules, ignore),
         picked: rules.has(key),
-        suggested: suggestCategory(label),
+        suggested: categoryForLabel(label, new Map(), ignore),
       }))
       .sort((a, b) => b.books - a.books || a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
   };
@@ -182,21 +185,26 @@ export async function listCategoryLabels(): Promise<{ genres: CategoryLabelRow[]
 // many were set by hand.
 export async function countBooksByCategory(): Promise<{
   byCategory: Map<Category, number>;
+  // Young Adult books by the category inside Young Adult.
+  inYoungAdult: Map<Category, number>;
   none: number;
   manual: number;
 }> {
   const [rows, manual] = await Promise.all([
-    prisma.book.groupBy({ by: ["category"], _count: { _all: true } }),
+    prisma.book.groupBy({ by: ["category", "subcategory"], _count: { _all: true } }),
     prisma.book.count({ where: { categoryManual: true } }),
   ]);
   const byCategory = new Map<Category, number>();
+  const inYoungAdult = new Map<Category, number>();
   let none = 0;
   for (const row of rows) {
     const category = parseCategory(row.category);
     if (category) byCategory.set(category, (byCategory.get(category) ?? 0) + row._count._all);
     else none += row._count._all;
+    const inner = category === "Young Adult" ? parseCategory(row.subcategory) : null;
+    if (inner) inYoungAdult.set(inner, (inYoungAdult.get(inner) ?? 0) + row._count._all);
   }
-  return { byCategory, none, manual };
+  return { byCategory, inYoungAdult, none, manual };
 }
 
 // The value of a category menu: a category, "none" (decides nothing / no
@@ -250,10 +258,14 @@ export async function setBookCategory(bookId: string, choice: CategoryChoice): P
 
 // The WHERE for a category filter: a category, or NO_CATEGORY for books with
 // none yet.
+// A category takes in the Young Adult books with that category inside
+// Young Adult too, so Fantasy finds YA fantasy.
 export function categoryFilterWhere(filter: string | undefined) {
   if (!filter) return [];
   if (filter === NO_CATEGORY) return [{ category: null }];
   const category = parseCategory(filter);
-  return category ? [{ category }] : [];
+  if (!category) return [];
+  if (category === "Young Adult") return [{ category }];
+  return [{ OR: [{ category }, { category: "Young Adult", subcategory: category }] }];
 }
 

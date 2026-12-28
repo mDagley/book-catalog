@@ -154,6 +154,28 @@ describe("Young Adult with its categories inside (issue #152)", () => {
     });
   });
 
+  it("finds YA books under the category inside Young Adult, and counts them", async () => {
+    const ya = await book("Filter YA Fantasy", `${G} Young Adult`, [`${G} Fantasy`]);
+    const adult = await book("Filter Adult Fantasy", `${G} Fantasy`);
+    await refreshBookCategories([ya.id, adult.id]);
+    const titles = async (category: string) =>
+      (await searchCatalog({ query: `${PREFIX} Filter`, category, browseAll: true })).map((r) => r.title).sort();
+    expect(await titles("Fantasy")).toEqual([`${PREFIX} Filter Adult Fantasy`, `${PREFIX} Filter YA Fantasy`]);
+    expect(await titles("Young Adult")).toEqual([`${PREFIX} Filter YA Fantasy`]);
+    const counts = await countBooksByCategory();
+    expect(counts.inYoungAdult.get("Fantasy")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("lists young adult words with no category while the switch is off", async () => {
+    await book("Label YA", `${G} Teen & Young Adult`);
+    await setYoungAdultSplit(false);
+    const { genres } = await listCategoryLabels();
+    expect(genres.find((row) => row.key === `${G.toLowerCase()} teen & young adult`)).toMatchObject({
+      category: null,
+      suggested: null,
+    });
+  });
+
   it("works out the category inside Young Adult for a book set there by hand", async () => {
     const b = await book("YA By Hand", `${G} Space Opera`);
     await setBookCategory(b.id, "Young Adult");

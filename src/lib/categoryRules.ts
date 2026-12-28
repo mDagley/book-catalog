@@ -26,7 +26,8 @@
 //      Fiction, Art, Cooking, Social Science, Religion & Spirituality).
 // Within a step the book's genre comes before its themes. A book whose
 // genre is non-fiction (Business, Philosophy, Non Fiction, Art, Cooking,
-// Social Science) keeps that category unless a theme names a format: a
+// Social Science) keeps that category unless a theme names a format (not an
+// age: a parenting book about teens isn't Young Adult): a
 // "Fantasy" theme on a book about writing fantasy doesn't make it a novel.
 // A plain Non Fiction genre does give way to a more specific non-fiction
 // theme, so a cookbook filed as "Nonfiction" goes to Cooking.
@@ -140,8 +141,9 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   [/\b(comics?|comic books?|superheroe?s?)\b/, "Comics"],
   // Age: children's books before young adult, so "Kids & Young Adults"
   // goes to Children's.
-  [/\b(children'?s|childrens|kids|juvenile|picture books?|middle grade|chapter books?|board books?)\b/, "Children's"],
-  [/\b(young adults?|teens?|ya)\b/, "Young Adult"],
+  // Audience words only: a parenting book about kids or teens isn't one.
+  [/\bkids (&|and) young adults?\b|\b(children'?s|childrens|juvenile|picture books?|middle grade|chapter books?|board books?)\b/, "Children's"],
+  [/\b(young adults?|teen (&|and) young adults?|ya)\b/, "Young Adult"],
   [/\bclassics?\b/, "Classics"],
   [/\b(romantasy|science fantasy|fantasy)\b/, "Fantasy"],
   [/\b(alternate|alternative) histor(y|ies)\b/, "Sci-fi"],
@@ -153,8 +155,11 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   [/\b(mystery|mysteries|thrillers?|suspense|crime|detectives?|whodunit|noir|police procedurals?|espionage|spy)\b/, "Mystery"],
   [/\b(romance|romances|rom-?com|romantic|love stor(y|ies)|chick lit)\b/, "Romance"],
   [/\bparanormal\b/, "Fantasy"],
-  [/\bhistorical non-?fiction\b/, "Non Fiction"],
-  [/\bhistorical\b/, "Historical Fiction"],
+  // Historical Fiction for "Historical Fiction" and labels that start with
+  // "Historical" (but not historical non-fiction, biography or memoir). A
+  // bare "Historical" part of a path counts only when no other part does
+  // (see categoryForLabel), so "Romance / Historical" stays Romance.
+  [/\bhistorical (fiction|novels?)\b|^historical\b(?!.*\b(non-?fiction|biograph\w*|memoirs?|history|essays?)\b)/, "Historical Fiction"],
   // After the genre words, so "Translated Science Fiction" goes to Sci-fi.
   [/\b(translated|in translation|translations?)\b/, "Translated Fiction"],
   [/\b(humou?r|humou?rous|comedy|comedic|funny|satire|jokes?)\b/, "Humor"],
@@ -235,26 +240,28 @@ export function categoryForLabel(
   const parts = labelParts(label);
   if (parts.length <= 1) return usable(suggestForWords(normalizeLabel(label)));
   let best: Category | null = null;
+  let weak: Category | null = null;
   for (const part of parts) {
     const key = labelKey(part);
-    const category = usable(rules.has(key) ? (rules.get(key) ?? null) : suggestForWords(normalizeLabel(part)));
+    const picked = rules.has(key);
+    const category = usable(picked ? (rules.get(key) ?? null) : suggestForWords(normalizeLabel(part)));
+    // A bare "Historical" under another part only says the kind of that
+    // part ("Romance / Historical", "Biographies & Memoirs / Historical").
+    if (!picked && key === "historical") {
+      weak = category;
+      continue;
+    }
     if (category && (best === null || stepOf(category) < stepOf(best))) best = category;
   }
-  return best;
+  // It still beats a plain "Fiction" part: "Fiction / Historical" is
+  // Historical Fiction.
+  return best === null || best === "Literary Fiction" ? (weak ?? best) : best;
 }
 
 const FORMATS: readonly Category[] = ["Coloring Books", "Manga", "Light Novels", "Comics", "Graphic Novels"];
 const AGES: readonly Category[] = ["Children's", "Young Adult"];
 const GENRE_FICTION: readonly Category[] = ["Fantasy", "Sci-fi", "Romance", "Mystery", "Horror", "Historical Fiction"];
-const NON_FICTION: readonly Category[] = [
-  "Business",
-  "Philosophy",
-  "Non Fiction",
-  "Art",
-  "Cooking",
-  "Social Science",
-  "Religion & Spirituality",
-];
+const NON_FICTION: readonly Category[] = ["Business", "Philosophy", "Non Fiction", "Art", "Cooking", "Social Science"];
 
 // The steps of the rules above, highest first.
 const STEPS: readonly (readonly Category[])[] = [
@@ -263,7 +270,9 @@ const STEPS: readonly (readonly Category[])[] = [
   ["Classics"],
   GENRE_FICTION,
   ["Translated Fiction"],
-  ["Literary Fiction", "Humor", "Poetry", ...NON_FICTION],
+  // Religion & Spirituality is here but not in NON_FICTION, so a Christian
+  // novel with a romance theme still goes to Romance.
+  ["Literary Fiction", "Humor", "Poetry", ...NON_FICTION, "Religion & Spirituality"],
 ];
 
 // Which step a category belongs to (0 is the highest).
@@ -308,7 +317,7 @@ export function resolveCategories(
 // The category a Young Adult book goes to inside Young Adult: what its
 // labels point to with the young adult ones left out.
 export function youngAdultInner(book: CategoryInput, rules: CategoryRules): Category | null {
-  return pickCategory(book, rules, ["Young Adult"]);
+  return pickCategory(book, rules, AGES);
 }
 
 function pickCategory(book: CategoryInput, rules: CategoryRules, ignore: readonly Category[]): Category | null {
@@ -318,11 +327,11 @@ function pickCategory(book: CategoryInput, rules: CategoryRules, ignore: readonl
     .map((theme) => categoryForLabel(theme, rules, ignore))
     .filter((c): c is Category => c !== null);
 
-  // A non-fiction genre only gives way to a format or an age shelf, or,
-  // when it is the general Non Fiction, to a more specific non-fiction
-  // theme (a cookbook whose genre is just "Nonfiction" goes to Cooking).
+  // A non-fiction genre only gives way to a format, or, when it is the
+  // general Non Fiction, to a more specific non-fiction theme (a cookbook
+  // whose genre is just "Nonfiction" goes to Cooking).
   if (genreCategory && NON_FICTION.includes(genreCategory)) {
-    const higher = [...FORMATS, ...AGES].find((f) => themeCategories.includes(f));
+    const higher = FORMATS.find((f) => themeCategories.includes(f));
     if (higher) return higher;
     if (genreCategory === "Non Fiction") {
       const specific = themeCategories.find((c) => NON_FICTION.includes(c) && c !== "Non Fiction");
