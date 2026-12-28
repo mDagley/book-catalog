@@ -197,21 +197,36 @@ export function LogOut({
   className?: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
+    setFailed(false);
     try {
-      await fetch("/api/logout", { method: "POST" });
-    } finally {
-      window.location.assign("/login");
+      const response = await fetch("/api/logout", { method: "POST" });
+      if (response.ok) {
+        // Leave busy on: the page is going away.
+        window.location.assign("/login");
+        return;
+      }
+    } catch {
+      // Network failure: fall through to the message below.
     }
+    // Still signed in, so say so and let the button be pressed again.
+    setBusy(false);
+    setFailed(true);
   };
   return (
     <form action="/api/logout" method="post" onSubmit={onSubmit} className={className}>
       <button type="submit" disabled={busy} className={buttonClassName}>
         {busy ? "Logging out…" : "Log out"}
       </button>
+      {failed && (
+        <p role="alert" className="px-2 pt-1 text-xs text-danger">
+          Couldn&apos;t log out. Try again.
+        </p>
+      )}
     </form>
   );
 }
