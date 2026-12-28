@@ -274,7 +274,7 @@ export default async function DecorCollectionPage({
   let catalog: { title: string; author: string | null; seriesName: string | null; category: string | null }[] = [];
   if (tied.length > 0) {
     if (tied.some((entry) => decorTies(entry.decor.tags)?.categories.length)) await ensureBookCategories();
-    catalog = await prisma.book.findMany({ select: { title: true, author: true, seriesName: true, category: true } });
+    catalog = await prisma.book.findMany({ select: { title: true, author: true, seriesName: true, category: true, subcategory: true } });
   }
   const tagCounts = decorTagCounts(entries);
   const shown = browseDecor(entries, view);

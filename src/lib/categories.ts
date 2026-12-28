@@ -20,7 +20,7 @@ export * from "@/lib/categoryRules";
 
 // Bump when the suggestions or the rules in categoryRules.ts change, so
 // every book's stored category is worked out again once with the new ones.
-export const CATEGORY_RULES_VERSION = 2;
+export const CATEGORY_RULES_VERSION = 3;
 const STATE_ID = "main";
 
 export async function loadCategoryRules(): Promise<Map<string, Category | null>> {
@@ -52,6 +52,29 @@ export async function getYoungAdultSplit(): Promise<boolean> {
 // itself). Returns how many books changed.
 export async function refreshBookCategories(ids?: readonly string[]): Promise<number> {
   if (ids && ids.length === 0) return 0;
+  // If the picks or the Young Adult switch change while this runs, a write
+  // made with the old ones could land after the new ones' refresh, so it
+  // goes round again with the new ones (a few times at most).
+  let changed = 0;
+  for (let round = 0; round < 3; round++) {
+    const settings = await categorySettingsStamp();
+    changed += await refreshOnce(ids);
+    if ((await categorySettingsStamp()) === settings) break;
+  }
+  return changed;
+}
+
+// A fingerprint of everything a book's category is worked out from besides
+// its own genre and themes: the picks and the Young Adult switch.
+async function categorySettingsStamp(): Promise<string> {
+  const [rules, youngAdult] = await Promise.all([
+    prisma.categoryRule.findMany({ orderBy: { key: "asc" }, select: { key: true, category: true } }),
+    getYoungAdultSplit(),
+  ]);
+  return JSON.stringify([youngAdult, rules]);
+}
+
+async function refreshOnce(ids?: readonly string[]): Promise<number> {
   const [rules, youngAdult, books] = await Promise.all([
     loadCategoryRules(),
     getYoungAdultSplit(),
@@ -74,16 +97,23 @@ export async function refreshBookCategories(ids?: readonly string[]): Promise<nu
       if (category === book.category && subcategory === book.subcategory) continue;
       data = { category, subcategory };
     }
-    const key = JSON.stringify([data, book.genre, book.themes, book.category, book.categoryManual]);
+    const key = JSON.stringify([data, book.genre, book.themes, book.category, book.categoryManual, book.subcategory]);
     const group = groups.get(key) ?? { data, books: [] };
     group.books.push(book);
     groups.set(key, group);
   }
   let changed = 0;
   for (const { data, books: same } of groups.values()) {
-    const { genre, themes, category, categoryManual } = same[0];
+    const { genre, themes, category, categoryManual, subcategory } = same[0];
     const result = await prisma.book.updateMany({
-      where: { id: { in: same.map((b) => b.id) }, genre, themes: { equals: themes }, category, categoryManual },
+      where: {
+        id: { in: same.map((b) => b.id) },
+        genre,
+        themes: { equals: themes },
+        category,
+        categoryManual,
+        subcategory,
+      },
       data,
     });
     changed += result.count;
