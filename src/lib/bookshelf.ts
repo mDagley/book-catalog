@@ -1361,8 +1361,10 @@ export function fillerDecor<T extends ShelfBook>(
     fillers.push(filler);
   }
   // Pieces not on the page yet first, then the rest, each in a fixed order.
+  // A piece tied to books shows once a page, so one already shown isn't
+  // offered again.
   const fresh = fillers.filter((filler) => !shown.has(filler.look));
-  const again = fillers.filter((filler) => shown.has(filler.look));
+  const again = fillers.filter((filler) => shown.has(filler.look) && filler.books === null);
   return [...fresh, ...again].slice(0, MAX_FILLERS);
 }
 
@@ -1374,6 +1376,13 @@ export function sectionOfBooks<T extends ShelfBook>(books: readonly T[], sort: S
     for (const book of section.books) map.set(book.id, index);
   });
   return map;
+}
+
+// Which series a book is in, by author, as the page marks it for the
+// browser so a filler never goes between two books of one series (see
+// sameSeries); undefined for a book in no series.
+export function seriesMark(book: ShelfBook): string | undefined {
+  return book.seriesName?.trim() ? `${authorSortKey(book.author)}|${seriesKey(book.seriesName)}` : undefined;
 }
 
 // The look of a piece, as the page marks it for the browser.

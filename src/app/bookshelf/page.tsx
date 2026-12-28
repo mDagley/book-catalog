@@ -16,6 +16,7 @@ import {
   fillerDecor,
   sectionOfBooks,
   decorLookOf,
+  seriesMark,
   parseShelfFormat,
   parseShelfPage,
   parseShelfShow,
@@ -211,6 +212,8 @@ function ShelfItemView({
           className={`shelf-slot${labeled}`}
           data-book-id={item.book.id}
           data-section={sectionOf?.get(item.book.id)}
+          data-series-first={seriesMark(item.book)}
+          data-series-last={seriesMark(item.book)}
         >
           <Spine book={item.book} spineOut={item.run !== undefined} />
           {plaque}
@@ -222,6 +225,8 @@ function ShelfItemView({
           role="listitem"
           className={`shelf-slot shelf-stack${labeled}`}
           data-section={item.books[0] ? sectionOf?.get(item.books[0].id) : undefined}
+          data-series-first={item.books[0] ? seriesMark(item.books[0]) : undefined}
+          data-series-last={item.books.length > 0 ? seriesMark(item.books[item.books.length - 1]) : undefined}
         >
           <ul aria-label="Books lying flat" className="shelf-stack-books">
             {item.books.map((book) => (

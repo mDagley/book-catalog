@@ -68,6 +68,8 @@ export interface FillerChoice {
 export interface FillRow {
   gap: number;
   sections: ReadonlySet<number>;
+  // The books right before the gap (the last book or stack on the row): a
+  // piece tied to books stands only right beside them.
   books: ReadonlySet<string>;
   // Looks of the pieces on this row and the nearby rows.
   nearbyLooks: ReadonlySet<string>;

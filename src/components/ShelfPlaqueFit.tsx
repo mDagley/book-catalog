@@ -207,14 +207,21 @@ function fillGaps(rows: HTMLElement, spares: HTMLElement | null) {
     // Inside a run held up by bookends: the run carries on to the next row.
     const run = last.el.closest(".shelf-bookend-group");
     if (run && run === next.el.closest(".shelf-bookend-group")) continue;
+    // Between two books of one series, which stays together.
+    const seriesBefore = (last.el as HTMLElement).dataset?.seriesLast;
+    if (seriesBefore && seriesBefore === (next.el as HTMLElement).dataset?.seriesFirst) continue;
     const sections = new Set<number>();
-    const books = new Set<string>();
     for (const { el } of lines[r]) {
-      for (const node of [el, ...el.querySelectorAll("[data-section], [data-book-id]")]) {
-        const data = (node as HTMLElement).dataset;
-        if (data?.section) sections.add(Number(data.section));
-        if (data?.bookId) books.add(data.bookId);
+      for (const node of [el, ...el.querySelectorAll("[data-section]")]) {
+        const section = (node as HTMLElement).dataset?.section;
+        if (section) sections.add(Number(section));
       }
+    }
+    // The books right before the gap, for a piece tied to books.
+    const books = new Set<string>();
+    for (const node of [last.el, ...last.el.querySelectorAll("[data-book-id]")]) {
+      const id = (node as HTMLElement).dataset?.bookId;
+      if (id) books.add(id);
     }
     const nearbyLooks = new Set<string>();
     for (let n = Math.max(0, r - FILL_NEARBY_ROWS); n <= Math.min(lines.length - 1, r + FILL_NEARBY_ROWS); n++) {
@@ -239,8 +246,11 @@ export function ShelfPlaqueFit() {
   useEffect(() => {
     const rows = document.querySelector<HTMLElement>(".bookshelf-rows:not(.shelf-fillers)");
     if (!rows) return;
-    const spares = document.querySelector<HTMLElement>(".shelf-fillers");
+    // The spare list comes and goes with the decor settings, so it's
+    // looked up on every fit.
+    const shelf = rows.parentElement ?? document;
     const fit = () => {
+      const spares = shelf.querySelector<HTMLElement>(".shelf-fillers");
       for (const el of rows.querySelectorAll<HTMLElement>(`[${LONE}]`)) {
         el.style.marginLeft = "";
         el.style.marginRight = "";
@@ -306,16 +316,15 @@ export function ShelfPlaqueFit() {
       if (records.every((record) => [...record.addedNodes, ...record.removedNodes].every(own))) return;
       refit();
     });
-    changed.observe(rows, { childList: true, subtree: true });
-    rows.addEventListener("load", refit, true);
-    spares?.addEventListener("load", refit, true);
+    changed.observe(shelf, { childList: true, subtree: true });
+    // Pictures loading in the rows or in the spare list.
+    shelf.addEventListener("load", refit, true);
     void document.fonts?.ready.then(refit);
     return () => {
       cancelAnimationFrame(frame);
       resized.disconnect();
       changed.disconnect();
-      rows.removeEventListener("load", refit, true);
-      spares?.removeEventListener("load", refit, true);
+      shelf.removeEventListener("load", refit, true);
       for (const el of rows.querySelectorAll(`[${FILLER}]`)) el.remove();
     };
   }, []);

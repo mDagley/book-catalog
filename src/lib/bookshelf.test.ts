@@ -25,6 +25,7 @@ import {
   fillerDecor,
   MAX_FILLERS,
   sectionOfBooks,
+  seriesMark,
   MAX_BOOKEND_RUN,
   MAX_PLAQUE_WIDTH,
   MIN_BOOKEND_SECTION,
@@ -1419,5 +1420,20 @@ describe("spare decor for gaps (Melissa, Dec 28)", () => {
     expect(fillers).toHaveLength(MAX_FILLERS);
     expect(fillers[0].decor.id).not.toBe(many[0].id);
     expect(fillerDecor(books, many, [], { sort: "author", density: "none" })).toEqual([]);
+  });
+
+  it("doesn't offer a piece tied to books again once it's on the page", () => {
+    const shown = [{ kind: "decor" as const, key: "x", decor: ship }];
+    expect(fillerDecor(books, [ship, plant], shown, { sort: "author", density: "some" }).map((f) => f.decor.id)).toEqual([
+      "custom:plant",
+    ]);
+  });
+
+  it("marks books of one series alike, so a filler never splits a series", () => {
+    expect(seriesMark(books[0])).toBe(seriesMark(books[1]));
+    expect(seriesMark(books[0])).not.toBe(
+      seriesMark(book({ id: "o", title: "O", author: "Someone Else", seriesName: "Skyward" })),
+    );
+    expect(seriesMark(books[6])).toBeUndefined();
   });
 });
