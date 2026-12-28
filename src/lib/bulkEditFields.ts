@@ -88,6 +88,8 @@ export const LOCKED_COLUMNS: Record<string, string> = {
   ebook_isbns: ABS_ISBN_REASON,
   audiobook_isbns: ABS_ISBN_REASON,
   isbn_review: "Worked out from the ISBNs. Correct the ISBNs and it updates itself.",
+  young_adult_category:
+    "Worked out from the genre and themes of a Young Adult book. Change those, and it follows.",
 };
 
 export const ID_REASON =

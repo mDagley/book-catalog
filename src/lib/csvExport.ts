@@ -80,6 +80,9 @@ export interface CatalogExportBook {
   // The book's category (see src/lib/categoryRules.ts); left out = none.
   // The category upload on /categories reads this column back.
   category?: string | null;
+  // For a Young Adult book, the category inside Young Adult. The upload
+  // doesn't read this column.
+  subcategory?: string | null;
   // Series and language (left out = none), so the bulk edit
   // (src/lib/bulkEdit.ts) can change them too.
   seriesName?: string | null;
@@ -122,6 +125,7 @@ export const CATALOG_HEADER = [
   "themes",
   "tags",
   "category",
+  "young_adult_category",
   "series",
   "series_position",
   "language",
@@ -173,6 +177,7 @@ export function catalogRow(b: CatalogExportBook): (string | number | null)[] {
     themesCell(b.themes),
     themesCell(b.shelfTags),
     b.category ?? "",
+    b.subcategory ?? "",
     tagCell(b.seriesName ?? null),
     b.seriesPosition ?? null,
     tagCell(b.language ?? null),

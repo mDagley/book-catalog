@@ -268,6 +268,29 @@ describe("shelf sections", () => {
     expect(parseShelfSort("category")).toBe("category");
   });
 
+  it("gives each category inside Young Adult its own plaque", () => {
+    const books = sortShelfBooks(
+      [
+        book({ id: "ys", title: "S", author: "Ann Able", category: "Young Adult", subcategory: "Sci-fi" }),
+        book({ id: "yn", title: "N", author: "Bo Bell", category: "Young Adult", subcategory: null }),
+        book({ id: "yf", title: "F", author: "Cy Cole", category: "Young Adult", subcategory: "Fantasy" }),
+        book({ id: "f", title: "Adult Fantasy", author: "Zed Zane", category: "Fantasy" }),
+        book({ id: "c", title: "Kids", author: "Dee Dunn", category: "Children's" }),
+      ],
+      "category",
+    );
+    expect(sectionsFor(books, "category").map((s) => [s.name, s.books.map((b) => b.id)])).toEqual([
+      ["Fantasy", ["f"]],
+      ["Young Adult", ["yn"]],
+      ["Young Adult · Fantasy", ["yf"]],
+      ["Young Adult · Sci-fi", ["ys"]],
+      ["Children's", ["c"]],
+    ]);
+    const tags = sectionTags(sectionsFor(books, "category")[2], "category");
+    expect(decorTagMatches("fantasy", tags)).toBe(true);
+    expect(decorTagMatches("young adult", tags)).toBe(true);
+  });
+
   it("collects a section's genre and theme words", () => {
     const [section] = sectionsFor(
       [

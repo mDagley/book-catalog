@@ -7,8 +7,10 @@ import {
   listCategoryLabels,
   NO_CATEGORY,
   refreshBookCategories,
+  getYoungAdultSplit,
   setBookCategory,
   setLabelCategory,
+  setYoungAdultSplit,
 } from "@/lib/categories";
 import { parseCategoryImportText, runCategoryImport } from "@/lib/categoryImport";
 import { createBookWithCopyData } from "@/lib/books";
@@ -43,7 +45,7 @@ describe("working out and storing categories", () => {
     const fantasy = await book("Dragons", `${G} Epic Fantasy`);
     const translatedScifi = await book("Three Body", `${G} Science Fiction`, [`${G} Translated`]);
     const translated = await book("Novel", `${G} Literary Fiction`, [`${G} In Translation`]);
-    const nothing = await book("Plain", `${G} Young Adult`);
+    const nothing = await book("Plain", `${G} Adult`);
     const byHand = await book("By Hand", `${G} Horror`, [], { category: "Cooking", categoryManual: true });
 
     await refreshBookCategories([fantasy.id, translatedScifi.id, translated.id, nothing.id, byHand.id]);
@@ -119,6 +121,83 @@ describe("working out and storing categories", () => {
   });
 });
 
+describe("Young Adult with its categories inside (issue #152)", () => {
+  afterEach(async () => {
+    await prisma.categoryState.updateMany({ data: { youngAdult: true } });
+  });
+
+  it("stores the category inside Young Adult, and follows the switch", async () => {
+    const ya = await book("YA Fantasy", `${G} Young Adult`, [`${G} Fantasy`]);
+    const plain = await book("YA Plain", `${G} Teen & Young Adult`);
+    await refreshBookCategories([ya.id, plain.id]);
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: ya.id } })).toMatchObject({
+      category: "Young Adult",
+      subcategory: "Fantasy",
+    });
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: plain.id } })).toMatchObject({
+      category: "Young Adult",
+      subcategory: null,
+    });
+
+    await setYoungAdultSplit(false);
+    expect(await getYoungAdultSplit()).toBe(false);
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: ya.id } })).toMatchObject({
+      category: "Fantasy",
+      subcategory: null,
+    });
+    expect(await categoryOf(plain.id)).toBeNull();
+
+    await setYoungAdultSplit(true);
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: ya.id } })).toMatchObject({
+      category: "Young Adult",
+      subcategory: "Fantasy",
+    });
+  });
+
+  it("finds YA books under the category inside Young Adult, and counts them", async () => {
+    const ya = await book("Filter YA Fantasy", `${G} Young Adult`, [`${G} Fantasy`]);
+    const adult = await book("Filter Adult Fantasy", `${G} Fantasy`);
+    await refreshBookCategories([ya.id, adult.id]);
+    const titles = async (category: string) =>
+      (await searchCatalog({ query: `${PREFIX} Filter`, category, browseAll: true })).map((r) => r.title).sort();
+    expect(await titles("Fantasy")).toEqual([`${PREFIX} Filter Adult Fantasy`, `${PREFIX} Filter YA Fantasy`]);
+    expect(await titles("Young Adult")).toEqual([`${PREFIX} Filter YA Fantasy`]);
+    const counts = await countBooksByCategory();
+    expect(counts.inYoungAdult.get("Fantasy")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("lists young adult words with no category while the switch is off", async () => {
+    await book("Label YA", `${G} Teen & Young Adult`);
+    await setYoungAdultSplit(false);
+    const { genres } = await listCategoryLabels();
+    expect(genres.find((row) => row.key === `${G.toLowerCase()} teen & young adult`)).toMatchObject({
+      category: null,
+      suggested: null,
+    });
+  });
+
+  it("works out the category inside Young Adult for a book set there by hand", async () => {
+    const b = await book("YA By Hand", `${G} Space Opera`);
+    await setBookCategory(b.id, "Young Adult");
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({
+      category: "Young Adult",
+      categoryManual: true,
+      subcategory: "Sci-fi",
+    });
+    // Switched off, a book set by hand stays.
+    await setYoungAdultSplit(false);
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({
+      category: "Young Adult",
+      subcategory: "Sci-fi",
+    });
+    await setBookCategory(b.id, "Horror");
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({
+      category: "Horror",
+      subcategory: null,
+    });
+  });
+});
+
 describe("the Categories page", () => {
   it("lists each genre and theme once with its book count and category", async () => {
     await book("One", `${G} Action & Adventure`, [`${G} Found Family`]);
@@ -178,7 +257,7 @@ describe("the Categories page", () => {
 
   it("counts books in each category", async () => {
     const a = await book("Count A", `${G} Cookbooks`);
-    const b = await book("Count B", `${G} Young Adult`);
+    const b = await book("Count B", `${G} Adult`);
     await refreshBookCategories([a.id, b.id]);
     const before = await countBooksByCategory();
     await setBookCategory(b.id, "Cooking");
@@ -192,7 +271,7 @@ describe("the Categories page", () => {
 describe("filtering the catalog by category", () => {
   it("finds books in a category, or with none yet", async () => {
     const a = await book("Filter Manga", `${G} Manga`);
-    const b = await book("Filter Plain", `${G} Young Adult`);
+    const b = await book("Filter Plain", `${G} Adult`);
     await refreshBookCategories([a.id, b.id]);
     const titles = async (category: string) =>
       (await searchCatalog({ query: `${PREFIX} Filter`, category, browseAll: true })).map((r) => r.title);
@@ -219,7 +298,7 @@ describe("the category upload", () => {
 
   it("changes nothing when a download comes back as it was", async () => {
     const a = await book("Round Trip A", `${G} Horror`);
-    const b = await book("Round Trip B", `${G} Young Adult`);
+    const b = await book("Round Trip B", `${G} Adult`);
     await refreshBookCategories([a.id, b.id]);
     const parsed = parseCategoryImportText(`id,category\n${a.id},Horror\n${b.id},\n`);
     if ("error" in parsed) throw new Error(parsed.error);

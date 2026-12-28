@@ -25,7 +25,14 @@ import { FrontCoverForm } from "@/components/FrontCoverForm";
 import { frontCoverCopy } from "@/lib/listingCover";
 import { removeBookSpine } from "@/lib/actions/covers";
 import { updateBookCategory } from "@/lib/actions/categories";
-import { CATEGORIES, loadCategoryRules, NO_CATEGORY_LABEL, resolveCategory } from "@/lib/categories";
+import {
+  CATEGORIES,
+  categoryLabel,
+  getYoungAdultSplit,
+  loadCategoryRules,
+  NO_CATEGORY_LABEL,
+  resolveCategories,
+} from "@/lib/categories";
 
 export default async function EditBookPage({
   params,
@@ -48,10 +55,15 @@ export default async function EditBookPage({
   if (!book) {
     notFound();
   }
-  const [allShelfTags, categoryRules] = await Promise.all([listAllShelfTags(), loadCategoryRules()]);
+  const [allShelfTags, categoryRules, youngAdult] = await Promise.all([
+    listAllShelfTags(),
+    loadCategoryRules(),
+    getYoungAdultSplit(),
+  ]);
   // What the book's genre and themes point to, for the "From its genre"
   // choice.
-  const autoCategory = resolveCategory(book, categoryRules);
+  const auto = resolveCategories(book, categoryRules, { youngAdult });
+  const autoCategory = categoryLabel(auto.category, auto.subcategory);
   // The copy whose cover the book shows (issue #142), for the Front cover
   // section; null when the book has no copies to put a cover on.
   const front = frontCoverCopy(book);
@@ -331,6 +343,7 @@ export default async function EditBookPage({
           {book.categoryManual
             ? "Set by hand, so it stays put whatever the genre says. "
             : "Worked out from the genre and themes. "}
+          {book.categoryManual && book.subcategory ? `Inside Young Adult: ${book.subcategory}. ` : ""}
           Pick a category to set this book by hand, or change what each genre stands for on the{" "}
           <Link href="/categories" className="text-link underline">
             Categories

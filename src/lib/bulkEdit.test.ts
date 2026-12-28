@@ -286,6 +286,19 @@ describe("runBulkEdit", () => {
     });
   });
 
+  it("works out the category inside Young Adult when Young Adult is set by hand, and locks that column", async () => {
+    const book = await makeBook("Ya", { genre: "Fantasy", category: "Fantasy" });
+    await runBulkEdit(parse(`id,category\n${book.id},Young Adult\n`), { commit: true });
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: book.id } })).toMatchObject({
+      category: "Young Adult",
+      categoryManual: true,
+      subcategory: "Fantasy",
+    });
+    const report = await runBulkEdit(parse(`id,young_adult_category,rating\n${book.id},Horror,4\n`), { commit: false });
+    expect(report.refused).toEqual([expect.objectContaining({ column: "young_adult_category" })]);
+    expect(report.changed).toHaveLength(1);
+  });
+
   it("marks a TBR row owned when a title changes to it", async () => {
     const book = await makeBook("Old Title");
     const tbr = await prisma.goodreadsTbrItem.create({ data: { title: `${PREFIX} Wanted Book`, owned: false } });

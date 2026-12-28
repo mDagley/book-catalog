@@ -354,7 +354,9 @@ export async function runBulkEdit(parsed: ParsedBulkEdit, options: { commit: boo
         if (c.field === "title" || c.field === "author" || c.field === "isbn" || c.field === "print_isbns") {
           refreshDuplicates = true;
         }
-        if (c.field === "genre" || c.field === "themes" || (c.field === "category" && c.choice === "auto")) {
+        // Any category change too: a hand-set Young Adult gets the category
+        // inside Young Adult worked out, and any other drops it.
+        if (c.field === "genre" || c.field === "themes" || c.field === "category") {
           refreshCategoriesFor.push(book.id);
         }
       }
