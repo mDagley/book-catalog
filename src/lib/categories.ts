@@ -20,7 +20,7 @@ export * from "@/lib/categoryRules";
 
 // Bump when the suggestions or the rules in categoryRules.ts change, so
 // every book's stored category is worked out again once with the new ones.
-export const CATEGORY_RULES_VERSION = 3;
+export const CATEGORY_RULES_VERSION = 4;
 const STATE_ID = "main";
 
 export async function loadCategoryRules(): Promise<Map<string, Category | null>> {

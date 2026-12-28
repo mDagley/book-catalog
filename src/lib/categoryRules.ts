@@ -254,7 +254,9 @@ export function categoryForLabel(
       weak = category;
       continue;
     }
-    if (category && (best === null || stepOf(category) < stepOf(best))) best = category;
+    if (category && (best === null || stepOf(category) < stepOf(best) || fantasyOverRomance(category, best))) {
+      best = category;
+    }
   }
   // It still beats a plain "Fiction" part: "Fiction / Historical" is
   // Historical Fiction.
@@ -277,6 +279,12 @@ const STEPS: readonly (readonly Category[])[] = [
   // novel with a romance theme still goes to Romance.
   ["Literary Fiction", "Humor", "Poetry", ...NON_FICTION, "Religion & Spirituality"],
 ];
+
+// Fantasy wins over Romance wherever the two meet, as in "Fantasy /
+// Romance" (Melissa, Dec 28).
+function fantasyOverRomance(candidate: Category, current: Category): boolean {
+  return candidate === "Fantasy" && current === "Romance";
+}
 
 // Which step a category belongs to (0 is the highest).
 function stepOf(category: Category): number {
