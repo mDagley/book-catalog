@@ -3,6 +3,7 @@ import { parseCopyFields } from "@/lib/books";
 import {
   catalogLookupIsbnBefore,
   isCoverRemoval,
+  COVER_CHANGED,
   keepRemovedCoverOff,
   resolveCoverUpdate,
   type CoverSelectionInput,
@@ -72,7 +73,7 @@ export async function addCopyData(
 export async function updateCopyData(
   copyId: string,
   input: CopyFieldsInput & CoverSelectionInput,
-): Promise<{ ok: true } | { error: string }> {
+): Promise<{ ok: true; removedCover?: true } | { error: string }> {
   const parsed = parseCopyFields(input);
   if ("error" in parsed) {
     return parsed;
@@ -106,14 +107,22 @@ export async function updateCopyData(
   // The cover is written only when a new one was picked or it was removed.
   // Writing back the value read above would undo a cover the background
   // cover lookup (catalogCovers.ts) saved between that read and this update.
-  await prisma.physicalCopy.update({
-    where: { id: copyId },
-    data: {
-      ...parsed,
-      ...(input.selectedCoverDataUrl || removing ? { coverImagePath: coverResult.coverImagePath } : {}),
-      ...(isbn !== undefined ? { isbn } : {}),
-    },
-  });
+  const data = {
+    ...parsed,
+    ...(input.selectedCoverDataUrl || removing ? { coverImagePath: coverResult.coverImagePath } : {}),
+    ...(isbn !== undefined ? { isbn } : {}),
+  };
+  if (removing) {
+    // Removed only if the cover is still the one read above, so a cover
+    // saved meanwhile (in another tab, or by the background lookup) stays.
+    const { count } = await prisma.physicalCopy.updateMany({
+      where: { id: copyId, coverImagePath: existing.coverImagePath },
+      data,
+    });
+    if (count === 0) return { error: COVER_CHANGED };
+  } else {
+    await prisma.physicalCopy.update({ where: { id: copyId }, data });
+  }
 
   if (removing && existing.coverImagePath) {
     await deleteCoverImage(existing.coverImagePath);
@@ -124,7 +133,7 @@ export async function updateCopyData(
     await refreshDuplicateGroupsCache();
   }
 
-  return { ok: true };
+  return removing ? { ok: true, removedCover: true } : { ok: true };
 }
 
 export async function deleteCopyData(

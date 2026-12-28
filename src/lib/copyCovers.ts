@@ -160,7 +160,7 @@ async function writeCopyCover(
   return count === 1;
 }
 
-const COVER_CHANGED = "The cover changed while saving. Reload the page and try again.";
+export const COVER_CHANGED = "The cover changed while saving. Reload the page and try again.";
 
 // Replaces or removes one copy's cover and nothing else (issue #142), for
 // any kind of copy. bookId, when given, must be the copy's book, so a form
@@ -178,11 +178,13 @@ export async function updateCopyCover(
 
   if (isCoverRemoval(input)) {
     if (existing.coverImagePath === null) return { ok: true, removed: true };
-    const isbnBefore = await catalogLookupIsbnBefore(existing.bookId);
+    const isbnBefore = kind === "physical" ? await catalogLookupIsbnBefore(existing.bookId) : null;
     const written = await writeCopyCover(kind, copyId, existing.coverImagePath, null, existing.coverCheckedAt);
     if (!written) return { error: COVER_CHANGED };
     await deleteCoverImage(existing.coverImagePath);
-    await keepRemovedCoverOff(existing.bookId, isbnBefore);
+    // Only a print cover can come back from the ISBN lookup; removing an
+    // ebook or audiobook cover leaves the print lookup free to run.
+    if (kind === "physical") await keepRemovedCoverOff(existing.bookId, isbnBefore);
     return { ok: true, removed: true };
   }
 

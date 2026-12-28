@@ -47,5 +47,5 @@ export async function removeBookSpine(bookId: string): Promise<void> {
   const removed = await removeSpineImage(bookId);
   revalidateBook(bookId);
   revalidatePath("/bookshelf/spines");
-  redirect(`/books/${bookId}/edit${removed ? "?saved=spine-removed" : ""}#covers`);
+  redirect(`/books/${bookId}/edit?saved=${removed ? "spine-removed" : "spine-not-removed"}#covers`);
 }

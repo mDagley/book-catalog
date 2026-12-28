@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/spineImages", () => ({ saveSpineFile: vi.fn() }));
+vi.mock("@/lib/spineImages", () => ({
+  saveSpineFile: vi.fn(),
+  SPINE_RETRY_REASON: "retry",
+  SPINE_TOOLS_MISSING_REASON: "tools",
+}));
 
 import { POST } from "./route";
 import { saveSpineFile } from "@/lib/spineImages";
@@ -35,5 +39,15 @@ describe("POST /api/books/[id]/spine (issue #142)", () => {
     vi.mocked(saveSpineFile).mockResolvedValue({ reason: "not a picture that can be read" });
     const bad = await post({ picture: new File([new Uint8Array([1])], "x.jpg", { type: "image/jpeg" }) });
     expect(bad.headers.get("location")).toBe("/books/book1/edit?saved=spine-not-saved#covers");
+  });
+
+  it("says why when the photo itself wasn't the problem", async () => {
+    const file = () => new File([new Uint8Array([1])], "x.jpg", { type: "image/jpeg" });
+    vi.mocked(saveSpineFile).mockResolvedValue({ reason: "retry" });
+    expect((await post({ picture: file() })).headers.get("location")).toBe("/books/book1/edit?saved=spine-retry#covers");
+    vi.mocked(saveSpineFile).mockResolvedValue({ reason: "tools" });
+    expect((await post({ picture: file() })).headers.get("location")).toBe(
+      "/books/book1/edit?saved=spine-server-error#covers",
+    );
   });
 });

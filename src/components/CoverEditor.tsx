@@ -1,7 +1,7 @@
 // src/components/CoverEditor.tsx
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { CoverCamera } from "@/components/CoverCamera";
 
 // Must match src/lib/coverStorage.ts's MIME_TO_EXT exactly -- the server
@@ -25,6 +25,8 @@ const SHRINK_STEPS: [number, number][] = [
   [600, 0.7],
 ];
 
+class CoverTooBigError extends Error {}
+
 // Reads a picked file as a data URL, shrinking it to a JPEG first when it's
 // too big to send as is.
 async function readCoverFile(file: File): Promise<string> {
@@ -39,11 +41,14 @@ async function readCoverFile(file: File): Promise<string> {
         canvas.height = Math.max(1, Math.round(bitmap.height * scale));
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("no canvas");
+        // JPEG has no see-through parts, so they become white, not black.
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         dataUrl = canvas.toDataURL("image/jpeg", quality);
-        if (dataUrl.length <= MAX_DATA_URL_CHARS) break;
+        if (dataUrl.length <= MAX_DATA_URL_CHARS) return dataUrl;
       }
-      return dataUrl;
+      throw new CoverTooBigError();
     } finally {
       bitmap.close();
     }
@@ -102,6 +107,29 @@ export function CoverEditor({
   const [isSearching, setIsSearching] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [showCamera, setShowCamera] = useState(false);
+  // How many lookups or file reads are still running: Save stays off until
+  // all of them finish.
+  const running = useRef(0);
+  // Bumped on every choice (a new lookup, a pick, Remove, Keep, Don't use
+  // it), so a slow lookup that finishes after a later choice is dropped
+  // instead of undoing it.
+  const choice = useRef(0);
+
+  function begin(): number {
+    running.current += 1;
+    if (running.current === 1) onBusyChange?.(true);
+    choice.current += 1;
+    return choice.current;
+  }
+
+  function end() {
+    running.current = Math.max(0, running.current - 1);
+    if (running.current === 0) onBusyChange?.(false);
+  }
+
+  function stillWanted(token: number): boolean {
+    return token === choice.current;
+  }
 
   // Any newly picked cover replaces a pending removal or an earlier pick.
   function pick(dataUrl: string, source: "dataUrl" | "url", info: FoundCoverInfo | null = null) {
@@ -112,6 +140,7 @@ export function CoverEditor({
   }
 
   function clearPick() {
+    choice.current += 1;
     setSelectedDataUrl(null);
     setSelectedSource(null);
     setFound(null);
@@ -121,12 +150,17 @@ export function CoverEditor({
     if (!bookTitle) return;
     setIsSearching(true);
     setLookupError(null);
-    onBusyChange?.(true);
+    const token = begin();
     try {
       const params = new URLSearchParams({ title: bookTitle });
       if (bookAuthor) params.set("author", bookAuthor);
       const response = await fetch(`/api/cover-search?${params.toString()}`);
       const data = await response.json();
+      if (!stillWanted(token)) return;
+      if (response.status === 400) {
+        setLookupError("This title can't be searched. Upload a file instead.");
+        return;
+      }
       if (!response.ok || data.failed) {
         setLookupError("Couldn't reach Open Library. Try again in a moment.");
         return;
@@ -143,10 +177,10 @@ export function CoverEditor({
         confidence: data.confidence === "high" ? "high" : "low",
       });
     } catch {
-      setLookupError("Couldn't reach Open Library. Try again in a moment.");
+      if (stillWanted(token)) setLookupError("Couldn't reach Open Library. Try again in a moment.");
     } finally {
       setIsSearching(false);
-      onBusyChange?.(false);
+      end();
     }
   }
 
@@ -154,20 +188,21 @@ export function CoverEditor({
     if (!bookIsbn) return;
     setIsLookingUp(true);
     setLookupError(null);
-    onBusyChange?.(true);
+    const token = begin();
     try {
       const response = await fetch(`/api/isbn-lookup?isbn=${encodeURIComponent(bookIsbn)}`);
       const data = await response.json();
+      if (!stillWanted(token)) return;
       if (!response.ok || !data.coverUrl) {
         setLookupError("No Open Library cover found for this ISBN.");
         return;
       }
       pick(data.coverUrl, "url");
     } catch {
-      setLookupError("Couldn't reach the lookup service.");
+      if (stillWanted(token)) setLookupError("Couldn't reach the lookup service.");
     } finally {
       setIsLookingUp(false);
-      onBusyChange?.(false);
+      end();
     }
   }
 
@@ -180,11 +215,20 @@ export function CoverEditor({
       return;
     }
     setLookupError(null);
-    onBusyChange?.(true);
+    const token = begin();
     readCoverFile(file)
-      .then((dataUrl) => pick(dataUrl, "dataUrl"))
-      .catch(() => setLookupError("Couldn't read the selected file."))
-      .finally(() => onBusyChange?.(false));
+      .then((dataUrl) => {
+        if (stillWanted(token)) pick(dataUrl, "dataUrl");
+      })
+      .catch((error) => {
+        if (!stillWanted(token)) return;
+        setLookupError(
+          error instanceof CoverTooBigError
+            ? "That picture is too big to save, even made smaller. Try a smaller one."
+            : "Couldn't read the selected file.",
+        );
+      })
+      .finally(end);
   }
 
   const previewSrc = removing
@@ -261,7 +305,14 @@ export function CoverEditor({
         )}
         {currentCoverPath &&
           (removing ? (
-            <button type="button" onClick={() => setRemoving(false)} className="text-sm text-link underline">
+            <button
+              type="button"
+              onClick={() => {
+                choice.current += 1;
+                setRemoving(false);
+              }}
+              className="text-sm text-link underline"
+            >
               Keep the cover
             </button>
           ) : (
@@ -289,6 +340,7 @@ export function CoverEditor({
           <CoverCamera
             onCapture={(dataUrl) => {
               setLookupError(null);
+              choice.current += 1;
               pick(dataUrl, "dataUrl");
               setShowCamera(false);
             }}

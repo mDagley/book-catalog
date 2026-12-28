@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
@@ -102,7 +102,7 @@ describe("removing a cover (issue #142)", () => {
       removeCover: true,
     });
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, removedCover: true });
     const after = await prisma.physicalCopy.findUniqueOrThrow({ where: { id: copy.id } });
     expect(after.coverImagePath).toBeNull();
     expect(after.isbn).toBeNull();
@@ -160,6 +160,65 @@ describe("removing a cover (issue #142)", () => {
     expect(after.coverImagePath).toBeNull();
     expect(after.coverCheckedAt).not.toBeNull();
     expect(await fileExists(cover)).toBe(false);
+  });
+
+  it("leaves the print lookup free to run when an audiobook cover is removed", async () => {
+    const cover = await newCover();
+    const book = await prisma.book.create({
+      data: {
+        title: `${PREFIX} audio`,
+        hasAudiobook: true,
+        copies: { create: { format: "PAPERBACK", isbn: VALID_ISBN } },
+        audiobookCopies: { create: { absItemId: "test-142-audio", coverImagePath: cover } },
+      },
+      include: { copies: true, audiobookCopies: true },
+    });
+
+    const result = await updateCopyCover(
+      "audiobook",
+      book.audiobookCopies[0].id,
+      { selectedCoverDataUrl: "", selectedCoverSource: undefined, removeCover: true },
+      book.id,
+    );
+
+    expect(result).toEqual({ ok: true, removed: true });
+    const print = await prisma.physicalCopy.findUniqueOrThrow({ where: { id: book.copies[0].id } });
+    expect(print.coverCheckedIsbn).toBeNull();
+  });
+
+  it("doesn't remove a cover that was replaced after the form read it", async () => {
+    const cover = await newCover();
+    const book = await prisma.book.create({
+      data: { title: `${PREFIX} race`, copies: { create: { format: "PAPERBACK", coverImagePath: cover } } },
+      include: { copies: true },
+    });
+    const copy = book.copies[0];
+    const newer = await newCover();
+    const update = prisma.physicalCopy.updateMany.bind(prisma.physicalCopy);
+    const spy = vi.spyOn(prisma.physicalCopy, "updateMany").mockImplementationOnce((async (
+      args: Parameters<typeof update>[0],
+    ) => {
+      await prisma.physicalCopy.update({ where: { id: copy.id }, data: { coverImagePath: newer } });
+      return update(args);
+    }) as unknown as typeof prisma.physicalCopy.updateMany);
+
+    try {
+      const result = await updateCopyData(copy.id, {
+        format: "PAPERBACK",
+        publisher: "",
+        publishYear: "",
+        specialNotes: "",
+        selectedCoverDataUrl: "",
+        selectedCoverSource: undefined,
+        removeCover: true,
+      });
+      expect("error" in result).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    const after = await prisma.physicalCopy.findUniqueOrThrow({ where: { id: copy.id } });
+    expect(after.coverImagePath).toBe(newer);
+    expect(await fileExists(newer)).toBe(true);
   });
 
   it("replaces a cover with a new one and deletes the old file", async () => {

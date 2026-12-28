@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { saveSpineFile } from "@/lib/spineImages";
+import { saveSpineFile, SPINE_RETRY_REASON, SPINE_TOOLS_MISSING_REASON } from "@/lib/spineImages";
 
 // Behind the same login as every other route (see middleware.ts). The
 // Spine photo form on a book's edit page (issue #142) posts one `picture`
@@ -18,6 +18,13 @@ function backTo(bookId: string, saved: string): NextResponse {
   });
 }
 
+// The saved notice for why saveSpineFile didn't save the photo.
+function failureNotice(reason: string): string {
+  if (reason === SPINE_RETRY_REASON) return "spine-retry";
+  if (reason === SPINE_TOOLS_MISSING_REASON) return "spine-server-error";
+  return "spine-not-saved";
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let form: FormData;
@@ -29,7 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const picture = form.get("picture");
   if (!(picture instanceof File) || picture.size === 0) return backTo(id, "spine-not-saved");
   const result = await saveSpineFile(id, picture);
-  if ("reason" in result) return backTo(id, "spine-not-saved");
+  if ("reason" in result) return backTo(id, failureNotice(result.reason));
   revalidatePath(`/books/${id}`);
   revalidatePath(`/books/${id}/edit`);
   revalidatePath("/bookshelf");

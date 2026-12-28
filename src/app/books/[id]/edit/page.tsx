@@ -145,11 +145,16 @@ export default async function EditBookPage({
             </Button>
           </form>
           {book.spineImagePath && (
-            <form action={removeBookSpine.bind(null, book.id)}>
-              <button type="submit" className="text-sm text-danger underline">
-                Remove spine photo
-              </button>
-            </form>
+            // A second press to confirm, since the photo is deleted at once.
+            <details>
+              <summary className="cursor-pointer text-sm text-danger underline">Remove spine photo</summary>
+              <form action={removeBookSpine.bind(null, book.id)} className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-sm text-foreground">The photo is deleted. The front cover stays.</span>
+                <Button type="submit" variant="secondary">
+                  Yes, remove the spine photo
+                </Button>
+              </form>
+            </details>
           )}
         </div>
       </TicketCard>

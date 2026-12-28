@@ -44,6 +44,10 @@ export function spineFileIdCandidates(filenames: readonly string[]): string[] {
 
 export class SpineImageError extends Error {}
 
+// Reasons a photo wasn't saved that aren't about the photo itself.
+export const SPINE_RETRY_REASON = "the book changed while saving; try again";
+export const SPINE_TOOLS_MISSING_REASON = "the picture tools aren't available on the server";
+
 // The photo turned upright (by its camera's orientation tag), turned a
 // quarter clockwise when it's wider than tall (a spine photographed lying
 // down, title reading left to right), shrunk to SPINE_HEIGHT and saved as
@@ -53,7 +57,7 @@ export async function prepareSpineImage(bytes: Uint8Array): Promise<{ data: Buff
   try {
     sharp = (await import("sharp")).default;
   } catch {
-    throw new SpineImageError("the picture tools aren't available on the server");
+    throw new SpineImageError(SPINE_TOOLS_MISSING_REASON);
   }
   let upright: Buffer;
   let width: number;
@@ -128,7 +132,7 @@ export async function saveSpineFile(bookId: string, file: File): Promise<{ ok: t
   }
   if (replaced === undefined) {
     await deleteCoverImage(filename).catch(() => {});
-    return { reason: "the book changed while saving; try again" };
+    return { reason: SPINE_RETRY_REASON };
   }
   if (replaced) await deleteCoverImage(replaced).catch(() => {});
   return { ok: true };

@@ -52,7 +52,7 @@ export async function updateCopy(
 
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
-  redirect(`/books/${bookId}/edit?saved=copy`);
+  redirect(`/books/${bookId}/edit?saved=${result.removedCover ? "copy-cover-removed" : "copy"}`);
 }
 
 export async function deleteCopy(copyId: string, _formData: FormData): Promise<void> {
