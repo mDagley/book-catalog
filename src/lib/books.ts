@@ -1,4 +1,4 @@
-import { refreshBookCategories } from "@/lib/categories";
+import { bookIdsInSeries, refreshBookCategories } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
 import { prepareTags, type ParsedTags } from "@/lib/tags";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
@@ -239,7 +239,8 @@ export async function createBookWithCopyData(
   // fuzzy-title matches above attach a copy to an already-existing book and
   // never introduce a new owned title, so they don't get this hook.
   await markTbrItemsOwnedByTitle(title);
-  if (tags.genre || tags.themes.length > 0) await refreshBookCategories([book.id]);
+  // A book in a series joins its series' category even with no genre.
+  if (tags.genre || tags.themes.length > 0 || book.seriesName) await refreshBookCategories([book.id]);
 
   return { bookId: book.id };
 }
@@ -438,6 +439,7 @@ export async function updateSeriesData(
     return { error: "A series position needs a series name" };
   }
 
+  const before = await prisma.book.findUnique({ where: { id: bookId }, select: { seriesName: true } });
   await prisma.book.update({
     where: { id: bookId },
     data: {
@@ -446,6 +448,10 @@ export async function updateSeriesData(
       seriesManual: true,
     },
   });
+  // A series goes to one category, so the book and the series it left are
+  // worked out again.
+  const leftBehind = before?.seriesName ? await bookIdsInSeries(before.seriesName) : [];
+  await refreshBookCategories([bookId, ...leftBehind]);
 
   return { ok: true };
 }

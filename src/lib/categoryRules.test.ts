@@ -9,7 +9,9 @@ import {
   categoryLabel,
   resolveCategories,
   resolveCategory,
+  settleSeriesCategories,
   suggestCategory,
+  type SeriesCategoryBook,
   type Category,
 } from "@/lib/categoryRules";
 
@@ -376,5 +378,65 @@ describe("the bulk tag page keeps the category filter", () => {
   it("carries category= through the list view", async () => {
     const { listViewQuery } = await import("@/lib/shelfTagFields");
     expect(listViewQuery("catalog", { category: "Manga", q: "x", other: "y" })).toBe("q=x&category=Manga");
+  });
+});
+
+describe("settleSeriesCategories", () => {
+  const b = (seriesName: string | null, category: Category | null, extra: Partial<SeriesCategoryBook> = {}) => ({
+    seriesName,
+    manual: false,
+    category,
+    subcategory: null,
+    ...extra,
+  });
+
+  it("moves a series to the category most of its books get, a tie to her first", () => {
+    const out = settleSeriesCategories([
+      b("Dungeon Crawler Carl", "Fantasy"),
+      b("Dungeon Crawler Carl", "Sci-fi"),
+      b("dungeon  crawler carl", "Fantasy"),
+      b("Dungeon Crawler Carl", "Humor"),
+      b("Dungeon Crawler Carl", null),
+      b("Legends & Lattes", "Romance"),
+      b("Legends & Lattes", "Fantasy"),
+      b(null, "Horror"),
+    ]);
+    expect(out.map((o) => o.category)).toEqual([
+      "Fantasy", "Fantasy", "Fantasy", "Fantasy", "Fantasy", "Fantasy", "Fantasy", "Horror",
+    ]);
+  });
+
+  it("keeps a book set by hand, but counts it", () => {
+    const out = settleSeriesCategories([
+      b("S", "Sci-fi"),
+      b("S", "Fantasy", { manual: true }),
+      b("S", "Fantasy"),
+    ]);
+    expect(out.map((o) => o.category)).toEqual(["Fantasy", "Fantasy", "Fantasy"]);
+    const kept = settleSeriesCategories([b("T", "Sci-fi"), b("T", "Sci-fi"), b("T", "Cooking", { manual: true })]);
+    expect(kept.map((o) => o.category)).toEqual(["Sci-fi", "Sci-fi", "Cooking"]);
+  });
+
+  it("keeps Young Adult and the category inside it together", () => {
+    const out = settleSeriesCategories([
+      b("Orisha", "Fantasy"),
+      b("Orïsha", "Young Adult", { subcategory: "Fantasy" }),
+      b("Orisha", "Fantasy"),
+    ]);
+    expect(out).toEqual([
+      { category: "Fantasy", subcategory: null },
+      { category: "Fantasy", subcategory: null },
+      { category: "Fantasy", subcategory: null },
+    ]);
+  });
+
+  it("leaves formats apart, so a manga edition stays Manga and the novels don't follow it", () => {
+    const out = settleSeriesCategories([
+      b("Overlord", "Manga"),
+      b("Overlord", "Manga"),
+      b("Overlord", "Fantasy"),
+      b("Overlord", "Sci-fi"),
+    ]);
+    expect(out.map((o) => o.category)).toEqual(["Manga", "Manga", "Fantasy", "Fantasy"]);
   });
 });

@@ -740,6 +740,7 @@ async function fillMissingSeriesFromAbs(
     },
   });
 
+  const filled: string[] = [];
   for (const book of books) {
     // An audiobook's series first, then an ebook's.
     const series = [...book.audiobookCopies, ...book.ebookCopies]
@@ -748,11 +749,14 @@ async function fillMissingSeriesFromAbs(
     if (!series) continue;
     // seriesName: null in the WHERE again, so a hand-edit made while the
     // sync ran is never overwritten.
-    await prisma.book.updateMany({
+    const { count } = await prisma.book.updateMany({
       where: { id: book.id, seriesName: null, seriesManual: false },
       data: { seriesName: series.seriesName, seriesPosition: series.seriesPosition },
     });
+    if (count > 0) filled.push(book.id);
   }
+  // A series goes to one category, so joining one can move a book.
+  await refreshBookCategories(filled);
 }
 
 // Books linked to an Audiobookshelf item get that item's genres as their

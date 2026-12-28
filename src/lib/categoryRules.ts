@@ -374,3 +374,71 @@ export function categoryLabel(category: string | null, subcategory?: string | nu
   if (!category) return null;
   return subcategory ? `${category} · ${subcategory}` : category;
 }
+
+// ---------- Books in one series ----------
+
+// The key that says two books are in the same series: case, accents and
+// extra spaces don't matter. null for a book in no series.
+export function seriesCategoryKey(seriesName: string | null | undefined): string | null {
+  if (!seriesName) return null;
+  const key = normalizeLabel(seriesName);
+  return key.length > 0 ? key : null;
+}
+
+export interface SeriesCategoryBook {
+  seriesName: string | null;
+  manual: boolean;
+  category: Category | null;
+  subcategory: Category | null;
+}
+
+function isFormat(category: Category | null): boolean {
+  return category !== null && FORMATS.includes(category);
+}
+
+// Keeps a series together (Melissa, Dec 28: books of one series were
+// spread over several categories because their genres differ from book to
+// book). Each series goes to the category most of its books get, a tie to
+// the one that comes first in her order. A book set by hand counts but
+// stays where she put it. Formats stay apart: a manga or light novel
+// edition keeps its own category and doesn't count, so the novels of a
+// series that also has a manga don't move to Manga. A book with no
+// category yet joins its series too. Returns each book's category, in the
+// order given.
+export function settleSeriesCategories<T extends SeriesCategoryBook>(
+  books: readonly T[],
+): { category: Category | null; subcategory: Category | null }[] {
+  const result = books.map((book) => ({ category: book.category, subcategory: book.subcategory }));
+  const bySeries = new Map<string, number[]>();
+  books.forEach((book, index) => {
+    const key = seriesCategoryKey(book.seriesName);
+    if (!key || isFormat(book.category)) return;
+    const list = bySeries.get(key) ?? [];
+    list.push(index);
+    bySeries.set(key, list);
+  });
+  for (const indexes of bySeries.values()) {
+    if (indexes.length < 2) continue;
+    const votes = new Map<string, { category: Category; subcategory: Category | null; count: number }>();
+    for (const index of indexes) {
+      const { category, subcategory } = books[index];
+      if (!category) continue;
+      const key = JSON.stringify([category, subcategory]);
+      const vote = votes.get(key) ?? { category, subcategory, count: 0 };
+      vote.count++;
+      votes.set(key, vote);
+    }
+    const winner = [...votes.values()].sort(
+      (a, b) =>
+        b.count - a.count ||
+        categoryOrder(a.category) - categoryOrder(b.category) ||
+        categoryOrder(a.subcategory) - categoryOrder(b.subcategory),
+    )[0];
+    if (!winner) continue;
+    for (const index of indexes) {
+      if (books[index].manual) continue;
+      result[index] = { category: winner.category, subcategory: winner.subcategory };
+    }
+  }
+  return result;
+}

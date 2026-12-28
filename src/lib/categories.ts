@@ -12,6 +12,8 @@ import {
   NO_CATEGORY,
   parseCategory,
   resolveCategories,
+  seriesCategoryKey,
+  settleSeriesCategories,
   youngAdultInner,
   type Category,
 } from "@/lib/categoryRules";
@@ -20,7 +22,7 @@ export * from "@/lib/categoryRules";
 
 // Bump when the suggestions or the rules in categoryRules.ts change, so
 // every book's stored category is worked out again once with the new ones.
-export const CATEGORY_RULES_VERSION = 4;
+export const CATEGORY_RULES_VERSION = 5;
 const STATE_ID = "main";
 
 export async function loadCategoryRules(): Promise<Map<string, Category | null>> {
@@ -74,37 +76,82 @@ async function categorySettingsStamp(): Promise<string> {
   return JSON.stringify([youngAdult, rules]);
 }
 
+// The given books and every other book in the same series as one of them,
+// since a series goes to one category (see settleSeriesCategories).
+async function withTheirSeries(ids: readonly string[]): Promise<string[]> {
+  const given = await prisma.book.findMany({ where: { id: { in: [...ids] } }, select: { seriesName: true } });
+  const keys = new Set(given.map((b) => seriesCategoryKey(b.seriesName)).filter((k): k is string => k !== null));
+  if (keys.size === 0) return [...ids];
+  const inSeries = await prisma.book.findMany({ where: { seriesName: { not: null } }, select: { id: true, seriesName: true } });
+  const all = new Set(ids);
+  for (const book of inSeries) {
+    const key = seriesCategoryKey(book.seriesName);
+    if (key && keys.has(key)) all.add(book.id);
+  }
+  return [...all];
+}
+
 async function refreshOnce(ids?: readonly string[]): Promise<number> {
+  const scope = ids ? await withTheirSeries(ids) : undefined;
   const [rules, youngAdult, books] = await Promise.all([
     loadCategoryRules(),
     getYoungAdultSplit(),
     prisma.book.findMany({
-      where: ids ? { id: { in: [...ids] } } : {},
-      select: { id: true, genre: true, themes: true, category: true, categoryManual: true, subcategory: true },
+      where: scope ? { id: { in: scope } } : {},
+      select: {
+        id: true,
+        genre: true,
+        themes: true,
+        category: true,
+        categoryManual: true,
+        subcategory: true,
+        seriesName: true,
+      },
     }),
   ]);
+  // Each book's own category from its labels (or what she set), then each
+  // series together.
+  const own = books.map((book) =>
+    book.categoryManual
+      ? {
+          seriesName: book.seriesName,
+          manual: true,
+          category: parseCategory(book.category),
+          subcategory: book.category === "Young Adult" ? youngAdultInner(book, rules) : null,
+        }
+      : { seriesName: book.seriesName, manual: false, ...resolveCategories(book, rules, { youngAdult }) },
+  );
+  const settled = settleSeriesCategories(own);
   // Books that change, grouped by what they had and what they get: one
   // write per group.
   const groups = new Map<string, { data: { category?: Category | null; subcategory: Category | null }; books: typeof books }>();
-  for (const book of books) {
+  books.forEach((book, index) => {
     let data: { category?: Category | null; subcategory: Category | null };
     if (book.categoryManual) {
-      const subcategory = book.category === "Young Adult" ? youngAdultInner(book, rules) : null;
-      if (subcategory === book.subcategory) continue;
+      const subcategory = own[index].subcategory;
+      if (subcategory === book.subcategory) return;
       data = { subcategory };
     } else {
-      const { category, subcategory } = resolveCategories(book, rules, { youngAdult });
-      if (category === book.category && subcategory === book.subcategory) continue;
+      const { category, subcategory } = settled[index];
+      if (category === book.category && subcategory === book.subcategory) return;
       data = { category, subcategory };
     }
-    const key = JSON.stringify([data, book.genre, book.themes, book.category, book.categoryManual, book.subcategory]);
+    const key = JSON.stringify([
+      data,
+      book.genre,
+      book.themes,
+      book.category,
+      book.categoryManual,
+      book.subcategory,
+      book.seriesName,
+    ]);
     const group = groups.get(key) ?? { data, books: [] };
     group.books.push(book);
     groups.set(key, group);
-  }
+  });
   let changed = 0;
   for (const { data, books: same } of groups.values()) {
-    const { genre, themes, category, categoryManual, subcategory } = same[0];
+    const { genre, themes, category, categoryManual, subcategory, seriesName } = same[0];
     const result = await prisma.book.updateMany({
       where: {
         id: { in: same.map((b) => b.id) },
@@ -113,6 +160,7 @@ async function refreshOnce(ids?: readonly string[]): Promise<number> {
         category,
         categoryManual,
         subcategory,
+        seriesName,
       },
       data,
     });
@@ -299,3 +347,11 @@ export function categoryFilterWhere(filter: string | undefined) {
   return [{ OR: [{ category }, { category: "Young Adult", subcategory: category }] }];
 }
 
+// The ids of the books in a series (any case).
+export async function bookIdsInSeries(seriesName: string): Promise<string[]> {
+  const books = await prisma.book.findMany({
+    where: { seriesName: { equals: seriesName, mode: "insensitive" } },
+    select: { id: true },
+  });
+  return books.map((b) => b.id);
+}
