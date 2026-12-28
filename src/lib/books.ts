@@ -1,3 +1,4 @@
+import { refreshBookCategories } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
 import { prepareTags, type ParsedTags } from "@/lib/tags";
 import { saveCoverImage, SAFE_COVER_FILENAME, UnsupportedCoverFormatError } from "@/lib/coverStorage";
@@ -213,6 +214,7 @@ export async function createBookWithCopyData(
       data: { ...copyData, bookId: titleMatch.id },
     });
     await fillEmptyTags(titleMatch.id, tags);
+    if (tags.genre || tags.themes.length > 0) await refreshBookCategories([titleMatch.id]);
     return { bookId: titleMatch.id };
   }
 
@@ -238,6 +240,7 @@ export async function createBookWithCopyData(
   // fuzzy-title matches above attach a copy to an already-existing book and
   // never introduce a new owned title, so they don't get this hook.
   await markTbrItemsOwnedByTitle(title);
+  if (tags.genre || tags.themes.length > 0) await refreshBookCategories([book.id]);
 
   return { bookId: book.id };
 }

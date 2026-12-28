@@ -223,6 +223,30 @@ describe("shelf sections", () => {
     expect(sectionsFor(books, "added").map((s) => s.name)).toEqual(["November 2026", "December 2026"]);
   });
 
+  it("arranges by the owner's categories, in her order, with books with none last", () => {
+    const books = sortShelfBooks(
+      [
+        book({ id: "h1", title: "Dracula Two", author: "Bram Stoker", category: "Horror" }),
+        book({ id: "n1", title: "No Category", author: "Ann Able", category: null }),
+        book({ id: "m2", title: "Vol 2", author: "Rumiko Takahashi", category: "Manga", seriesName: "Ranma", seriesPosition: 2 }),
+        book({ id: "f1", title: "Zed", author: "Zoe Zane", category: "Fantasy" }),
+        book({ id: "m1", title: "Vol 1", author: "Rumiko Takahashi", category: "Manga", seriesName: "Ranma", seriesPosition: 1 }),
+        book({ id: "f2", title: "Aardvark", author: "Abe Ames", category: "Fantasy" }),
+      ],
+      "category",
+    );
+    expect(books.map((b) => b.id)).toEqual(["f2", "f1", "h1", "m1", "m2", "n1"]);
+    const sections = sectionsFor(books, "category");
+    expect(sections.map((s) => [s.name, s.books.length])).toEqual([
+      ["Fantasy", 2],
+      ["Horror", 1],
+      ["Manga", 2],
+      ["No category yet", 1],
+    ]);
+    expect([...sectionTags(sections[0], "category")]).toContain("fantasy");
+    expect(parseShelfSort("category")).toBe("category");
+  });
+
   it("collects a section's genre and theme words", () => {
     const [section] = sectionsFor(
       [

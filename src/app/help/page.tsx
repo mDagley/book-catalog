@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NO_TAG } from "@/lib/tagFields";
+import { NO_CATEGORY } from "@/lib/categoryRules";
 import { BOOK_FIELD_HINTS } from "@/components/BookFormFields";
 import { COPY_FIELD_HINTS, FORMAT_OPTIONS } from "@/components/CopyFormFields";
 import { SAVED_MESSAGES } from "@/components/SavedNotice";
@@ -761,6 +762,47 @@ export default function HelpPage() {
             <Link href="/tags/import" className="text-link underline">/tags/import</Link>. Rows match
             by id. A blank cell changes nothing, and &quot;Only fill blanks&quot; (on by default) leaves
             tags a book already has. Press Preview before Apply.
+          </li>
+        </ul>
+      </section>
+
+      <section className={sectionClass} aria-labelledby="categories">
+        <h2 id="categories" className={h2Class}>
+          Categories
+        </h2>
+        <p>
+          Every catalog book can have one of your own broad categories (Fantasy, Sci-fi, Romance,
+          Mystery, Horror, Translated Fiction, Literary Fiction, Manga, Light Novels, Graphic Novels,
+          Comics, Classics, Business, Philosophy, Non Fiction, Art, Cooking, Coloring Books, Social
+          Science), on top of its genre and themes.
+        </p>
+        <ul className={listClass}>
+          <li>
+            A book takes the category its genre and themes point to. On the{" "}
+            <Link href="/categories" className="text-link underline">Categories page</Link> each genre
+            and theme shows the category its words suggest; pick another (or no category) and every
+            book with it moves.
+          </li>
+          <li>
+            When a book fits two: formats (Coloring Books, Manga, Light Novels, Comics, Graphic Novels)
+            win, then Classics, then Fantasy, Sci-fi, Romance, Mystery and Horror, then Translated
+            Fiction, then the rest. The Categories page lists the details.
+          </li>
+          <li>
+            Set one book by hand with the Category box on its edit page. A book set by hand keeps its
+            category whatever its genre says, until you pick &quot;From its genre and themes&quot; again.
+          </li>
+          <li>
+            The <Link href="/bookshelf?sort=category" className="text-link underline">bookshelf</Link>{" "}
+            can stand in categories (sort=category), with a plaque for each, and{" "}
+            <Link href="/books" className="text-link underline">All Books</Link> can filter by one
+            (category=, or {NO_CATEGORY} for books with none yet).
+          </li>
+          <li>
+            To set many books at once, download the catalog from{" "}
+            <Link href="/export" className="text-link underline">/export</Link>, fill in its category
+            column (a category, auto or none), and bring it back on the Categories page. Rows match by
+            id. Press Preview before Apply.
           </li>
         </ul>
       </section>

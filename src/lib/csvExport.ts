@@ -77,6 +77,9 @@ export interface CatalogExportBook {
   themes: string[];
   // Hand-set tags (issue #116).
   shelfTags: string[];
+  // The book's category (see src/lib/categoryRules.ts); left out = none.
+  // The category upload on /categories reads this column back.
+  category?: string | null;
 }
 
 // A genre or themes cell (issue #112). The tag import takes one apostrophe
@@ -113,6 +116,7 @@ export const CATALOG_HEADER = [
   "genre",
   "themes",
   "tags",
+  "category",
 ] as const;
 
 // Several ISBNs in one cell, each once, separated by "; ".
@@ -158,6 +162,7 @@ export function catalogCsv(books: readonly CatalogExportBook[]): string {
         tagCell(b.genre),
         themesCell(b.themes),
         themesCell(b.shelfTags),
+        b.category ?? "",
       ];
     }),
   );
@@ -265,7 +270,7 @@ export const EXPORT_DESCRIPTIONS: Record<
 > = {
   catalog: {
     label: "Catalog",
-    what: "Every book you own, with its read status, rating, formats, copy counts, genre, themes and tags.",
+    what: "Every book you own, with its read status, rating, formats, copy counts, genre, themes, tags and category.",
     columns: CATALOG_HEADER,
   },
   tbr: {

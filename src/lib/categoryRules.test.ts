@@ -1,0 +1,227 @@
+import { describe, it, expect } from "vitest";
+import {
+  CATEGORIES,
+  categoryForLabel,
+  categoryOrder,
+  NO_CATEGORY,
+  parseCategory,
+  parseCategoryFilterParam,
+  resolveCategory,
+  suggestCategory,
+  type Category,
+} from "@/lib/categoryRules";
+
+const none = new Map<string, Category | null>();
+
+describe("the owner's categories", () => {
+  it("are her 19, in her order", () => {
+    expect(CATEGORIES).toEqual([
+      "Fantasy",
+      "Sci-fi",
+      "Romance",
+      "Mystery",
+      "Horror",
+      "Translated Fiction",
+      "Literary Fiction",
+      "Manga",
+      "Light Novels",
+      "Graphic Novels",
+      "Comics",
+      "Classics",
+      "Business",
+      "Philosophy",
+      "Non Fiction",
+      "Art",
+      "Cooking",
+      "Coloring Books",
+      "Social Science",
+    ]);
+    expect(categoryOrder("Fantasy")).toBe(0);
+    expect(categoryOrder("Social Science")).toBe(18);
+    expect(categoryOrder(null)).toBe(19);
+    expect(categoryOrder("Westerns")).toBe(19);
+  });
+
+  it("reads a category in any casing and a few other spellings", () => {
+    expect(parseCategory("sci-fi")).toBe("Sci-fi");
+    expect(parseCategory(" Science  Fiction ")).toBe("Sci-fi");
+    expect(parseCategory("non-fiction")).toBe("Non Fiction");
+    expect(parseCategory("Graphic novel")).toBe("Graphic Novels");
+    expect(parseCategory("Westerns")).toBeNull();
+    expect(parseCategory("")).toBeNull();
+    expect(parseCategoryFilterParam(NO_CATEGORY)).toBe(NO_CATEGORY);
+    expect(parseCategoryFilterParam(["manga"])).toBe("Manga");
+    expect(parseCategoryFilterParam("nope")).toBeUndefined();
+  });
+});
+
+describe("suggestions from a genre or theme's words", () => {
+  it.each([
+    ["Fantasy", "Fantasy"],
+    ["Epic Fantasy", "Fantasy"],
+    ["Romantasy", "Fantasy"],
+    ["Science Fantasy", "Fantasy"],
+    ["Dragons", "Fantasy"],
+    ["LitRPG", "Fantasy"],
+    ["Science Fiction", "Sci-fi"],
+    ["Space Opera", "Sci-fi"],
+    ["Warhammer 40,000", "Sci-fi"],
+    ["Dystopian", "Sci-fi"],
+    ["Contemporary Romance", "Romance"],
+    ["Paranormal Romance", "Romance"],
+    ["Sports Romance", "Romance"],
+    ["Mystery / Thriller & Suspense", "Mystery"],
+    ["Cozy Mystery", "Mystery"],
+    ["Horror", "Horror"],
+    ["Gothic", "Horror"],
+    ["True Crime", "Non Fiction"],
+    ["Translated Fiction", "Translated Fiction"],
+    ["Literature in Translation", "Translated Fiction"],
+    ["Literary Fiction", "Literary Fiction"],
+    ["Fiction", "Literary Fiction"],
+    ["Historical Fiction", "Literary Fiction"],
+    ["Manga", "Manga"],
+    ["Shojo", "Manga"],
+    ["Light Novel", "Light Novels"],
+    ["Graphic Novels", "Graphic Novels"],
+    ["Comics & Graphic Novels", "Graphic Novels"],
+    ["Graphic Memoir", "Graphic Novels"],
+    ["Comics", "Comics"],
+    ["Superheroes", "Comics"],
+    ["Classics", "Classics"],
+    ["Classic Literature", "Classics"],
+    ["Business & Money", "Business"],
+    ["Leadership", "Business"],
+    ["Philosophy", "Philosophy"],
+    ["Stoicism", "Philosophy"],
+    ["Nonfiction", "Non Fiction"],
+    ["Memoir", "Non Fiction"],
+    ["History", "Non Fiction"],
+    ["Self-Help", "Non Fiction"],
+    ["Art", "Art"],
+    ["Arts & Photography", "Art"],
+    ["Cookbooks", "Cooking"],
+    ["Baking", "Cooking"],
+    ["Coloring Books for Adults", "Coloring Books"],
+    ["Colouring", "Coloring Books"],
+    ["Psychology", "Social Science"],
+    ["Sociology", "Social Science"],
+  ])("%s -> %s", (label, category) => {
+    expect(suggestCategory(label)).toBe(category);
+  });
+
+  it("suggests nothing for words that name no category", () => {
+    expect(suggestCategory("Young Adult")).toBeNull();
+    expect(suggestCategory("Audiobook")).toBeNull();
+    expect(suggestCategory("found family")).toBeNull();
+    expect(suggestCategory("Martial Arts")).toBeNull();
+  });
+
+  it("leaves an umbrella label that names both sci-fi and fantasy to the book's other labels", () => {
+    expect(suggestCategory("Science Fiction & Fantasy")).toBeNull();
+    expect(suggestCategory("Sci-Fi & Fantasy")).toBeNull();
+  });
+
+  it("goes by the most specific part of a path", () => {
+    expect(suggestCategory("Science Fiction & Fantasy / Science Fiction / Space Opera")).toBe("Sci-fi");
+    expect(suggestCategory("Action & Adventure / Epic / Dragons")).toBe("Fantasy");
+    expect(suggestCategory("Comics & Graphic Novels / Manga")).toBe("Manga");
+    expect(suggestCategory("Science Fiction & Fantasy / Young Adult")).toBeNull();
+  });
+});
+
+describe("a genre or theme with the owner's pick", () => {
+  it("uses her pick over the suggestion, and 'no category' counts as a pick", () => {
+    const rules = new Map<string, Category | null>([
+      ["action & adventure", "Fantasy"],
+      ["fiction", null],
+    ]);
+    expect(categoryForLabel("Action & Adventure", rules)).toBe("Fantasy");
+    expect(categoryForLabel("ACTION  & Adventure", rules)).toBe("Fantasy");
+    expect(categoryForLabel("Fiction", rules)).toBeNull();
+    expect(categoryForLabel("Horror", rules)).toBe("Horror");
+  });
+
+  it("uses her pick for part of a path when the whole path has none", () => {
+    const rules = new Map<string, Category | null>([["action & adventure", "Sci-fi"]]);
+    expect(categoryForLabel("Fiction / Action & Adventure", rules)).toBe("Sci-fi");
+  });
+});
+
+describe("a book's category when it fits two", () => {
+  const cat = (genre: string | null, themes: string[] = [], rules = none) => resolveCategory({ genre, themes }, rules);
+
+  it("puts a format first", () => {
+    expect(cat("Fantasy", ["Manga"])).toBe("Manga");
+    expect(cat("Manga", ["Fantasy", "Romance"])).toBe("Manga");
+    expect(cat("Art", ["Coloring Books"])).toBe("Coloring Books");
+    expect(cat("Horror", ["Comics"])).toBe("Comics");
+  });
+
+  it("puts Classics before genre fiction", () => {
+    expect(cat("Horror", ["Classics"])).toBe("Classics");
+    expect(cat("Classics", ["Gothic", "Horror"])).toBe("Classics");
+  });
+
+  it("puts Fantasy, Sci-fi, Romance, Mystery and Horror before Translated Fiction (her change)", () => {
+    expect(cat("Science Fiction", ["Translated Fiction"])).toBe("Sci-fi");
+    expect(cat("Translated Fiction", ["Science Fiction"])).toBe("Sci-fi");
+    expect(cat("Translated Fiction", ["Mystery"])).toBe("Mystery");
+    expect(cat("Translated Fiction", ["Horror"])).toBe("Horror");
+    expect(cat("Literary Fiction", ["Translated"])).toBe("Translated Fiction");
+    expect(cat("Translated Fiction")).toBe("Translated Fiction");
+  });
+
+  it("sends romantasy to Fantasy, whichever is the genre", () => {
+    expect(cat("Romance", ["Fantasy"])).toBe("Fantasy");
+    expect(cat("Fantasy", ["Romance"])).toBe("Fantasy");
+    expect(cat("Fiction", ["Romance", "Fantasy"])).toBe("Fantasy");
+    expect(cat("Romantasy")).toBe("Fantasy");
+  });
+
+  it("otherwise goes by the genre first among genre fiction", () => {
+    expect(cat("Science Fiction", ["Romance"])).toBe("Sci-fi");
+    expect(cat("Mystery", ["Horror"])).toBe("Mystery");
+    expect(cat("Horror", ["Mystery"])).toBe("Horror");
+    expect(cat("Science Fiction", ["Magic"])).toBe("Sci-fi");
+  });
+
+  it("lets a genre-fiction theme win over a literary or empty genre", () => {
+    expect(cat("Fiction", ["Thriller"])).toBe("Mystery");
+    expect(cat("Young Adult", ["Dystopian"])).toBe("Sci-fi");
+    expect(cat(null, ["Space Opera"])).toBe("Sci-fi");
+    expect(cat("Science Fiction & Fantasy", ["Science Fiction", "Space Opera"])).toBe("Sci-fi");
+  });
+
+  it("keeps a non-fiction genre unless a theme names a format", () => {
+    expect(cat("Nonfiction", ["Fantasy", "Writing"])).toBe("Non Fiction");
+    expect(cat("Business", ["Classics"])).toBe("Business");
+    expect(cat("Philosophy", ["Translated"])).toBe("Philosophy");
+    expect(cat("Memoir", ["Graphic Novels"])).toBe("Graphic Novels");
+    expect(cat("Nonfiction", ["Cookbooks"])).toBe("Cooking");
+    expect(cat("Nonfiction", ["History", "Psychology"])).toBe("Social Science");
+    expect(cat("Psychology", ["Business"])).toBe("Social Science");
+  });
+
+  it("takes the genre first among the rest, then the first theme", () => {
+    expect(cat("Psychology", ["History"])).toBe("Social Science");
+    expect(cat("Young Adult", ["Cookbooks", "Art"])).toBe("Cooking");
+    expect(cat("Literary Fiction", ["History"])).toBe("Literary Fiction");
+  });
+
+  it("has none when nothing points to one", () => {
+    expect(cat(null)).toBeNull();
+    expect(cat("Young Adult", ["found family"])).toBeNull();
+    expect(cat("  ", [" "])).toBeNull();
+  });
+
+  it("follows the owner's picks", () => {
+    const rules = new Map<string, Category | null>([
+      ["young adult", "Literary Fiction"],
+      ["fantasy", null],
+    ]);
+    expect(cat("Young Adult", ["found family"], rules)).toBe("Literary Fiction");
+    expect(cat("Fantasy", [], rules)).toBeNull();
+    expect(cat("Fantasy", ["Young Adult"], rules)).toBe("Literary Fiction");
+  });
+});

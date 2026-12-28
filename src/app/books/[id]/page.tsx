@@ -1,3 +1,4 @@
+import { ensureBookCategories } from "@/lib/categories";
 import Link from "next/link";
 import { PREORDER_STATUS_TONE, READING_STATUS_TONE } from "@/components/Kawaii";
 import {
@@ -42,6 +43,7 @@ export default async function BookDetailPage({
 }) {
   const { id } = await params;
   const { saved } = await searchParams;
+  await ensureBookCategories();
   const book = await prisma.book.findUnique({
     where: { id },
     include: {
@@ -151,9 +153,10 @@ export default async function BookDetailPage({
                 "Not rated"
               )}
             </p>
-            {(book.genre || book.themes.length > 0 || book.language || readDate) && (
+            {(book.category || book.genre || book.themes.length > 0 || book.language || readDate) && (
               <p className="text-sm text-foreground-muted">
                 {[
+                  book.category ? `Category: ${book.category}` : null,
                   book.genre ? `Genre: ${book.genre}` : null,
                   book.themes.length > 0 ? `Themes: ${book.themes.join(", ")}` : null,
                   book.language ? `Language: ${book.language}` : null,

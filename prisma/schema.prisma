@@ -92,6 +92,13 @@ model Book {
   // Set once the genre or themes were set by hand or by the tag import, so
   // the Audiobookshelf sync never fills them again.
   tagsManual       Boolean     @default(false)
+  // One of the owner's own broad categories (Fantasy, Manga, Cooking...;
+  // see CATEGORIES in src/lib/categoryRules.ts), worked out from the genre
+  // and themes with the picks on the Categories page and stored whenever
+  // either changes (src/lib/categories.ts), or set by hand when
+  // categoryManual. Null when nothing points to one yet.
+  category         String?
+  categoryManual   Boolean     @default(false)
   // Tags set by hand, any number, for sorting books into the owner's own
   // groups, first of all whose book it is ("Mine", "Jonathan's", "Shared")
   // (issue #116). Shown as "Tags" in the app; kept apart from genre and
@@ -121,6 +128,7 @@ model Book {
 
   @@index([isbn])
   @@index([duplicateGroupId])
+  @@index([category])
 }
 
 // Persisted output of findDuplicateBookGroups() (src/lib/duplicates.ts),
@@ -711,4 +719,24 @@ model Quote {
 
   @@index([entryId, createdAt])
   @@index([createdAt])
+}
+
+// The category the owner picked for a genre or theme word on the
+// Categories page (see src/lib/categories.ts). A word with no row here uses
+// the category its words suggest (suggestCategory). category is null when
+// the owner said the word decides no category.
+model CategoryRule {
+  // The word's key (lower case, single spaces; see labelKey).
+  key       String   @id
+  label     String
+  category  String?
+  updatedAt DateTime @updatedAt
+}
+
+// Which version of the category rules the stored Book.category values were
+// worked out with. When the code's rules change, every book's category is
+// worked out again once (ensureBookCategories).
+model CategoryState {
+  id           String @id
+  rulesVersion Int
 }

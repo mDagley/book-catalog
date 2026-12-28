@@ -31,6 +31,7 @@ import {
   type ShelfShow,
   type ShelfSort,
 } from "@/lib/bookshelf";
+import { ensureBookCategories } from "@/lib/categories";
 import { listDecorAssets, shelfDecorPool } from "@/lib/decorAssets";
 import { resolveListingCover } from "@/lib/listingCover";
 import { clearDecor, saveDecor, shuffleDecor } from "@/lib/actions/bookshelf";
@@ -228,6 +229,9 @@ export default async function BookshelfPage({
   const show = parseShelfShow(params.show);
   const sort = parseShelfSort(params.sort);
   const requestedPage = parseShelfPage(params.page);
+  // Works out every book's category the first time (or after the rules
+  // change); a single small read otherwise.
+  if (sort === "category") await ensureBookCategories();
 
   const [rows, decor, assets] = await Promise.all([
     prisma.book.findMany({
@@ -242,6 +246,7 @@ export default async function BookshelfPage({
         seriesPosition: true,
         genre: true,
         themes: true,
+        category: true,
         createdAt: true,
         spineImagePath: true,
         spineAspect: true,
@@ -477,7 +482,7 @@ export default async function BookshelfPage({
             <label className="flex items-center gap-2">
               <input type="checkbox" name="labels" defaultChecked={decor.labels} />
               A small label plaque on the shelf&apos;s front edge under each section (each series or author with
-              3 or more books when arranged by author, each top-level genre, letter or month otherwise)
+              3 or more books when arranged by author, each category, top-level genre, letter or month otherwise)
             </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" name="stacks" defaultChecked={decor.stacks} />

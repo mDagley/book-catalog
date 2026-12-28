@@ -1,0 +1,259 @@
+// Categories: the owner's own broad shelves (Fantasy, Manga, Cooking...),
+// set on top of each book's genre and themes, which are often too narrow
+// ("Action & Adventure / Epic / Dragons") to sort a bookshelf by. This file
+// holds the parts that need no database, so forms and tests can use them;
+// the stored side is src/lib/categories.ts.
+//
+// Each genre or theme word ("label") stands for at most one category: the
+// one picked for it on the Categories page, or else the one suggested here
+// from its words. A book's category is then the one its labels point to,
+// settled by these rules when they point to more than one (the owner's
+// picks, Dec 28):
+//   1. Format first: Coloring Books, Manga, Light Novels, Comics and Graphic
+//      Novels win over everything, so a fantasy manga goes to Manga.
+//   2. Classics next, so Dracula goes to Classics, not Horror.
+//   3. Then Fantasy, Sci-fi, Romance, Mystery and Horror, which also win
+//      over Translated Fiction: a translated sci-fi novel goes to Sci-fi.
+//      Romantasy and science fantasy go to Fantasy (a romance with a fantasy
+//      theme too, whichever of the two is its genre).
+//   4. Translated Fiction, for translated books with none of those.
+//   5. The rest (Literary Fiction, Business, Philosophy, Non Fiction, Art,
+//      Cooking, Social Science).
+// Within a step the book's genre comes before its themes. A book whose
+// genre is non-fiction (Business, Philosophy, Non Fiction, Art, Cooking,
+// Social Science) keeps that category unless a theme names a format: a
+// "Fantasy" theme on a book about writing fantasy doesn't make it a novel.
+// A plain Non Fiction genre does give way to a more specific non-fiction
+// theme, so a cookbook filed as "Nonfiction" goes to Cooking.
+// A book set by hand keeps its own category whatever its labels say.
+
+import { tagKey } from "@/lib/tagFields";
+
+export const CATEGORIES = [
+  "Fantasy",
+  "Sci-fi",
+  "Romance",
+  "Mystery",
+  "Horror",
+  "Translated Fiction",
+  "Literary Fiction",
+  "Manga",
+  "Light Novels",
+  "Graphic Novels",
+  "Comics",
+  "Classics",
+  "Business",
+  "Philosophy",
+  "Non Fiction",
+  "Art",
+  "Cooking",
+  "Coloring Books",
+  "Social Science",
+] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+
+// The shelf heading and filter label for books with no category.
+export const NO_CATEGORY_LABEL = "No category yet";
+
+// The filter value for books with no category.
+export const NO_CATEGORY = "__none__";
+
+const CATEGORY_BY_KEY = new Map<string, Category>(CATEGORIES.map((c) => [c.toLowerCase(), c]));
+
+// A category as stored, from any casing ("sci-fi", "SCI-FI"). Also takes a
+// few other ways of writing one, so an upload from a spreadsheet reads back.
+const CATEGORY_ALIASES: Record<string, Category> = {
+  "science fiction": "Sci-fi",
+  "sci fi": "Sci-fi",
+  scifi: "Sci-fi",
+  "non-fiction": "Non Fiction",
+  nonfiction: "Non Fiction",
+  "light novel": "Light Novels",
+  "graphic novel": "Graphic Novels",
+  comic: "Comics",
+  classic: "Classics",
+  "coloring book": "Coloring Books",
+  "colouring books": "Coloring Books",
+  "colouring book": "Coloring Books",
+  "translated": "Translated Fiction",
+  "literary": "Literary Fiction",
+};
+
+export function parseCategory(value: string | null | undefined): Category | null {
+  const key = (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!key) return null;
+  return CATEGORY_BY_KEY.get(key) ?? CATEGORY_ALIASES[key] ?? null;
+}
+
+// A category filter from the URL: a category, NO_CATEGORY, or undefined.
+export function parseCategoryFilterParam(value: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw === undefined) return undefined;
+  if (raw === NO_CATEGORY) return NO_CATEGORY;
+  return parseCategory(raw) ?? undefined;
+}
+
+// The place of each category on the shelf, in the owner's order.
+export function categoryOrder(category: string | null): number {
+  const index = category ? CATEGORIES.indexOf(category as Category) : -1;
+  return index === -1 ? CATEGORIES.length : index;
+}
+
+// ---------- Suggestions from a label's words ----------
+
+// Checked in order: the first rule whose pattern matches a label wins, so
+// the more specific words come first ("science fantasy" before "science",
+// "true crime" before "crime", "comics & graphic novels" before "comics").
+const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
+  // Umbrella labels that name two categories decide nothing on their own;
+  // the book's other labels (or a deeper part of the path) decide.
+  [/\b(science fiction|sci-?fi) (&|and) fantasy\b|\bfantasy (&|and) (science fiction|sci-?fi)\b|\bsff\b|\bmartial arts?\b/, null],
+  [/\bcolou?ring\b/, "Coloring Books"],
+  [/\blight novels?\b/, "Light Novels"],
+  [/\b(manga|manhwa|manhua|shonen|shounen|shojo|shoujo|seinen|josei)\b/, "Manga"],
+  [/\bcomics?\s*(&|and)\s*graphic novels?\b/, "Graphic Novels"],
+  [/\bgraphic (novels?|memoirs?|nonfiction|non-fiction)\b/, "Graphic Novels"],
+  [/\b(comics?|comic books?|superheroe?s?)\b/, "Comics"],
+  [/\bclassics?\b/, "Classics"],
+  [/\b(translated|in translation|translations?)\b/, "Translated Fiction"],
+  [/\b(romantasy|science fantasy|fantasy)\b/, "Fantasy"],
+  [/\b(science fiction|sci-?fi|sf|space opera|cyberpunk|steampunk|dystopian|dystopias?|post-?apocalyptic|apocalyptic|time travel|aliens?|first contact|military science|hard science|warhammer|star wars|star trek|robots?|artificial intelligence)\b/, "Sci-fi"],
+  [/\b(fae|faeries?|fairies|dragons?|epic|sword (and|&) sorcery|magic|wizards?|witches|witchcraft|litrpg|gamelit|cultivation|mythology|myths?|fairy tales?|retellings?|portal)\b/, "Fantasy"],
+  [/\b(horror|ghosts?|gothic|vampires?|zombies?|haunted|occult|monsters?)\b/, "Horror"],
+  [/\btrue crime\b/, "Non Fiction"],
+  [/\b(mystery|mysteries|thrillers?|suspense|crime|detectives?|whodunit|noir|police procedurals?|espionage|spy)\b/, "Mystery"],
+  [/\b(romance|romances|rom-?com|romantic|love stor(y|ies)|chick lit)\b/, "Romance"],
+  [/\bparanormal\b/, "Fantasy"],
+  [/\b(business|management|leadership|entrepreneurs?(hip)?|marketing|careers?|personal finance|finance|investing|money|productivity|sales)\b/, "Business"],
+  [/\b(philosophy|philosophical|stoicism|stoic|ethics|existentialism)\b/, "Philosophy"],
+  [/\b(cook(ing|books?)?|recipes?|baking|culinary|food (&|and) (wine|drink))\b/, "Cooking"],
+  [/\b(social sciences?|sociology|psychology|anthropology|politics|political|economics|linguistics|gender studies|feminism|education|law|criminology|race relations)\b/, "Social Science"],
+  [/\b(arts?|drawing|painting|design|photography|crafts?|illustration|architecture)\b/, "Art"],
+  [/\b(non-?fiction|memoirs?|biograph(y|ies)|autobiograph(y|ies)|history|historical nonfiction|self-help|self help|science|nature|travel|health|religion|spirituality|essays?|journalism|true stor(y|ies)|reference|parenting|sports?)\b/, "Non Fiction"],
+  [/\b(literary|literature|fiction|general fiction|contemporary|historical fiction|women's fiction|short stories|poetry|novels?)\b/, "Literary Fiction"],
+];
+
+function normalizeLabel(label: string): string {
+  return label
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’`]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function suggestForWords(words: string): Category | null {
+  for (const [pattern, category] of SUGGESTION_RULES) {
+    if (pattern.test(words)) return category;
+  }
+  return null;
+}
+
+// The parts of a label that is a path ("Science Fiction & Fantasy / Science
+// Fiction / Space Opera"), most specific (last) first. Audiobookshelf's
+// genres often come this way, and the deepest part says most.
+export function labelParts(label: string): string[] {
+  return label
+    .split(/\s*[/>]\s*/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .reverse();
+}
+
+// The category a label's own words suggest, or null when they suggest none
+// (say "Young Adult" or "Audiobook"). For a path, the most specific part
+// that suggests one decides.
+export function suggestCategory(label: string): Category | null {
+  const parts = labelParts(label);
+  for (const part of parts.length > 1 ? parts : [label]) {
+    const suggested = suggestForWords(normalizeLabel(part));
+    if (suggested) return suggested;
+  }
+  return null;
+}
+
+// ---------- A book's category ----------
+
+// What the Categories page set for each label, by labelKey. null means the
+// owner said that label decides no category.
+export type CategoryRules = ReadonlyMap<string, Category | null>;
+
+// The same key as a genre or theme (see tagKey): case and extra spaces
+// don't matter.
+export const labelKey = tagKey;
+
+// A label's category: the owner's pick for it, or else (for a path) for its
+// most specific part that has one, or else the suggestion.
+export function categoryForLabel(label: string, rules: CategoryRules): Category | null {
+  const whole = labelKey(label);
+  if (rules.has(whole)) return rules.get(whole) ?? null;
+  const parts = labelParts(label);
+  if (parts.length > 1) {
+    for (const part of parts) {
+      const key = labelKey(part);
+      if (rules.has(key)) {
+        const picked = rules.get(key) ?? null;
+        if (picked) return picked;
+      }
+    }
+  }
+  return suggestCategory(label);
+}
+
+const FORMATS: readonly Category[] = ["Coloring Books", "Manga", "Light Novels", "Comics", "Graphic Novels"];
+const GENRE_FICTION: readonly Category[] = ["Fantasy", "Sci-fi", "Romance", "Mystery", "Horror"];
+const NON_FICTION: readonly Category[] = ["Business", "Philosophy", "Non Fiction", "Art", "Cooking", "Social Science"];
+
+// The steps of the rules above, highest first.
+const STEPS: readonly (readonly Category[])[] = [
+  FORMATS,
+  ["Classics"],
+  GENRE_FICTION,
+  ["Translated Fiction"],
+  ["Literary Fiction", ...NON_FICTION],
+];
+
+export interface CategoryInput {
+  genre: string | null;
+  themes: readonly string[];
+}
+
+// The category a book's genre and themes point to, or null when none does.
+export function resolveCategory(book: CategoryInput, rules: CategoryRules): Category | null {
+  const genreCategory = book.genre?.trim() ? categoryForLabel(book.genre, rules) : null;
+  const themeCategories = book.themes
+    .filter((theme) => theme.trim())
+    .map((theme) => categoryForLabel(theme, rules))
+    .filter((c): c is Category => c !== null);
+
+  // A non-fiction genre only gives way to a format, or, when it is the
+  // general Non Fiction, to a more specific non-fiction theme (a cookbook
+  // whose genre is just "Nonfiction" goes to Cooking).
+  if (genreCategory && NON_FICTION.includes(genreCategory)) {
+    const format = FORMATS.find((f) => themeCategories.includes(f));
+    if (format) return format;
+    if (genreCategory === "Non Fiction") {
+      const specific = themeCategories.find((c) => NON_FICTION.includes(c) && c !== "Non Fiction");
+      if (specific) return specific;
+    }
+    return genreCategory;
+  }
+
+  for (const step of STEPS) {
+    // Romantasy goes to Fantasy: a romance with a fantasy theme is Fantasy.
+    if (step === GENRE_FICTION && genreCategory === "Romance" && themeCategories.includes("Fantasy")) {
+      return "Fantasy";
+    }
+    if (genreCategory && step.includes(genreCategory)) return genreCategory;
+    // Themes in this step: the step's own order (so a book that is both
+    // fantasy and romance goes to Fantasy), except in the last step, where
+    // the first theme listed wins.
+    const inStep = themeCategories.filter((c) => step.includes(c));
+    if (inStep.length === 0) continue;
+    if (step === STEPS[STEPS.length - 1]) return inStep[0];
+    return step.find((c) => inStep.includes(c)) ?? inStep[0];
+  }
+  return null;
+}

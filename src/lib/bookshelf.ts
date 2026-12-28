@@ -1,3 +1,4 @@
+import { categoryOrder, NO_CATEGORY_LABEL, parseCategory } from "@/lib/categoryRules";
 import type { ReadStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { stringField } from "@/lib/formData";
@@ -288,7 +289,7 @@ export const BOOKS_PER_PAGE = 120;
 
 
 export type ShelfShow = "all" | "reading" | "read" | "unread" | "favorites";
-export type ShelfSort = "author" | "genre" | "title" | "added";
+export type ShelfSort = "author" | "category" | "genre" | "title" | "added";
 
 export const SHELF_SHOW_OPTIONS: { value: ShelfShow; label: string }[] = [
   { value: "all", label: "All books" },
@@ -300,6 +301,7 @@ export const SHELF_SHOW_OPTIONS: { value: ShelfShow; label: string }[] = [
 
 export const SHELF_SORT_OPTIONS: { value: ShelfSort; label: string }[] = [
   { value: "author", label: "Author (a plaque for each series)" },
+  { value: "category", label: "Category (a plaque for each of your categories)" },
   { value: "genre", label: "Genre (a plaque for each genre)" },
   { value: "title", label: "Title" },
   { value: "added", label: "Newest added first" },
@@ -374,6 +376,8 @@ export interface ShelfBook {
   seriesPosition: number | null;
   genre: string | null;
   themes: string[];
+  // One of the owner's categories (see src/lib/categoryRules.ts), or null.
+  category?: string | null;
   createdAt: Date;
   // The stored cover picture that stands for the book (see
   // resolveListingCover), and the book's spine photo with its shape.
@@ -390,10 +394,16 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
   const keyed = books.map((book) => ({
     book,
     title: titleSortKey(book.title),
-    author: sort === "author" || sort === "genre" ? authorSortKey(book.author) : "",
+    author: sort === "author" || sort === "genre" || sort === "category" ? authorSortKey(book.author) : "",
     // The same grouping key as /series, so "Wings of Fire" and "wings of
     // fire " stand together, in order.
-    series: (sort === "author" || sort === "genre") && book.seriesName ? seriesKey(book.seriesName) : "",
+    series:
+      (sort === "author" || sort === "genre" || sort === "category") && book.seriesName
+        ? seriesKey(book.seriesName)
+        : "",
+    // The owner's categories stand in the order she listed them; books with
+    // no category go last.
+    category: sort === "category" ? categoryOrder(book.category ?? null) : 0,
     // Books with no genre go last. The top level of a genre path
     // ("Action & Adventure" in "Action & Adventure / Epic / Dragons") comes
     // first, so every path under one top level stands together, each path's
@@ -406,6 +416,8 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
   keyed.sort((a, b) => {
     if (sort === "added") return b.book.createdAt.getTime() - a.book.createdAt.getTime() || byTitle(a, b);
     if (sort === "title") return byTitle(a, b);
+    // Category first when arranged by category, then as by author.
+    if (sort === "category" && a.category !== b.category) return a.category - b.category;
     // Genre first when arranged by genre, then as by author.
     if (sort === "genre") {
       const byTop =
@@ -477,6 +489,7 @@ export function genreShelfName(genre: string): string {
 // its place: sections only mark where one group ends and the next begins.
 //   author: each series, or each author's books outside a series, with
 //           small groups gathered into unnamed runs
+//   category: each of the owner's categories ("No category yet" last)
 //   genre:  each top-level genre ("No genre yet" for books without one)
 //   title:  each first letter
 //   added:  each month the books were added
@@ -489,6 +502,10 @@ export function sectionsFor<T extends ShelfBook>(books: readonly T[], sort: Shel
       const series = book.seriesName?.trim();
       key = series ? `series:${seriesKey(series)}` : `author:${authorSortKey(book.author)}`;
       name = series || firstAuthorName(book.author);
+    } else if (sort === "category") {
+      const category = parseCategory(book.category);
+      key = `category:${category ?? ""}`;
+      name = category ?? NO_CATEGORY_LABEL;
     } else if (sort === "genre") {
       const genre = book.genre?.trim() ? genreShelfName(book.genre) : "";
       key = `genre:${genre ? tagKey(genre) : ""}`;
@@ -531,6 +548,11 @@ export function sectionTags(section: ShelfSection<ShelfBook>, sort: ShelfSort): 
     for (const theme of book.themes) if (theme.trim()) tags.add(tagKey(theme));
   }
   if (sort === "genre" && section.name && section.books.some((b) => b.genre?.trim())) {
+    tags.add(tagKey(section.name));
+  }
+  // A category shelf also matches decor by its category's name ("fantasy",
+  // "horror", "manga").
+  if (sort === "category" && section.name && section.books.some((b) => parseCategory(b.category))) {
     tags.add(tagKey(section.name));
   }
   return tags;

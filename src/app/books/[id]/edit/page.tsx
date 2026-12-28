@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatThemes } from "@/lib/tags";
 import { formatShelfTags, listAllShelfTags, shelfTagChoices } from "@/lib/shelfTags";
 import { updateBookShelfTags } from "@/lib/actions/shelfTags";
@@ -23,6 +24,8 @@ import { SavedNotice } from "@/components/SavedNotice";
 import { FrontCoverForm } from "@/components/FrontCoverForm";
 import { frontCoverCopy } from "@/lib/listingCover";
 import { removeBookSpine } from "@/lib/actions/covers";
+import { updateBookCategory } from "@/lib/actions/categories";
+import { CATEGORIES, loadCategoryRules, NO_CATEGORY_LABEL, resolveCategory } from "@/lib/categories";
 
 export default async function EditBookPage({
   params,
@@ -45,7 +48,10 @@ export default async function EditBookPage({
   if (!book) {
     notFound();
   }
-  const allShelfTags = await listAllShelfTags();
+  const [allShelfTags, categoryRules] = await Promise.all([listAllShelfTags(), loadCategoryRules()]);
+  // What the book's genre and themes point to, for the "From its genre"
+  // choice.
+  const autoCategory = resolveCategory(book, categoryRules);
   // The copy whose cover the book shows (issue #142), for the Front cover
   // section; null when the book has no copies to put a cover on.
   const front = frontCoverCopy(book);
@@ -290,6 +296,46 @@ export default async function EditBookPage({
         <p id="themes-hint" className="text-xs text-foreground-muted">
           Themes are separated by commas, for example &quot;found family, enemies to lovers&quot;. A
           genre or theme already used on another book keeps that spelling.
+        </p>
+      </TicketCard>
+
+      {/* The owner's own broad category (see src/lib/categoryRules.ts). */}
+      <TicketCard as="div" className="space-y-2 p-3">
+        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Category</h2>
+        <form action={updateBookCategory.bind(null, book.id)} className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="category" className="text-sm font-medium text-foreground">
+              Category
+            </label>
+            <select
+              id="category"
+              name="category"
+              defaultValue={book.categoryManual ? (book.category ?? "none") : "auto"}
+              aria-describedby="category-hint"
+              className={selectClass}
+            >
+              <option value="auto">From its genre and themes ({autoCategory ?? NO_CATEGORY_LABEL})</option>
+              {CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+              <option value="none">No category</option>
+            </select>
+          </div>
+          <Button type="submit" variant="secondary">
+            Save<span className="sr-only"> category</span>
+          </Button>
+        </form>
+        <p id="category-hint" className="text-xs text-foreground-muted">
+          {book.categoryManual
+            ? "Set by hand, so it stays put whatever the genre says. "
+            : "Worked out from the genre and themes. "}
+          Pick a category to set this book by hand, or change what each genre stands for on the{" "}
+          <Link href="/categories" className="text-link underline">
+            Categories
+          </Link>{" "}
+          page.
         </p>
       </TicketCard>
 
