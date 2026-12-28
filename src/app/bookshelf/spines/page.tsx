@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function SpinePhotosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ added?: string; skipped?: string; tooBig?: string; why?: string; removed?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
   const notice = parseSpinesNotice(params);
@@ -44,14 +44,14 @@ export default async function SpinePhotosPage({
           </p>
           {notice.why.length > 0 && (
             <ul className="mt-1 list-disc pl-5 text-foreground-muted">
-              {notice.why.map((line) => (
-                <li key={line}>{line}</li>
+              {notice.why.map((line, i) => (
+                <li key={i}>{line}</li>
               ))}
             </ul>
           )}
         </div>
       )}
-      {params.removed === "1" && (
+      {(Array.isArray(params.removed) ? params.removed[0] : params.removed) === "1" && (
         <p role="status" className="mb-4 text-sm text-foreground-strong">
           Done. That book shows its colored spine again.
         </p>

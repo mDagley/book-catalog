@@ -139,5 +139,12 @@ describe("the spines page notice", () => {
     expect(notice.skipped).toBe(12);
     expect(notice.why).toHaveLength(10);
     expect(parseSpinesNotice({})).toBeNull();
+    // A parameter given twice uses its first value instead of failing.
+    expect(parseSpinesNotice({ added: ["2", "5"], why: ["a.jpg: too large", "b"] })).toEqual({
+      added: 2,
+      skipped: 0,
+      tooBig: false,
+      why: ["a.jpg: too large"],
+    });
   });
 });

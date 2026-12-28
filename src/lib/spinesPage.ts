@@ -27,7 +27,15 @@ export interface SpinesPageNotice {
   why: string[];
 }
 
-export function parseSpinesNotice(params: { added?: string; skipped?: string; tooBig?: string; why?: string }): SpinesPageNotice | null {
+type Param = string | string[] | undefined;
+
+// The first value of a query parameter given more than once.
+function first(value: Param): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function parseSpinesNotice(raw: { added?: Param; skipped?: Param; tooBig?: Param; why?: Param }): SpinesPageNotice | null {
+  const params = { added: first(raw.added), skipped: first(raw.skipped), tooBig: first(raw.tooBig), why: first(raw.why) };
   if (params.added === undefined) return null;
   const count = (value: string | undefined) => {
     const n = Number.parseInt(value ?? "", 10);
