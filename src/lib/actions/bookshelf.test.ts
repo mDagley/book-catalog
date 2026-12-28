@@ -105,6 +105,15 @@ describe("bookshelf decor actions (database)", () => {
     saved = await prisma.decorAsset.findUniqueOrThrow({ where: { id: asset.id } });
     expect(saved.label).toBe("Lotus candle");
     expect(saved.onShelf).toBe(true);
+    // No size field (a form from before sizes) keeps the size.
+    expect(saved.size).toBe("medium");
+
+    await updateDecorAsset(form({ asset: asset.id, label: "", tags: "", onShelf: "on", size: "large" }));
+    saved = await prisma.decorAsset.findUniqueOrThrow({ where: { id: asset.id } });
+    expect(saved.size).toBe("large");
+    await updateDecorAsset(form({ asset: asset.id, label: "", tags: "", onShelf: "on", size: "enormous" }));
+    saved = await prisma.decorAsset.findUniqueOrThrow({ where: { id: asset.id } });
+    expect(saved.size).toBe("medium");
 
     await deleteDecorAsset(form({ asset: asset.id, source: "mine" }));
     expect(await prisma.decorAsset.count()).toBe(0);

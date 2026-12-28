@@ -27,6 +27,18 @@ export const MAX_DECOR_LABEL = 60;
 export const MAX_DECOR_TAGS = 10;
 export const MAX_DECOR_TAG_LENGTH = 30;
 
+// How big one of the owner's pieces stands on the shelf (issue #148
+// follow-up). Medium is what every piece had before; a new piece starts
+// there. A piece is only ever scaled, never stretched or squashed: it
+// keeps its own shape at every size.
+export const DECOR_SIZES = ["small", "medium", "large"] as const;
+export type DecorSize = (typeof DECOR_SIZES)[number];
+export const DEFAULT_DECOR_SIZE: DecorSize = "medium";
+
+export function parseDecorSize(value: string | undefined): DecorSize {
+  return DECOR_SIZES.find((size) => size === value?.trim().toLowerCase()) ?? DEFAULT_DECOR_SIZE;
+}
+
 // Same shape as a stored cover: a UUID plus png, jpg or webp. Checked
 // before a file name is ever used as a path.
 export const SAFE_DECOR_FILENAME = SAFE_COVER_FILENAME;
@@ -268,7 +280,7 @@ async function pieceNamed(label: string): Promise<{ id: string; filename: string
 // whole upload). A file named like a piece already in the collection
 // replaces that piece's picture instead of adding a second piece: the
 // piece keeps its name, its tags (any new ones from the file name or the
-// upload are added) and whether it is on the shelf. A file that can't be
+// upload are added), its size and whether it is on the shelf. A file that can't be
 // saved is skipped, not fatal.
 export async function importDecorFiles(files: readonly File[], batchTags: string): Promise<DecorImportResult> {
   const extra = parseDecorTags(batchTags);
@@ -326,20 +338,29 @@ export interface DecorAssetRow {
   filename: string;
   tags: string[];
   onShelf: boolean;
+  size: string;
   createdAt: Date;
 }
 
 export async function listDecorAssets(): Promise<DecorAssetRow[]> {
   return prisma.decorAsset.findMany({
-    select: { id: true, label: true, filename: true, tags: true, onShelf: true, createdAt: true },
+    select: { id: true, label: true, filename: true, tags: true, onShelf: true, size: true, createdAt: true },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
   });
 }
 
 export const CUSTOM_DECOR_PREFIX = "custom:";
 
-export function assetDecor(asset: Pick<DecorAssetRow, "id" | "label" | "filename" | "tags">): ShelfDecor {
-  return { id: `${CUSTOM_DECOR_PREFIX}${asset.id}`, label: asset.label, tags: asset.tags, image: asset.filename };
+export function assetDecor(
+  asset: Pick<DecorAssetRow, "id" | "label" | "filename" | "tags"> & { size?: string },
+): ShelfDecor {
+  return {
+    id: `${CUSTOM_DECOR_PREFIX}${asset.id}`,
+    label: asset.label,
+    tags: asset.tags,
+    image: asset.filename,
+    size: parseDecorSize(asset.size),
+  };
 }
 
 export function decorImageSrc(filename: string): string {

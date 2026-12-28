@@ -17,6 +17,7 @@ import {
   listDecorAssets,
   MAX_DECOR_BYTES,
   MAX_DECOR_TAGS,
+  parseDecorSize,
   parseDecorTags,
   saveDecorImage,
   shelfDecorPool,
@@ -43,12 +44,20 @@ function asset(overrides: Partial<DecorAssetRow> & { id: string }): DecorAssetRo
     filename: `${overrides.id}.png`,
     tags: [],
     onShelf: true,
+    size: "medium",
     createdAt: new Date("2026-12-01T00:00:00Z"),
     ...overrides,
   };
 }
 
 describe("decor tags and file names", () => {
+  it("reads a size, falling back to medium", () => {
+    expect(parseDecorSize(" Large ")).toBe("large");
+    expect(parseDecorSize("small")).toBe("small");
+    expect(parseDecorSize("huge")).toBe("medium");
+    expect(parseDecorSize(undefined)).toBe("medium");
+  });
+
   it("cleans tags: lower case, squeezed, no repeats, no over-long ones, at most ten", () => {
     expect(parseDecorTags(" Cozy ,  found   family; cozy\nSPOOKY,,")).toEqual(["cozy", "found family", "spooky"]);
     expect(parseDecorTags("x".repeat(31))).toEqual([]);
@@ -219,6 +228,16 @@ describe("decor pictures and the upload route (files and database)", () => {
     expect(await readdir(decorDir())).toEqual([after.filename]);
     const meta = await sharp(await readFile(path.join(decorDir(), after.filename))).metadata();
     expect([meta.width, meta.height]).toEqual([40, 40]);
+  });
+
+  it("starts a new piece at medium and keeps a piece's size when its picture is replaced", async () => {
+    await importDecorFiles([new File([PNG], "Lamp.png", { type: "image/png" })], "");
+    const [piece] = await listDecorAssets();
+    expect(piece.size).toBe("medium");
+    await prisma.decorAsset.update({ where: { id: piece.id }, data: { size: "small" } });
+    await importDecorFiles([new File([PNG], "Lamp.png", { type: "image/png" })], "");
+    const [after] = await listDecorAssets();
+    expect([after.id, after.size]).toEqual([piece.id, "small"]);
   });
 
   it("replaces the most-tagged copy when the collection already has copies of a name", async () => {

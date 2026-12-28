@@ -349,10 +349,11 @@ export function DecorPicture({
   decor,
   className,
 }: {
-  decor: { id: string; image: string | null };
+  decor: { id: string; image: string | null; size?: string };
   className?: string;
 }) {
   if (decor.image) {
+    const size = decor.size ? ` decor-size-${decor.size}` : "";
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
@@ -361,7 +362,7 @@ export function DecorPicture({
         aria-hidden="true"
         loading="lazy"
         decoding="async"
-        className={`decor-picture ${className ?? ""}`}
+        className={`decor-picture${size} ${className ?? ""}`}
       />
     );
   }
