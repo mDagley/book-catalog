@@ -16,11 +16,8 @@ import {
   sectionOfBooks,
   decorLookOf,
   seriesMark,
-  parseShelfFormat,
   parseShelfPage,
-  parseShelfShow,
   plaqueMaxWidthCss,
-  parseShelfSort,
   SHELF_FINISHES,
   SHELF_FORMAT_OPTIONS,
   SHELF_SHOW_OPTIONS,
@@ -43,7 +40,14 @@ import {
 import { ensureBookCategories } from "@/lib/categories";
 import { listDecorAssets, shelfDecorPool } from "@/lib/decorAssets";
 import { resolveListingCover } from "@/lib/listingCover";
-import { clearDecor, saveDecor, shuffleDecor } from "@/lib/actions/bookshelf";
+import {
+  clearDecor,
+  clearShelfDefault,
+  saveDecor,
+  saveShelfDefault,
+  shuffleDecor,
+} from "@/lib/actions/bookshelf";
+import { getShelfDefaultView, resolveShelfView, shelfDefaultViewLabel } from "@/lib/shelfDefaultView";
 import { DecorPicture } from "@/components/BookshelfDecorArt";
 import { EmptyState } from "@/components/Kawaii";
 import { SavedNotice } from "@/components/SavedNotice";
@@ -274,9 +278,12 @@ export default async function BookshelfPage({
   searchParams: Promise<{ show?: string; format?: string; sort?: string; page?: string; saved?: string }>;
 }) {
   const params = await searchParams;
-  const show = parseShelfShow(params.show);
-  const format = parseShelfFormat(params.format);
-  const sort = parseShelfSort(params.sort);
+  // The view the bookshelf opens on is the owner's saved default (Set as
+  // default), or the built-in one. A filter named in the address wins over
+  // it, so links and the Show these books button work as before.
+  const defaultView = await getShelfDefaultView();
+  const { show, format, sort } = resolveShelfView(params, defaultView.view);
+  const base = defaultView.view;
   const requestedPage = parseShelfPage(params.page);
   // Works out every book's category the first time (or after the rules
   // change); a single small read otherwise. Every arrangement needs them:
@@ -359,7 +366,7 @@ export default async function BookshelfPage({
         .
       </p>
 
-      <form action="/bookshelf" method="get" className="mb-4 flex flex-wrap items-end gap-3 text-sm">
+      <form action="/bookshelf" method="get" className="mb-2 flex flex-wrap items-end gap-3 text-sm">
         <label className="flex flex-col gap-1">
           <span className="font-bold text-foreground-strong">Show</span>
           <select name="show" defaultValue={show} className="rounded-xl border-2 border-perforation bg-surface px-2 py-1">
@@ -394,10 +401,40 @@ export default async function BookshelfPage({
             ))}
           </select>
         </label>
-        <Button type="submit" variant="secondary">
-          Show these books
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="secondary">
+            Show these books
+          </Button>
+          {/* Saves the three choices above as they are set now, without
+              pressing Show these books first. */}
+          <Button type="submit" variant="secondary" formAction={saveShelfDefault}>
+            Set as default
+          </Button>
+        </div>
       </form>
+
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground-muted">
+        {defaultView.saved ? (
+          <>
+            <span>
+              The bookshelf opens on your default: {shelfDefaultViewLabel(defaultView.view)}.
+            </span>
+            <form action={clearShelfDefault}>
+              <input type="hidden" name="show" value={show} />
+              <input type="hidden" name="format" value={format} />
+              <input type="hidden" name="sort" value={sort} />
+              <input type="hidden" name="page" value={page} />
+              <button type="submit" className="text-link underline">
+                Go back to the built-in view
+              </button>
+            </form>
+          </>
+        ) : (
+          <span>
+            Set as default saves these choices, so the bookshelf opens on them on your phone and computer.
+          </span>
+        )}
+      </div>
 
       {books.length === 0 ? (
         <EmptyState>
@@ -482,14 +519,14 @@ export default async function BookshelfPage({
           {pageCount > 1 && (
             <nav aria-label="Shelves" className="mt-3 flex flex-wrap justify-between gap-2 text-sm">
               {page > 1 ? (
-                <Link href={shelfHref({ show, format, sort, page: page - 1 })} className="text-link underline">
+                <Link href={shelfHref({ show, format, sort, page: page - 1, base })} className="text-link underline">
                   Previous shelf
                 </Link>
               ) : (
                 <span />
               )}
               {page < pageCount && (
-                <Link href={shelfHref({ show, format, sort, page: page + 1 })} className="text-link underline">
+                <Link href={shelfHref({ show, format, sort, page: page + 1, base })} className="text-link underline">
                   Next shelf
                 </Link>
               )}

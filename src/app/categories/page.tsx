@@ -107,7 +107,7 @@ export default async function CategoriesPage({
           stands for one category (or none), and a book takes the category they point to. Change what a
           genre stands for below and every book with it moves. To set one book by hand, use the Category
           box on its edit page. The{" "}
-          <Link href="/bookshelf?sort=category" className="text-link underline">
+          <Link href="/bookshelf?show=all&format=any&sort=category" className="text-link underline">
             bookshelf
           </Link>{" "}
           can stand in categories, with a plaque for each.

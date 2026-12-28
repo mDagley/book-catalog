@@ -120,6 +120,9 @@ export const SAVED_MESSAGES = {
   "bookshelf-decor": "Saved. The bookshelf's look was updated.",
   "bookshelf-shuffled": "Saved. The decor and stacks were shuffled into a new arrangement.",
   "bookshelf-cleared": "Saved. All the decor was taken off the shelf. Shuffle the decor brings it back.",
+  "bookshelf-default": "Saved. The bookshelf will open on this view from now on, on your phone and computer.",
+  "bookshelf-default-cleared":
+    "Saved. The bookshelf will open on All books, any format, arranged by author again.",
   // The bookshelf's decor collection (/bookshelf/decor).
   "decor-added": "Saved. The new decor is in your collection and on the shelf.",
   "decor-replaced": "Saved. The new pictures replaced the old ones of the pieces with the same names.",

@@ -1753,18 +1753,23 @@ export function spineLabel(book: Pick<ShelfBook, "title" | "author" | "readStatu
 }
 
 // The href for a shelf view, keeping show/format/sort/page and dropping
-// defaults.
+// any that match the view the bookshelf opens on: `base`, the owner's saved
+// default view, or the built-in one (All books, Any format, by author). A
+// value that differs from the saved default is always kept, even the
+// built-in one, so the link shows the same books.
 export function shelfHref(params: {
   show?: ShelfShow;
   format?: ShelfFormat;
   sort?: ShelfSort;
   page?: number;
   saved?: string;
+  base?: { show: ShelfShow; format: ShelfFormat; sort: ShelfSort };
 }): string {
+  const base = params.base ?? { show: "all", format: "any", sort: "author" };
   const search = new URLSearchParams();
-  if (params.show && params.show !== "all") search.set("show", params.show);
-  if (params.format && params.format !== "any") search.set("format", params.format);
-  if (params.sort && params.sort !== "author") search.set("sort", params.sort);
+  if (params.show && params.show !== base.show) search.set("show", params.show);
+  if (params.format && params.format !== base.format) search.set("format", params.format);
+  if (params.sort && params.sort !== base.sort) search.set("sort", params.sort);
   if (params.page && params.page > 1) search.set("page", String(params.page));
   if (params.saved) search.set("saved", params.saved);
   const query = search.toString();
