@@ -375,6 +375,9 @@ export interface ShelfBook {
   genre: string | null;
   themes: string[];
   createdAt: Date;
+  // The stored cover picture that stands for the book (see
+  // resolveListingCover), so the shelf can show its real cover.
+  coverImagePath?: string | null;
 }
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
@@ -1063,14 +1066,15 @@ export function groupBookends<T>(items: readonly ShelfItem<T>[]): ShelfUnit<T>[]
 }
 
 // About how wide each thing stands on the shelf, in pixels, matching the
-// sizes in globals.css: a spine's own width, a flat stack's longest book,
-// a decor piece's slot. Only used to size plaques.
+// sizes in globals.css: a standing book's cover, a flat stack's longest
+// book, a decor piece's slot. Only used to size plaques.
 export const DECOR_SLOT_WIDTH = 91;
 const ITEM_GAP = 2;
 
 export function itemWidth<T extends { id: string; title: string }>(item: ShelfItem<T>): number {
   switch (item.kind) {
     case "book":
+      // A cover picture and a plain cover take the same box.
       return spineLook(item.book).width;
     case "stack":
       return Math.max(0, ...item.books.map((b) => flatSpineWidth(spineLook(b)))) + 7;
@@ -1117,6 +1121,13 @@ export function shelfUnits<T extends { id: string; title: string }>(items: reado
   });
 }
 
+// A plaque's widest, as CSS. Widths are worked out for a desktop row, and
+// books shrink with the row on a phone, so the cap shrinks with them
+// (decor pieces don't shrink, which only leaves a little more room).
+export function plaqueMaxWidthCss(maxWidth: number): string {
+  return `calc(var(--shelf-cover) * ${Number((maxWidth / SHELF_COVER_ROOM).toFixed(4))})`;
+}
+
 // A React key for one shelf item.
 export function shelfItemKey<T extends { id: string }>(item: ShelfItem<T>): string {
   return item.kind === "book" ? item.book.id : item.key;
@@ -1140,13 +1151,30 @@ export const SPINE_TONES: readonly SpineTone[] = [
 const SPINE_PATTERNS: readonly SpinePattern[] = ["plain", "band", "dots", "stripes"];
 
 export interface SpineLook {
+  // The colors of a book's plain cover (a book with no cover picture) and of
+  // its spine when it lies flat with no cover picture to take a color from.
   tone: SpineTone;
   pattern: SpinePattern;
-  // Percent of the shelf's height.
+  // How tall the book stands, as a percent of the room on a shelf row.
   heightPercent: number;
-  // Pixels.
+  // How wide the book stands face out on a desktop shelf, in pixels.
   width: number;
+  // How thick the book is lying flat in a stack, in pixels.
+  flatHeight: number;
 }
+
+// The room a standing book has on a desktop shelf row, in pixels: the 11rem
+// row less its 0.9rem top padding and the 14px plank (see .bookshelf in
+// globals.css). Books stand face out (not as spines) so they look like
+// their real covers.
+export const SHELF_COVER_ROOM = 148;
+// A book stands in a box as wide as a usual paperback, two thirds of its
+// height, whether it shows its cover picture or a plain cover, so nothing
+// moves when cover pictures load.
+export const COVER_ASPECT = 2 / 3;
+// A book lying flat shows its spine, a little shorter than the book is
+// tall, which leaves room for its title on up to three lines.
+export const FLAT_LENGTH = 0.85;
 
 // A small, stable string hash (FNV-1a), so a book keeps its look from visit
 // to visit without anything being saved.
@@ -1163,16 +1191,43 @@ export function spineLook(book: { id: string; title: string }): SpineLook {
   const hash = hashString(book.id);
   const tone = SPINE_TONES[hash % SPINE_TONES.length];
   const pattern = SPINE_PATTERNS[(hash >>> 4) % SPINE_PATTERNS.length];
-  const heightPercent = 74 + ((hash >>> 8) % 27); // 74 to 100
-  // Longer titles get a slightly thicker spine so more of the title fits.
-  const width = Math.min(46, 28 + Math.floor(book.title.length / 6) + ((hash >>> 16) % 5));
-  return { tone, pattern, heightPercent, width };
+  // Books differ a little in height, as on a real shelf, but stay big
+  // enough that their covers read.
+  const heightPercent = 86 + ((hash >>> 8) % 15); // 86 to 100
+  const width = Math.round((SHELF_COVER_ROOM * heightPercent * COVER_ASPECT) / 100);
+  const flatHeight = 22 + ((hash >>> 16) % 9); // 22 to 30
+  return { tone, pattern, heightPercent, width, flatHeight };
 }
 
-// A book lying flat in a stack is as long as a standing book is tall, in
-// pixels (see the Spine component on /bookshelf).
+// A book lying flat in a stack, in pixels on a desktop shelf (the page
+// sizes it from the row height, so it shrinks with the row on a phone).
 export function flatSpineWidth(look: SpineLook): number {
-  return Math.round(look.heightPercent * 0.95);
+  return Math.round((SHELF_COVER_ROOM * look.heightPercent * FLAT_LENGTH) / 100);
+}
+
+// How many lines a flat book's title takes on its label (about 17
+// characters to a line), so the book is thick enough to show it whole.
+export function flatTitleLines(title: string): 1 | 2 | 3 {
+  const length = title.trim().length;
+  return length <= 16 ? 1 : length <= 34 ? 2 : 3;
+}
+
+// How big a plain cover's title is, so a short title fills the cover and a
+// long one still fits whole: s, m, l, xl or xxl, from biggest to smallest
+// (xxl, for titles over 100 characters, fits about 240 characters; a
+// longer one ends in "..." and shows whole when pointed at). A
+// long word gets a smaller size too, so it fits across the cover instead of
+// breaking in the middle.
+export type CoverTitleSize = "s" | "m" | "l" | "xl" | "xxl";
+const COVER_TITLE_SIZES: readonly CoverTitleSize[] = ["s", "m", "l", "xl", "xxl"];
+
+export function coverTitleSize(title: string): CoverTitleSize {
+  const text = title.trim();
+  const length = text.length;
+  const byLength = length <= 14 ? 0 : length <= 32 ? 1 : length <= 60 ? 2 : length <= 100 ? 3 : 4;
+  const longestWord = Math.max(0, ...text.split(/\s+/).map((word) => word.length));
+  const byWord = longestWord <= 7 ? 0 : longestWord <= 9 ? 1 : longestWord <= 12 ? 2 : 3;
+  return COVER_TITLE_SIZES[Math.max(byLength, byWord)];
 }
 
 // How a spine reads to a screen reader or an agent: the title and author,

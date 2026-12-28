@@ -345,8 +345,10 @@ export default function HelpPage() {
         </h2>
         <p>
           <Link href="/bookshelf" className="text-link underline">/bookshelf</Link> shows catalog books
-          as spines on shelves, 120 to a shelf page, in sections with decor pieces scattered between
-          the books. Each spine is a link named with the book&apos;s title and author, plus
+          standing face out on shelves, 120 to a shelf page, in sections with decor pieces scattered
+          between the books. A book shows its real cover picture (the same one search shows); a book
+          with no cover picture gets a plain cover with its whole title and author written across it.
+          Each book is a link named with the book&apos;s title and author, plus
           &quot;reading now&quot; for a book being read. <strong>Show</strong> picks All books,
           Reading now, Read, Not read yet or Favorites (rated 4½ stars or more); <strong>Arrange
           by</strong> picks Author (by last name, each series in order), Genre, Title or Newest added
@@ -362,7 +364,8 @@ export default function HelpPage() {
           Adventure, with every path under it together); arranged by title or newest added, each
           first letter or month is a section. In sections of 5 or more
           books, two or three books lie flat in a small stack, listed as &quot;Books lying
-          flat&quot;.
+          flat&quot;; a flat book&apos;s spine takes its color from its cover picture, with the title
+          on a label.
         </p>
         <p>
           Under <strong>Decorate the shelf</strong>, pick a <strong>Shelf finish</strong> (including

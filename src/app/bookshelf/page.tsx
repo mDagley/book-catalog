@@ -1,14 +1,17 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import {
   BACKDROP_OPTIONS,
   BOOKS_PER_PAGE,
+  coverTitleSize,
+  flatTitleLines,
   DENSITY_OPTIONS,
-  flatSpineWidth,
   getBookshelfDecor,
   layOutShelf,
   parseShelfPage,
   parseShelfShow,
+  plaqueMaxWidthCss,
   parseShelfSort,
   SHELF_FINISHES,
   SHELF_SHOW_OPTIONS,
@@ -27,10 +30,12 @@ import {
   type ShelfSort,
 } from "@/lib/bookshelf";
 import { listDecorAssets, shelfDecorPool } from "@/lib/decorAssets";
+import { resolveListingCover } from "@/lib/listingCover";
 import { clearDecor, saveDecor, shuffleDecor } from "@/lib/actions/bookshelf";
 import { DecorPicture } from "@/components/BookshelfDecorArt";
 import { EmptyState } from "@/components/Kawaii";
 import { SavedNotice } from "@/components/SavedNotice";
+import { ShelfCoverPicture } from "@/components/ShelfCoverPicture";
 import { Button } from "@/components/ui/Button";
 
 // The decoratable bookshelf (issue #107 and its follow-up): every catalog
@@ -41,26 +46,70 @@ import { Button } from "@/components/ui/Button";
 // shelf only reads books.
 export const dynamic = "force-dynamic";
 
+// One book on the shelf. Standing, it faces out showing its real cover
+// picture; a book with no cover picture gets a plain cover with its whole
+// title and author written across it. Lying flat in a stack it shows its
+// spine, colored from its cover picture, with the title on a label.
 function Spine({ book, flat = false }: { book: ShelfBook; flat?: boolean }) {
   const look = spineLook(book);
   const label = spineLabel(book);
-  // A book lying flat shows its spine sideways: as long as a standing book
-  // is tall, and as thick as it is wide.
-  const style = flat
-    ? { width: `${flatSpineWidth(look)}px`, height: Math.max(16, Math.round(look.width * 0.62)) }
-    : { height: `${look.heightPercent}%`, width: look.width };
+  const cover = book.coverImagePath ? `/api/covers/${encodeURIComponent(book.coverImagePath)}` : null;
+  const ribbon = book.readStatus === "READING" ? <span aria-hidden="true" className="spine-ribbon" /> : null;
+  // The book's height as a share of the row, so books shrink with the row on
+  // a phone. The CSS works out each size from it.
+  const height = { "--book-h": `calc(var(--shelf-cover) * ${look.heightPercent / 100})` } as CSSProperties;
+
+  if (flat) {
+    return (
+      <Link
+        href={`/books/${book.id}`}
+        aria-label={label}
+        title={label}
+        className={`spine spine-flat spine-${look.tone}${cover ? " spine-tinted" : ` spine-${look.pattern}`}`}
+        // Thick enough for the title's lines, which scale with the row.
+        style={{
+          ...height,
+          height: `max(${look.flatHeight}px, calc(var(--book-h) * ${(0.074 * flatTitleLines(book.title)).toFixed(3)} + 6px))`,
+        }}
+      >
+        {cover && (
+          <span aria-hidden="true" className="spine-tint">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={cover} alt="" loading="lazy" decoding="async" />
+          </span>
+        )}
+        {ribbon}
+        <span aria-hidden="true" className="spine-title">
+          {book.title}
+        </span>
+      </Link>
+    );
+  }
+
+  const plain = (
+    <span aria-hidden="true" className={`shelf-book-plain spine-${look.tone} spine-${look.pattern}`}>
+      <span className={`shelf-book-title shelf-book-title-${coverTitleSize(book.title)}`}>{book.title}</span>
+      {book.author && <span className="shelf-book-author">{book.author}</span>}
+    </span>
+  );
   return (
     <Link
       href={`/books/${book.id}`}
       aria-label={label}
       title={label}
-      className={`spine spine-${look.tone} spine-${look.pattern}${flat ? " spine-flat" : ""}`}
-      style={style}
+      className="shelf-book"
+      style={height}
     >
-      {book.readStatus === "READING" && <span aria-hidden="true" className="spine-ribbon" />}
-      <span aria-hidden="true" className="spine-title">
-        {book.title}
+      {/* With a cover picture, the plain cover waits behind it in case the
+          picture can't be loaded. The picture is fitted whole into the
+          book's box over a blurred wash of itself, so a cover of any shape
+          shows uncut and nothing moves when it loads. The face clips the
+          wash; the reading ribbon stays outside it so it can peek out. */}
+      <span className="shelf-book-face">
+        {plain}
+        {cover && <ShelfCoverPicture key={cover} src={cover} />}
       </span>
+      {ribbon}
     </Link>
   );
 }
@@ -82,7 +131,7 @@ function ViewFields({ show, sort, page }: { show: ShelfShow; sort: ShelfSort; pa
 // on the shelf.
 function Plaque({ label }: { label: ShelfPlaque }) {
   return (
-    <span className="shelf-plaque" title={label.name} style={{ maxWidth: label.maxWidth }}>
+    <span className="shelf-plaque" title={label.name} style={{ maxWidth: plaqueMaxWidthCss(label.maxWidth) }}>
       <span className="sr-only">Section: </span>
       {label.name}
     </span>
@@ -137,6 +186,13 @@ function ShelfItemView({ item, label }: { item: ShelfItem<ShelfBook>; label?: Sh
   }
 }
 
+const coverSelect = {
+  where: { coverImagePath: { not: null } },
+  select: { coverImagePath: true },
+  orderBy: { createdAt: "asc" },
+  take: 1,
+} as const;
+
 export default async function BookshelfPage({
   searchParams,
 }: {
@@ -169,7 +225,16 @@ export default async function BookshelfPage({
   const books = sortShelfBooks(rows, sort);
   const pageCount = Math.max(1, Math.ceil(books.length / BOOKS_PER_PAGE));
   const page = Math.min(requestedPage, pageCount);
-  const pageBooks = books.slice((page - 1) * BOOKS_PER_PAGE, page * BOOKS_PER_PAGE);
+  // Cover pictures only for the books on this page: the first of each kind
+  // of copy, picked the way listings pick a book's cover (print, then ebook,
+  // then audiobook).
+  const shownBooks = books.slice((page - 1) * BOOKS_PER_PAGE, page * BOOKS_PER_PAGE);
+  const coverRows = await prisma.book.findMany({
+    where: { id: { in: shownBooks.map((book) => book.id) } },
+    select: { id: true, copies: coverSelect, ebookCopies: coverSelect, audiobookCopies: coverSelect },
+  });
+  const covers = new Map(coverRows.map((row) => [row.id, resolveListingCover(row)]));
+  const pageBooks = shownBooks.map((book) => ({ ...book, coverImagePath: covers.get(book.id) ?? null }));
   const pool = shelfDecorPool(decor, assets);
   const items = layOutShelf(pageBooks, pool, {
     sort,
@@ -193,8 +258,8 @@ export default async function BookshelfPage({
       <SavedNotice code={params.saved} />
 
       <p className="mb-3 text-sm text-foreground-muted">
-        Your catalog on a cozy shelf, in sections with a little plaque for each. Press a spine to open
-        that book. A pink ribbon marks a book you&apos;re reading now. Change the shelf&apos;s finish,
+        Your catalog on a cozy shelf, in sections with a little plaque for each. Press a book to open
+        it. A pink ribbon marks a book you&apos;re reading now. Change the shelf&apos;s finish,
         backdrop and how much decor with <strong>Decorate the shelf</strong> below, and add your own
         decor pictures in your{" "}
         <Link href="/bookshelf/decor" className="text-link underline">
