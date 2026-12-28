@@ -356,7 +356,10 @@ export default function HelpPage() {
           at a time; a photo wider than tall is turned upright, and a new photo replaces the old one.
           Each book is a link named with the book&apos;s title and author, plus
           &quot;reading now&quot; for a book being read. <strong>Show</strong> picks All books,
-          Reading now, Read, Not read yet or Favorites (rated 4½ stars or more); <strong>Arrange
+          Reading now, Read, Not read yet or Favorites (rated 4½ stars or more); <strong>Format</strong>{" "}
+          narrows the shelf to books with a copy of one kind (Print of any kind, Hardcover, Paperback,
+          Mass market paperback, Ebook or Audiobook), and a book with several copies shows when any of
+          them matches; <strong>Arrange
           by</strong> picks Author (by last name, each series in order), Genre, Title or Newest added
           first. Press <strong>Show these books</strong> to apply them. The shelf only reads books.
         </p>

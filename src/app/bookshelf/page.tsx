@@ -8,24 +8,29 @@ import {
   bookShape,
   coverTitleSize,
   flatTitleLines,
+  formatWhere,
   DENSITY_OPTIONS,
   getBookshelfDecor,
   layOutShelf,
+  parseShelfFormat,
   parseShelfPage,
   parseShelfShow,
   plaqueMaxWidthCss,
   parseShelfSort,
   SHELF_FINISHES,
+  SHELF_FORMAT_OPTIONS,
   SHELF_SHOW_OPTIONS,
   SHELF_SORT_OPTIONS,
   shelfHref,
   shelfItemKey,
   shelfUnits,
+  shelfViewLabel,
   showWhere,
   sortShelfBooks,
   spineLabel,
   spineLook,
   type ShelfBook,
+  type ShelfFormat,
   type ShelfItem,
   type ShelfPlaque,
   type ShelfShow,
@@ -140,12 +145,23 @@ function Spine({ book, flat = false }: { book: ShelfBook; flat?: boolean }) {
   );
 }
 
-// Show, sort and page ride along with every Decorate button, so saving
-// brings the owner back to the same shelf.
-function ViewFields({ show, sort, page }: { show: ShelfShow; sort: ShelfSort; page: number }) {
+// Show, format, sort and page ride along with every Decorate button, so
+// saving brings the owner back to the same shelf.
+function ViewFields({
+  show,
+  format,
+  sort,
+  page,
+}: {
+  show: ShelfShow;
+  format: ShelfFormat;
+  sort: ShelfSort;
+  page: number;
+}) {
   return (
     <>
       <input type="hidden" name="show" value={show} />
+      <input type="hidden" name="format" value={format} />
       <input type="hidden" name="sort" value={sort} />
       <input type="hidden" name="page" value={page} />
     </>
@@ -222,16 +238,17 @@ const coverSelect = {
 export default async function BookshelfPage({
   searchParams,
 }: {
-  searchParams: Promise<{ show?: string; sort?: string; page?: string; saved?: string }>;
+  searchParams: Promise<{ show?: string; format?: string; sort?: string; page?: string; saved?: string }>;
 }) {
   const params = await searchParams;
   const show = parseShelfShow(params.show);
+  const format = parseShelfFormat(params.format);
   const sort = parseShelfSort(params.sort);
   const requestedPage = parseShelfPage(params.page);
 
   const [rows, decor, assets] = await Promise.all([
     prisma.book.findMany({
-      where: showWhere(show),
+      where: { AND: [showWhere(show), formatWhere(format)] },
       select: {
         id: true,
         title: true,
@@ -272,7 +289,7 @@ export default async function BookshelfPage({
     labels: decor.labels,
     stacks: decor.stacks,
   });
-  const showLabel = SHELF_SHOW_OPTIONS.find((o) => o.value === show)?.label ?? "All books";
+  const viewLabel = shelfViewLabel(show, format);
 
   return (
     <main className="mx-auto w-full max-w-6xl min-w-0 p-4">
@@ -313,6 +330,20 @@ export default async function BookshelfPage({
           </select>
         </label>
         <label className="flex flex-col gap-1">
+          <span className="font-bold text-foreground-strong">Format</span>
+          <select
+            name="format"
+            defaultValue={format}
+            className="rounded-xl border-2 border-perforation bg-surface px-2 py-1"
+          >
+            {SHELF_FORMAT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
           <span className="font-bold text-foreground-strong">Arrange by</span>
           <select name="sort" defaultValue={sort} className="rounded-xl border-2 border-perforation bg-surface px-2 py-1">
             {SHELF_SORT_OPTIONS.map((option) => (
@@ -329,14 +360,14 @@ export default async function BookshelfPage({
 
       {books.length === 0 ? (
         <EmptyState>
-          {show === "all"
+          {show === "all" && format === "any"
             ? "No books in your catalog yet, so the shelf is empty."
-            : `No books to show for ${showLabel}.`}
+            : `No books to show for ${viewLabel}.`}
         </EmptyState>
       ) : (
         <>
           <p className="mb-2 text-sm text-foreground">
-            {showLabel}: {books.length} {books.length === 1 ? "book" : "books"}
+            {viewLabel}: {books.length} {books.length === 1 ? "book" : "books"}
             {pageCount > 1 && `, shelf ${page} of ${pageCount}`}.
           </p>
           <div className={`shelf-backdrop shelf-backdrop-${decor.backdrop}`}>
@@ -383,14 +414,14 @@ export default async function BookshelfPage({
           {pageCount > 1 && (
             <nav aria-label="Shelves" className="mt-3 flex flex-wrap justify-between gap-2 text-sm">
               {page > 1 ? (
-                <Link href={shelfHref({ show, sort, page: page - 1 })} className="text-link underline">
+                <Link href={shelfHref({ show, format, sort, page: page - 1 })} className="text-link underline">
                   Previous shelf
                 </Link>
               ) : (
                 <span />
               )}
               {page < pageCount && (
-                <Link href={shelfHref({ show, sort, page: page + 1 })} className="text-link underline">
+                <Link href={shelfHref({ show, format, sort, page: page + 1 })} className="text-link underline">
                   Next shelf
                 </Link>
               )}
@@ -428,7 +459,7 @@ export default async function BookshelfPage({
           action={saveDecor}
           className="mt-4 space-y-4 text-sm"
         >
-          <ViewFields show={show} sort={sort} page={page} />
+          <ViewFields show={show} format={format} sort={sort} page={page} />
           <fieldset>
             <legend className="mb-1 font-bold text-foreground-strong">Shelf finish</legend>
             <div className="flex flex-wrap gap-4">
@@ -489,13 +520,13 @@ export default async function BookshelfPage({
 
         <div className="mt-4 flex flex-wrap gap-3">
           <form action={shuffleDecor}>
-            <ViewFields show={show} sort={sort} page={page} />
+            <ViewFields show={show} format={format} sort={sort} page={page} />
             <Button type="submit" variant="secondary">
               Shuffle the decor
             </Button>
           </form>
           <form action={clearDecor}>
-            <ViewFields show={show} sort={sort} page={page} />
+            <ViewFields show={show} format={format} sort={sort} page={page} />
             <Button type="submit" variant="secondary">
               Take all decor off
             </Button>
