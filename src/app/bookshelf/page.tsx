@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   BACKDROP_OPTIONS,
   BOOKS_PER_PAGE,
+  bookendGroupParts,
   bookShape,
   coverTitleSize,
   flatTitleLines,
@@ -344,13 +345,31 @@ export default async function BookshelfPage({
                 {shelfUnits(items).map((unit) =>
                   unit.kind === "bookend-group" ? (
                     // A run held up by bookends stays together on one
-                    // row. role none keeps the shelf one flat list for
-                    // screen readers.
+                    // row, and each bookend is held to the book beside it
+                    // even where a narrow shelf lets the run wrap. role
+                    // none keeps the shelf one flat list for screen readers.
                     <li key={unit.key} role="none" className="shelf-bookend-group">
                       <ul role="none">
-                        {unit.items.map((item, i) => (
-                          <ShelfItemView key={shelfItemKey(item)} item={item} label={i === 0 ? unit.label : undefined} />
-                        ))}
+                        {bookendGroupParts(unit.items).map((part) => {
+                          const views = part.items.map((item) => (
+                            <ShelfItemView
+                              key={shelfItemKey(item)}
+                              item={item}
+                              label={item === unit.items[0] ? unit.label : undefined}
+                            />
+                          ));
+                          return part.hold ? (
+                            <li
+                              key={`hold-${shelfItemKey(part.items[0])}`}
+                              role="none"
+                              className={`shelf-bookend-hold shelf-bookend-hold-${part.hold}`}
+                            >
+                              <ul role="none">{views}</ul>
+                            </li>
+                          ) : (
+                            views
+                          );
+                        })}
                       </ul>
                     </li>
                   ) : (

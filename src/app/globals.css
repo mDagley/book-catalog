@@ -418,7 +418,9 @@
    book is at most 99px wide on a desktop row, so the widest run (five books
    and two bookends) needs about 44rem; on a shelf narrower than 46rem the
    group gives way to the row instead, so a run can never be cut off at the
-   shelf's edge. */
+   shelf's edge. Even then each bookend is held to the book beside it (a
+   .shelf-bookend-hold), so a left bookend is never the last thing on a row
+   and a right bookend never the first. */
 .shelf-bookend-left {
   padding-right: 0;
 }
@@ -434,10 +436,25 @@
   align-items: flex-end;
   column-gap: 2px;
 }
+.shelf-bookend-hold > ul {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  column-gap: 2px;
+}
 @container (max-width: 46rem) {
   .shelf-bookend-group,
   .shelf-bookend-group > ul {
     display: contents;
+  }
+  /* The group's space on either side moves to its bookends. */
+  .shelf-bookend-hold-start,
+  .shelf-bookend-hold-both {
+    margin-left: 0.4rem;
+  }
+  .shelf-bookend-hold-end,
+  .shelf-bookend-hold-both {
+    margin-right: 0.4rem;
   }
 }
 /* The owner's own decor pictures: kept whole, never taller than the
