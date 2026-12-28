@@ -386,7 +386,7 @@ export default function HelpPage() {
           any section. Bookends are the exception: a piece tagged bookend (or with bookend in its
           name) never goes into a gap. It holds up a short run of 3 to 5 books at the start of a
           section of 3 or more books, right against the books, and the run and its bookends stay
-          together on one row (on a narrow phone screen they may wrap). A piece with left or right in its name or tags (&quot;Hand bookend
+          together on one row (on a narrow phone screen the books in the middle may wrap, but a left bookend always has books to its right and a right bookend books to its left, never alone at a row&apos;s end). A piece with left or right in its name or tags (&quot;Hand bookend
           left&quot; and &quot;Hand bookend right&quot;, or the tags bookend-left and bookend-right)
           stands at that end, and a left and right piece with the same name pair up around one
           run. A bookend with no side stands alone at one end. Each set of bookends holds up one

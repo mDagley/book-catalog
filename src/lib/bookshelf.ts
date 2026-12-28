@@ -1067,6 +1067,52 @@ export function groupBookends<T>(items: readonly ShelfItem<T>[]): ShelfUnit<T>[]
   return units;
 }
 
+// A bookend group as the page draws it, in parts. A hold is a bookend and
+// the book beside it, drawn as one piece that never wraps apart, so a left
+// bookend always has a book after it on its row and is never the last thing
+// on a row, and a right bookend always has a book before it and is never the
+// first thing on a row. The books between the holds are loose: on a shelf
+// too narrow for the whole run (a phone), the group gives way to the row and
+// those books may wrap, but the bookends stay with their books.
+export interface BookendGroupPart<T> {
+  hold: "start" | "end" | "both" | null;
+  items: ShelfItem<T>[];
+}
+
+export function bookendGroupParts<T>(items: readonly ShelfItem<T>[]): BookendGroupPart<T>[] {
+  const isEnd = (item: ShelfItem<T> | undefined, side: BookendSide) =>
+    item?.kind === "decor" && item.bookend === side;
+  const last = items.length - 1;
+  // Where the start hold ends (exclusive): just after the left bookend's
+  // first book. Where the end hold starts: at the right bookend's last book.
+  let headEnd = 0;
+  if (isEnd(items[0], "left")) {
+    const first = items.findIndex((item, i) => i > 0 && holdsBooks(item));
+    if (first < 0) return [{ hold: "both", items: [...items] }];
+    headEnd = first + 1;
+  }
+  let tailStart = items.length;
+  if (last > 0 && isEnd(items[last], "right")) {
+    let book = -1;
+    for (let i = last - 1; i >= 0; i--) {
+      if (holdsBooks(items[i])) {
+        book = i;
+        break;
+      }
+    }
+    if (book < 0) return [{ hold: "both", items: [...items] }];
+    tailStart = book;
+  }
+  // One book held from both sides (or holds that would share a book): the
+  // bookends and that book are one piece.
+  if (tailStart < headEnd) return [{ hold: "both", items: [...items] }];
+  const parts: BookendGroupPart<T>[] = [];
+  if (headEnd > 0) parts.push({ hold: "start", items: items.slice(0, headEnd) });
+  if (tailStart > headEnd) parts.push({ hold: null, items: items.slice(headEnd, tailStart) });
+  if (tailStart < items.length) parts.push({ hold: "end", items: items.slice(tailStart) });
+  return parts;
+}
+
 // About how wide each thing stands on the shelf, in pixels, matching the
 // sizes in globals.css: a standing book's cover, a flat stack's longest
 // book, a decor piece's slot. Only used to size plaques.

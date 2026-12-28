@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import {
   assignBookends,
   authorSortKey,
+  bookendGroupParts,
   bookendPairKey,
   bookendRunLength,
   bookendSets,
@@ -683,6 +684,68 @@ describe("bookends", () => {
     ]);
     expect(units).toHaveLength(1);
     expect(units[0].kind === "bookend-group" && units[0].items).toHaveLength(3);
+  });
+  it("holds each bookend to the book beside it, so a wrap never leaves one alone at a row's end", () => {
+    // Every part that can stand at the start or end of a row: a left bookend
+    // must have a book after it inside the same part, a right bookend a book
+    // before it.
+    const check = (items: ShelfItem<ShelfBook>[]) => {
+      const parts = bookendGroupParts(items);
+      expect(parts.flatMap((part) => part.items)).toEqual(items);
+      for (const part of parts) {
+        part.items.forEach((item, i) => {
+          if (item.kind !== "decor" || !item.bookend) return;
+          expect(part.hold).not.toBeNull();
+          const books = (from: number, to: number) =>
+            part.items.slice(from, to).some((other) => other.kind === "book" || other.kind === "stack");
+          if (item.bookend === "left") expect(books(i + 1, part.items.length)).toBe(true);
+          else expect(books(0, i)).toBe(true);
+        });
+        // A loose part (books that may wrap) never holds a bookend.
+        if (part.hold === null) expect(part.items.every((item) => item.kind !== "decor" || !item.bookend)).toBe(true);
+      }
+      return parts;
+    };
+    const either = custom("skull", ["bookend"], "Skull bookend");
+    const onlyLeft = custom("cat-l", ["bookend-left"], "Cat bookend left");
+    const onlyRight = custom("owl-r", ["bookend-right"], "Owl bookend right");
+    for (const pool of [[handLeft, handRight], [either], [onlyLeft], [onlyRight], [handLeft, handRight, either, onlyLeft]]) {
+      for (let seed = 1; seed <= 15; seed++) {
+        for (const count of [3, 4, 5, 6, 9, 40]) {
+          const items = layOutShelf(shelf(count), [...DECOR_PIECES.map(builtInDecor), ...pool], {
+            ...OPTIONS,
+            density: "lots",
+            seed,
+          });
+          for (const unit of groupBookends(items)) {
+            if (unit.kind === "bookend-group") check(unit.items);
+          }
+        }
+      }
+    }
+    // A full run: the left bookend with the first book, the right bookend
+    // with the last, the books between loose.
+    const books = ["a", "b", "c", "d", "e"].map((id) => book({ id, title: id }));
+    const run: ShelfItem<ShelfBook>[] = [
+      { kind: "decor", key: "l", decor: handLeft, bookend: "left", run: "r" },
+      ...books.map((b) => ({ kind: "book" as const, book: b, run: "r" })),
+      { kind: "decor", key: "r", decor: handRight, bookend: "right", run: "r" },
+    ];
+    expect(check(run).map((part) => [part.hold, part.items.length])).toEqual([
+      ["start", 2],
+      [null, 3],
+      ["end", 2],
+    ]);
+    // Two books: each bookend holds its own book, nothing loose.
+    expect(check([run[0], run[1], run[2], run[6]]).map((part) => part.hold)).toEqual(["start", "end"]);
+    // One book held from both sides: one piece.
+    expect(check([run[0], run[1], run[6]]).map((part) => part.hold)).toEqual(["both"]);
+    // Only one bookend.
+    expect(check(run.slice(0, 6)).map((part) => part.hold)).toEqual(["start", null]);
+    expect(check(run.slice(1)).map((part) => part.hold)).toEqual([null, "end"]);
+    // A bookend with a flat stack beside it holds the stack.
+    const stack: ShelfItem<ShelfBook> = { kind: "stack", key: "s", books: books.slice(0, 2) };
+    expect(check([run[0], stack, run[6]]).map((part) => part.hold)).toEqual(["both"]);
   });
   it("leaves a shelf with no bookends as it was", () => {
     const pool = DECOR_PIECES.map(builtInDecor);
