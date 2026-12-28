@@ -1,3 +1,4 @@
+import { ensureBookCategories, parseCategoryFilterParam } from "@/lib/categories";
 import Link from "next/link";
 import {
   searchCatalog,
@@ -35,6 +36,8 @@ export default async function BulkTagBooksPage({ searchParams }: { searchParams:
   const params = await searchParams;
   const shelfTagOptions = await listShelfTagOptions("catalog");
   const sortBy = parseSortParam(first(params.sort));
+  const category = parseCategoryFilterParam(params.category);
+  if (category) await ensureBookCategories();
   const letterField: "title" | "author" = sortBy === "author" ? "author" : "title";
   const letter = sortBy === "title" || sortBy === "author" ? parseStartsWithLetter(first(params.startsWith)) : undefined;
   const options = {
@@ -47,6 +50,7 @@ export default async function BulkTagBooksPage({ searchParams }: { searchParams:
     theme: parseTagFilterParam(params.theme),
     shelfTag: resolveShelfTagFilter(parseShelfTagFilterParam(params.tag), shelfTagOptions),
     notShelfTag: resolveShelfTagFilter(parseShelfTagFilterParam(params.notTag, { allowNone: false }), shelfTagOptions),
+    category,
     browseAll: true,
     sortBy,
     ...(letter ? { startsWith: { letter, field: letterField } } : {}),

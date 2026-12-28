@@ -59,6 +59,13 @@ function ReportView({ mode, report }: { mode: "preview" | "apply"; report: Categ
           </li>
         ))}
       </RowList>
+      <RowList title="Changed by someone else while uploading, left as they are" count={report.changedMeanwhile.length} open>
+        {report.changedMeanwhile.map((r) => (
+          <li key={r.line}>
+            Line {r.line}: {r.id}
+          </li>
+        ))}
+      </RowList>
       <RowList title="Repeated in this file, skipped" count={report.repeated.length}>
         {report.repeated.map((r) => (
           <li key={r.line}>

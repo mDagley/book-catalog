@@ -6,6 +6,8 @@ import {
   NO_CATEGORY,
   parseCategory,
   parseCategoryFilterParam,
+  categoryLabel,
+  resolveCategories,
   resolveCategory,
   suggestCategory,
   type Category,
@@ -14,7 +16,7 @@ import {
 const none = new Map<string, Category | null>();
 
 describe("the owner's categories", () => {
-  it("are her 19, in her order", () => {
+  it("are her 19 plus the 6 from issue #152, in her order", () => {
     expect(CATEGORIES).toEqual([
       "Fantasy",
       "Sci-fi",
@@ -23,8 +25,11 @@ describe("the owner's categories", () => {
       "Horror",
       "Translated Fiction",
       "Literary Fiction",
+      "Historical Fiction",
       "Manga",
       "Light Novels",
+      "Young Adult",
+      "Children's",
       "Graphic Novels",
       "Comics",
       "Classics",
@@ -35,11 +40,14 @@ describe("the owner's categories", () => {
       "Cooking",
       "Coloring Books",
       "Social Science",
+      "Humor",
+      "Poetry",
+      "Religion & Spirituality",
     ]);
     expect(categoryOrder("Fantasy")).toBe(0);
-    expect(categoryOrder("Social Science")).toBe(18);
-    expect(categoryOrder(null)).toBe(19);
-    expect(categoryOrder("Westerns")).toBe(19);
+    expect(categoryOrder("Religion & Spirituality")).toBe(24);
+    expect(categoryOrder(null)).toBe(25);
+    expect(categoryOrder("Westerns")).toBe(25);
   });
 
   it("reads a category in any casing and a few other spellings", () => {
@@ -79,7 +87,28 @@ describe("suggestions from a genre or theme's words", () => {
     ["Literature in Translation", "Translated Fiction"],
     ["Literary Fiction", "Literary Fiction"],
     ["Fiction", "Literary Fiction"],
-    ["Historical Fiction", "Literary Fiction"],
+    ["Historical Fiction", "Historical Fiction"],
+    ["Historical Romance", "Romance"],
+    ["Historical Mystery", "Mystery"],
+    ["Historical Nonfiction", "Non Fiction"],
+    ["Young Adult", "Young Adult"],
+    ["Teen & Young Adult", "Young Adult"],
+    ["Young Adult Fiction", "Young Adult"],
+    ["Juvenile Fiction", "Children's"],
+    ["Kids & Young Adults", "Children's"],
+    ["Children's Audiobooks", "Children's"],
+    ["Middle Grade", "Children's"],
+    ["Comedy & Humor", "Humor"],
+    ["Humorous Fantasy", "Fantasy"],
+    ["Romantic Comedy", "Romance"],
+    ["Poetry", "Poetry"],
+    ["Religion & Spirituality", "Religion & Spirituality"],
+    ["Christianity", "Religion & Spirituality"],
+    ["Christian Living", "Religion & Spirituality"],
+    ["Spiritual Growth", "Religion & Spirituality"],
+    ["Christian Romance", "Romance"],
+    ["Translated Science Fiction", "Sci-fi"],
+    ["Translated Fantasy", "Fantasy"],
     ["Manga", "Manga"],
     ["Shojo", "Manga"],
     ["Light Novel", "Light Novels"],
@@ -113,7 +142,7 @@ describe("suggestions from a genre or theme's words", () => {
   });
 
   it("suggests nothing for words that name no category", () => {
-    expect(suggestCategory("Young Adult")).toBeNull();
+    expect(suggestCategory("Adult")).toBeNull();
     expect(suggestCategory("Audiobook")).toBeNull();
     expect(suggestCategory("found family")).toBeNull();
     expect(suggestCategory("Martial Arts")).toBeNull();
@@ -135,7 +164,7 @@ describe("suggestions from a genre or theme's words", () => {
     expect(suggestCategory("Science Fiction & Fantasy / Science Fiction / Space Opera")).toBe("Sci-fi");
     expect(suggestCategory("Action & Adventure / Epic / Dragons")).toBe("Fantasy");
     expect(suggestCategory("Comics & Graphic Novels / Manga")).toBe("Manga");
-    expect(suggestCategory("Science Fiction & Fantasy / Young Adult")).toBeNull();
+    expect(suggestCategory("Science Fiction & Fantasy / Audiobook")).toBeNull();
   });
 });
 
@@ -203,7 +232,7 @@ describe("a book's category when it fits two", () => {
 
   it("lets a genre-fiction theme win over a literary or empty genre", () => {
     expect(cat("Fiction", ["Thriller"])).toBe("Mystery");
-    expect(cat("Young Adult", ["Dystopian"])).toBe("Sci-fi");
+    expect(cat("Adult", ["Dystopian"])).toBe("Sci-fi");
     expect(cat(null, ["Space Opera"])).toBe("Sci-fi");
     expect(cat("Science Fiction & Fantasy", ["Science Fiction", "Space Opera"])).toBe("Sci-fi");
   });
@@ -220,23 +249,116 @@ describe("a book's category when it fits two", () => {
 
   it("takes the genre first among the rest, then the first theme", () => {
     expect(cat("Psychology", ["History"])).toBe("Social Science");
-    expect(cat("Young Adult", ["Cookbooks", "Art"])).toBe("Cooking");
+    expect(cat("Adult", ["Cookbooks", "Art"])).toBe("Cooking");
     expect(cat("Literary Fiction", ["History"])).toBe("Literary Fiction");
   });
 
   it("has none when nothing points to one", () => {
     expect(cat(null)).toBeNull();
-    expect(cat("Young Adult", ["found family"])).toBeNull();
+    expect(cat("Adult", ["found family"])).toBeNull();
     expect(cat("  ", [" "])).toBeNull();
   });
 
   it("follows the owner's picks", () => {
     const rules = new Map<string, Category | null>([
-      ["young adult", "Literary Fiction"],
+      ["adult", "Literary Fiction"],
       ["fantasy", null],
     ]);
-    expect(cat("Young Adult", ["found family"], rules)).toBe("Literary Fiction");
+    expect(cat("Adult", ["found family"], rules)).toBe("Literary Fiction");
     expect(cat("Fantasy", [], rules)).toBeNull();
-    expect(cat("Fantasy", ["Young Adult"], rules)).toBe("Literary Fiction");
+    expect(cat("Fantasy", ["Adult"], rules)).toBe("Literary Fiction");
+  });
+});
+
+describe("Children's and Young Adult (issue #152)", () => {
+  const both = (genre: string | null, themes: string[] = [], youngAdult = true) =>
+    resolveCategories({ genre, themes }, none, { youngAdult });
+
+  it("puts a children's book on Children's, after formats", () => {
+    expect(both("Juvenile Fiction", ["Fantasy"])).toEqual({ category: "Children's", subcategory: null });
+    expect(both("Fantasy", ["Middle Grade"]).category).toBe("Children's");
+    expect(both("Juvenile Fiction / Comics & Graphic Novels / Fantasy").category).toBe("Graphic Novels");
+    // A non-fiction genre keeps its place against an age theme.
+    expect(both("Nonfiction", ["Children's Books"]).category).toBe("Non Fiction");
+    expect(both("Parenting", ["Teens"]).category).toBe("Non Fiction");
+    expect(suggestCategory("Parenting / Teens")).toBe("Non Fiction");
+  });
+
+  it("puts a YA book on Young Adult, with its own category inside", () => {
+    expect(both("Young Adult", ["Fantasy"])).toEqual({ category: "Young Adult", subcategory: "Fantasy" });
+    expect(both("Fantasy", ["Teen & Young Adult"])).toEqual({ category: "Young Adult", subcategory: "Fantasy" });
+    expect(both("Teen & Young Adult / Science Fiction")).toEqual({ category: "Young Adult", subcategory: "Sci-fi" });
+    expect(both("Young Adult", ["Romance", "Fantasy"])).toEqual({ category: "Young Adult", subcategory: "Fantasy" });
+    expect(both("Young Adult")).toEqual({ category: "Young Adult", subcategory: null });
+    expect(both("Young Adult", ["Manga"])).toEqual({ category: "Manga", subcategory: null });
+    expect(both("Classics", ["Young Adult"])).toEqual({ category: "Young Adult", subcategory: "Classics" });
+  });
+
+  it("reads a one-phrase YA genre like Young Adult Fantasy", () => {
+    expect(both("Young Adult Fantasy")).toEqual({ category: "Young Adult", subcategory: "Fantasy" });
+    expect(both("YA Science Fiction")).toEqual({ category: "Young Adult", subcategory: "Sci-fi" });
+    expect(both("Young Adult Fantasy", [], false)).toEqual({ category: "Fantasy", subcategory: null });
+    expect(both("Fiction / Young Adult Romance", [], false)).toEqual({ category: "Romance", subcategory: null });
+  });
+
+  it("sends YA books to their own categories when Young Adult is switched off", () => {
+    expect(both("Young Adult", ["Fantasy"], false)).toEqual({ category: "Fantasy", subcategory: null });
+    expect(both("Teen & Young Adult / Science Fiction", [], false)).toEqual({ category: "Sci-fi", subcategory: null });
+    expect(both("Young Adult", [], false)).toEqual({ category: null, subcategory: null });
+    expect(both("Juvenile Fiction", [], false).category).toBe("Children's");
+  });
+
+  it("lets a bare Historical under another part keep that part", () => {
+    expect(suggestCategory("Romance / Historical")).toBe("Romance");
+    expect(suggestCategory("Biographies & Memoirs / Historical")).toBe("Non Fiction");
+    expect(suggestCategory("Fiction / Historical")).toBe("Historical Fiction");
+    expect(suggestCategory("Historical")).toBe("Historical Fiction");
+    expect(suggestCategory("Historical Biography")).toBe("Non Fiction");
+    expect(suggestCategory("Historical Literary Fiction")).toBe("Historical Fiction");
+  });
+
+  it("never puts Children's inside Young Adult", () => {
+    // The genre comes first among the ages; the one inside Young Adult is
+    // never an age.
+    // ("Juvenile Fiction" with the ages left out reads as plain fiction.)
+    expect(both("Young Adult", ["Juvenile Fiction"])).toEqual({ category: "Young Adult", subcategory: "Literary Fiction" });
+    expect(both("Young Adult", ["Middle Grade", "Fantasy"])).toEqual({ category: "Young Adult", subcategory: "Fantasy" });
+    expect(both("Fantasy", ["Middle Grade", "Young Adult"]).category).toBe("Children's");
+  });
+
+  it("reads Historical Fiction with the genre fiction, Classics first", () => {
+    expect(both("Historical Fiction", ["Romance"]).category).toBe("Historical Fiction");
+    expect(both("Romance", ["Historical"]).category).toBe("Romance");
+    expect(both("Fiction", ["Historical"]).category).toBe("Historical Fiction");
+    expect(both("Historical Fiction", ["Classics"]).category).toBe("Classics");
+    expect(both("Historical Fiction", ["Translated"]).category).toBe("Historical Fiction");
+  });
+
+  it("puts Humor and Poetry with the rest, genre first", () => {
+    expect(both("Comedy & Humor").category).toBe("Humor");
+    expect(both("Humor", ["Fantasy"]).category).toBe("Fantasy");
+    expect(both("Poetry", ["Literary Fiction"]).category).toBe("Poetry");
+    expect(both("Christian Living").category).toBe("Religion & Spirituality");
+    expect(both("Christian Fiction", ["Romance"]).category).toBe("Romance");
+    expect(both("Christian Fiction").category).toBe("Religion & Spirituality");
+  });
+
+  it("writes a Young Adult book's category with the one inside", () => {
+    expect(categoryLabel("Young Adult", "Fantasy")).toBe("Young Adult · Fantasy");
+    expect(categoryLabel("Fantasy", null)).toBe("Fantasy");
+    expect(categoryLabel(null)).toBeNull();
+  });
+
+  it("rejects names that are only Object's own properties", () => {
+    expect(parseCategory("constructor")).toBeNull();
+    expect(parseCategory("__proto__")).toBeNull();
+    expect(parseCategoryFilterParam("toString")).toBeUndefined();
+  });
+});
+
+describe("the bulk tag page keeps the category filter", () => {
+  it("carries category= through the list view", async () => {
+    const { listViewQuery } = await import("@/lib/shelfTagFields");
+    expect(listViewQuery("catalog", { category: "Manga", q: "x", other: "y" })).toBe("q=x&category=Manga");
   });
 });

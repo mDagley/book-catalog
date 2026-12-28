@@ -11,17 +11,23 @@
 // picks, Dec 28):
 //   1. Format first: Coloring Books, Manga, Light Novels, Comics and Graphic
 //      Novels win over everything, so a fantasy manga goes to Manga.
+//   1b. Then the age shelves, Children's and Young Adult (added Dec 28 with
+//      issue #152). Young Adult can be switched off on the Categories page;
+//      on, a YA book also gets the category inside Young Adult that its
+//      other labels point to (a YA fantasy is Young Adult, Fantasy).
 //   2. Classics next, so Dracula goes to Classics, not Horror.
-//   3. Then Fantasy, Sci-fi, Romance, Mystery and Horror, which also win
+//   3. Then Fantasy, Sci-fi, Romance, Mystery, Horror and Historical
+//      Fiction, which also win
 //      over Translated Fiction: a translated sci-fi novel goes to Sci-fi.
 //      Romantasy and science fantasy go to Fantasy (a romance with a fantasy
 //      theme too, whichever of the two is its genre).
 //   4. Translated Fiction, for translated books with none of those.
-//   5. The rest (Literary Fiction, Business, Philosophy, Non Fiction, Art,
-//      Cooking, Social Science).
+//   5. The rest (Literary Fiction, Humor, Poetry, Business, Philosophy, Non
+//      Fiction, Art, Cooking, Social Science, Religion & Spirituality).
 // Within a step the book's genre comes before its themes. A book whose
 // genre is non-fiction (Business, Philosophy, Non Fiction, Art, Cooking,
-// Social Science) keeps that category unless a theme names a format: a
+// Social Science) keeps that category unless a theme names a format (not an
+// age: a parenting book about teens isn't Young Adult): a
 // "Fantasy" theme on a book about writing fantasy doesn't make it a novel.
 // A plain Non Fiction genre does give way to a more specific non-fiction
 // theme, so a cookbook filed as "Nonfiction" goes to Cooking.
@@ -37,8 +43,11 @@ export const CATEGORIES = [
   "Horror",
   "Translated Fiction",
   "Literary Fiction",
+  "Historical Fiction",
   "Manga",
   "Light Novels",
+  "Young Adult",
+  "Children's",
   "Graphic Novels",
   "Comics",
   "Classics",
@@ -49,6 +58,9 @@ export const CATEGORIES = [
   "Cooking",
   "Coloring Books",
   "Social Science",
+  "Humor",
+  "Poetry",
+  "Religion & Spirituality",
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number];
@@ -78,12 +90,24 @@ const CATEGORY_ALIASES: Record<string, Category> = {
   "colouring book": "Coloring Books",
   "translated": "Translated Fiction",
   "literary": "Literary Fiction",
+  historical: "Historical Fiction",
+  ya: "Young Adult",
+  "young adults": "Young Adult",
+  childrens: "Children's",
+  children: "Children's",
+  "children's books": "Children's",
+  "kids": "Children's",
+  humour: "Humor",
+  "religion and spirituality": "Religion & Spirituality",
+  religion: "Religion & Spirituality",
+  spirituality: "Religion & Spirituality",
 };
 
 export function parseCategory(value: string | null | undefined): Category | null {
   const key = (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
   if (!key) return null;
-  return CATEGORY_BY_KEY.get(key) ?? CATEGORY_ALIASES[key] ?? null;
+  // Own keys only: "constructor" or "__proto__" must not read Object's.
+  return CATEGORY_BY_KEY.get(key) ?? (Object.hasOwn(CATEGORY_ALIASES, key) ? CATEGORY_ALIASES[key] : null);
 }
 
 // A category filter from the URL: a category, NO_CATEGORY, or undefined.
@@ -115,8 +139,12 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   [/\bcomics?\s*(&|and)\s*graphic novels?\b/, "Graphic Novels"],
   [/\bgraphic (novels?|memoirs?|nonfiction|non-fiction)\b/, "Graphic Novels"],
   [/\b(comics?|comic books?|superheroe?s?)\b/, "Comics"],
+  // Age: children's books before young adult, so "Kids & Young Adults"
+  // goes to Children's.
+  // Audience words only: a parenting book about kids or teens isn't one.
+  [/\bkids (&|and) young adults?\b|\b(children'?s|childrens|juvenile|picture books?|middle grade|chapter books?|board books?)\b/, "Children's"],
+  [/\b(young adults?|teen (&|and) young adults?|ya)\b/, "Young Adult"],
   [/\bclassics?\b/, "Classics"],
-  [/\b(translated|in translation|translations?)\b/, "Translated Fiction"],
   [/\b(romantasy|science fantasy|fantasy)\b/, "Fantasy"],
   [/\b(alternate|alternative) histor(y|ies)\b/, "Sci-fi"],
   [/\bromantic suspense\b/, "Romance"],
@@ -127,13 +155,23 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   [/\b(mystery|mysteries|thrillers?|suspense|crime|detectives?|whodunit|noir|police procedurals?|espionage|spy)\b/, "Mystery"],
   [/\b(romance|romances|rom-?com|romantic|love stor(y|ies)|chick lit)\b/, "Romance"],
   [/\bparanormal\b/, "Fantasy"],
+  // Historical Fiction for "Historical Fiction" and labels that start with
+  // "Historical" (but not historical non-fiction, biography or memoir). A
+  // bare "Historical" part of a path counts only when no other part does
+  // (see categoryForLabel), so "Romance / Historical" stays Romance.
+  [/\bhistorical (fiction|novels?)\b|^historical\b(?!.*\b(non-?fiction|biograph\w*|memoirs?|history|essays?)\b)/, "Historical Fiction"],
+  // After the genre words, so "Translated Science Fiction" goes to Sci-fi.
+  [/\b(translated|in translation|translations?)\b/, "Translated Fiction"],
+  [/\b(humou?r|humou?rous|comedy|comedic|funny|satire|jokes?)\b/, "Humor"],
+  [/\b(poetry|poems?|verse)\b/, "Poetry"],
+  [/\b(religion|religious|spiritual|spirituality|christian|christianity|faith|bible|biblical|theology|buddhism|buddhist|prayers?|devotionals?|church)\b/, "Religion & Spirituality"],
   [/\b(business|management|leadership|entrepreneurs?(hip)?|marketing|careers?|personal finance|finance|investing|money|productivity|sales)\b/, "Business"],
   [/\b(philosophy|philosophical|stoicism|stoic|ethics|existentialism)\b/, "Philosophy"],
   [/\b(cook(ing|books?)?|recipes?|baking|culinary|food (&|and) (wine|drink))\b/, "Cooking"],
   [/\b(social sciences?|sociology|psychology|anthropology|politics|political|economics|linguistics|gender studies|feminism|education|law|criminology|race relations)\b/, "Social Science"],
   [/\b(arts?|drawing|painting|design|photography|crafts?|illustration|architecture)\b/, "Art"],
-  [/\b(non-?fiction|memoirs?|biograph(y|ies)|autobiograph(y|ies)|history|historical nonfiction|self-help|self help|science|nature|travel|health|religion|spirituality|essays?|journalism|true stor(y|ies)|reference|parenting|sports?)\b/, "Non Fiction"],
-  [/\b(literary|literature|fiction|general fiction|contemporary|historical fiction|women's fiction|short stories|poetry|novels?)\b/, "Literary Fiction"],
+  [/\b(non-?fiction|memoirs?|biograph(y|ies)|autobiograph(y|ies)|history|self-help|self help|science|nature|travel|health|essays?|journalism|true stor(y|ies)|reference|parenting|sports?)\b/, "Non Fiction"],
+  [/\b(literary|literature|fiction|general fiction|contemporary|women's fiction|short stories|novels?)\b/, "Literary Fiction"],
 ];
 
 function normalizeLabel(label: string): string {
@@ -146,8 +184,11 @@ function normalizeLabel(label: string): string {
     .toLowerCase();
 }
 
-function suggestForWords(words: string): Category | null {
+// Categories in ignore are passed over, so "Young Adult Fantasy" still
+// suggests Fantasy when Young Adult is left out.
+function suggestForWords(words: string, ignore: readonly Category[] = []): Category | null {
   for (const [pattern, category] of SUGGESTION_RULES) {
+    if (category && ignore.includes(category)) continue;
     if (pattern.test(words)) return category;
   }
   return null;
@@ -189,31 +230,52 @@ export const labelKey = tagKey;
 // counts for nothing), and the parts are ranked like a book's genre and
 // themes: a format first, then Classics, and so on, the most specific
 // (last) part first within a step. So that path goes to Graphic Novels.
-export function categoryForLabel(label: string, rules: CategoryRules): Category | null {
+// Categories in ignore count as none, so with Young Adult switched off,
+// "Teen & Young Adult / Fantasy" goes to Fantasy.
+export function categoryForLabel(
+  label: string,
+  rules: CategoryRules,
+  ignore: readonly Category[] = [],
+): Category | null {
+  const usable = (c: Category | null) => (c && !ignore.includes(c) ? c : null);
   const whole = labelKey(label);
-  if (rules.has(whole)) return rules.get(whole) ?? null;
+  if (rules.has(whole)) return usable(rules.get(whole) ?? null);
   const parts = labelParts(label);
-  if (parts.length <= 1) return suggestForWords(normalizeLabel(label));
+  if (parts.length <= 1) return usable(suggestForWords(normalizeLabel(label), ignore));
   let best: Category | null = null;
+  let weak: Category | null = null;
   for (const part of parts) {
     const key = labelKey(part);
-    const category = rules.has(key) ? (rules.get(key) ?? null) : suggestForWords(normalizeLabel(part));
+    const picked = rules.has(key);
+    const category = usable(picked ? (rules.get(key) ?? null) : suggestForWords(normalizeLabel(part), ignore));
+    // A bare "Historical" under another part only says the kind of that
+    // part ("Romance / Historical", "Biographies & Memoirs / Historical").
+    if (!picked && key === "historical") {
+      weak = category;
+      continue;
+    }
     if (category && (best === null || stepOf(category) < stepOf(best))) best = category;
   }
-  return best;
+  // It still beats a plain "Fiction" part: "Fiction / Historical" is
+  // Historical Fiction.
+  return best === null || best === "Literary Fiction" ? (weak ?? best) : best;
 }
 
 const FORMATS: readonly Category[] = ["Coloring Books", "Manga", "Light Novels", "Comics", "Graphic Novels"];
-const GENRE_FICTION: readonly Category[] = ["Fantasy", "Sci-fi", "Romance", "Mystery", "Horror"];
+const AGES: readonly Category[] = ["Children's", "Young Adult"];
+const GENRE_FICTION: readonly Category[] = ["Fantasy", "Sci-fi", "Romance", "Mystery", "Horror", "Historical Fiction"];
 const NON_FICTION: readonly Category[] = ["Business", "Philosophy", "Non Fiction", "Art", "Cooking", "Social Science"];
 
 // The steps of the rules above, highest first.
 const STEPS: readonly (readonly Category[])[] = [
   FORMATS,
+  AGES,
   ["Classics"],
   GENRE_FICTION,
   ["Translated Fiction"],
-  ["Literary Fiction", ...NON_FICTION],
+  // Religion & Spirituality is here but not in NON_FICTION, so a Christian
+  // novel with a romance theme still goes to Romance.
+  ["Literary Fiction", "Humor", "Poetry", ...NON_FICTION, "Religion & Spirituality"],
 ];
 
 // Which step a category belongs to (0 is the highest).
@@ -226,20 +288,54 @@ export interface CategoryInput {
   themes: readonly string[];
 }
 
+export interface CategoryOptions {
+  // Whether Young Adult is a category of its own, with the owner's
+  // categories inside it (the switch on the Categories page). Off, a
+  // young adult label decides nothing, so a YA fantasy goes to Fantasy.
+  youngAdult?: boolean;
+}
+
 // The category a book's genre and themes point to, or null when none does.
-export function resolveCategory(book: CategoryInput, rules: CategoryRules): Category | null {
-  const genreCategory = book.genre?.trim() ? categoryForLabel(book.genre, rules) : null;
+export function resolveCategory(
+  book: CategoryInput,
+  rules: CategoryRules,
+  options: CategoryOptions = {},
+): Category | null {
+  return pickCategory(book, rules, options.youngAdult === false ? ["Young Adult"] : []);
+}
+
+// The category and, for a Young Adult book, the category inside Young
+// Adult that its other labels point to (a YA fantasy is Young Adult,
+// Fantasy). The inner one is null for any other category, or when nothing
+// else points anywhere.
+export function resolveCategories(
+  book: CategoryInput,
+  rules: CategoryRules,
+  options: CategoryOptions = {},
+): { category: Category | null; subcategory: Category | null } {
+  const category = resolveCategory(book, rules, options);
+  return { category, subcategory: category === "Young Adult" ? youngAdultInner(book, rules) : null };
+}
+
+// The category a Young Adult book goes to inside Young Adult: what its
+// labels point to with the young adult ones left out.
+export function youngAdultInner(book: CategoryInput, rules: CategoryRules): Category | null {
+  return pickCategory(book, rules, AGES);
+}
+
+function pickCategory(book: CategoryInput, rules: CategoryRules, ignore: readonly Category[]): Category | null {
+  const genreCategory = book.genre?.trim() ? categoryForLabel(book.genre, rules, ignore) : null;
   const themeCategories = book.themes
     .filter((theme) => theme.trim())
-    .map((theme) => categoryForLabel(theme, rules))
+    .map((theme) => categoryForLabel(theme, rules, ignore))
     .filter((c): c is Category => c !== null);
 
   // A non-fiction genre only gives way to a format, or, when it is the
   // general Non Fiction, to a more specific non-fiction theme (a cookbook
   // whose genre is just "Nonfiction" goes to Cooking).
   if (genreCategory && NON_FICTION.includes(genreCategory)) {
-    const format = FORMATS.find((f) => themeCategories.includes(f));
-    if (format) return format;
+    const higher = FORMATS.find((f) => themeCategories.includes(f));
+    if (higher) return higher;
     if (genreCategory === "Non Fiction") {
       const specific = themeCategories.find((c) => NON_FICTION.includes(c) && c !== "Non Fiction");
       if (specific) return specific;
@@ -262,4 +358,11 @@ export function resolveCategory(book: CategoryInput, rules: CategoryRules): Cate
     return step.find((c) => inStep.includes(c)) ?? inStep[0];
   }
   return null;
+}
+
+// How a category reads on a plaque or a book's page: "Young Adult ·
+// Fantasy" for a Young Adult book with a category inside it.
+export function categoryLabel(category: string | null, subcategory?: string | null): string | null {
+  if (!category) return null;
+  return subcategory ? `${category} · ${subcategory}` : category;
 }

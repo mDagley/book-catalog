@@ -11,7 +11,6 @@ import {
   formatWhere,
   DENSITY_OPTIONS,
   getBookshelfDecor,
-  decorTies,
   layOutShelf,
   fillerDecor,
   sectionOfBooks,
@@ -280,14 +279,12 @@ export default async function BookshelfPage({
   const sort = parseShelfSort(params.sort);
   const requestedPage = parseShelfPage(params.page);
   // Works out every book's category the first time (or after the rules
-  // change); a single small read otherwise.
-  // Decor tied to a category ("Goes with") needs the categories too, in
-  // every arrangement.
+  // change); a single small read otherwise. Every arrangement needs them:
+  // decor tagged with a category, or tied to one ("Goes with"), finds its
+  // books by them.
+  await ensureBookCategories();
   const [decor, assets] = await Promise.all([getBookshelfDecor(), listDecorAssets()]);
   const pool = shelfDecorPool(decor, assets);
-  if (sort === "category" || pool.some((piece) => decorTies(piece.tags)?.categories.length)) {
-    await ensureBookCategories();
-  }
 
   const [rows] = await Promise.all([
     prisma.book.findMany({
@@ -303,6 +300,7 @@ export default async function BookshelfPage({
         genre: true,
         themes: true,
         category: true,
+        subcategory: true,
         createdAt: true,
         spineImagePath: true,
         spineAspect: true,

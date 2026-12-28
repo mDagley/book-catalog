@@ -1,4 +1,4 @@
-import { categoryOrder, NO_CATEGORY_LABEL, parseCategory } from "@/lib/categoryRules";
+import { categoryLabel, categoryOrder, NO_CATEGORY_LABEL, parseCategory } from "@/lib/categoryRules";
 import type { Format, ReadStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { stringField } from "@/lib/formData";
@@ -435,6 +435,8 @@ export interface ShelfBook {
   themes: string[];
   // One of the owner's categories (see src/lib/categoryRules.ts), or null.
   category?: string | null;
+  // For a Young Adult book, the category inside Young Adult, or null.
+  subcategory?: string | null;
   createdAt: Date;
   // The stored cover picture that stands for the book (see
   // resolveListingCover), and the book's spine photo with its shape.
@@ -461,6 +463,9 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
     // The owner's categories stand in the order she listed them; books with
     // no category go last.
     category: sort === "category" ? categoryOrder(book.category ?? null) : 0,
+    // Inside Young Adult, its categories in the same order, the books with
+    // none first.
+    subcategory: sort === "category" && book.subcategory ? categoryOrder(book.subcategory) : -1,
     // Books with no genre go last. Only the top level of a genre path
     // ("Action & Adventure" in "Action & Adventure / Epic / Dragons")
     // counts, so every path under one top level stands together, and within
@@ -475,6 +480,7 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
     if (sort === "title") return byTitle(a, b);
     // Category first when arranged by category, then as by author.
     if (sort === "category" && a.category !== b.category) return a.category - b.category;
+    if (sort === "category" && a.subcategory !== b.subcategory) return a.subcategory - b.subcategory;
     // Genre first when arranged by genre, then as by author.
     if (sort === "genre") {
       const byTop =
@@ -559,8 +565,9 @@ export function sectionsFor<T extends ShelfBook>(books: readonly T[], sort: Shel
       name = series || firstAuthorName(book.author);
     } else if (sort === "category") {
       const category = parseCategory(book.category);
-      key = `category:${category ?? ""}`;
-      name = category ?? NO_CATEGORY_LABEL;
+      const inner = category ? parseCategory(book.subcategory) : null;
+      key = `category:${category ?? ""}:${inner ?? ""}`;
+      name = categoryLabel(category, inner) ?? NO_CATEGORY_LABEL;
     } else if (sort === "genre") {
       const genre = book.genre?.trim() ? genreShelfName(book.genre) : "";
       key = `genre:${genre ? tagKey(genre) : ""}`;
@@ -603,8 +610,9 @@ export function sectionTags(section: ShelfSection<ShelfBook>, sort: ShelfSort): 
     for (const theme of book.themes) if (theme.trim()) tags.add(tagKey(theme));
     // The book's category too, in every layout, so a piece tagged Manga
     // finds manga books when the shelf is arranged by author as well.
-    const category = parseCategory(book.category);
-    if (category) tags.add(tagKey(category));
+    for (const category of [parseCategory(book.category), parseCategory(book.subcategory)]) {
+      if (category) tags.add(tagKey(category));
+    }
   }
   if (sort === "genre" && section.name && section.books.some((b) => b.genre?.trim())) {
     tags.add(tagKey(section.name));
@@ -806,7 +814,7 @@ export function decorTies(tags: readonly string[]): DecorTies | null {
 // or has it as whole words ("Skyward Flight" for Skyward), any of its
 // authors is the tied author, its category is the tied category, or its
 // title is the tied title.
-export type TieBook = Pick<ShelfBook, "title" | "author" | "seriesName" | "category">;
+export type TieBook = Pick<ShelfBook, "title" | "author" | "seriesName" | "category" | "subcategory">;
 
 export function tiedToBook(ties: DecorTies, book: TieBook): boolean {
   if (ties.series.length > 0 && book.seriesName?.trim()) {
@@ -818,8 +826,11 @@ export function tiedToBook(ties: DecorTies, book: TieBook): boolean {
     if (people.some((person) => ties.authors.includes(lastNameFirst(person).toLowerCase()))) return true;
   }
   if (ties.categories.length > 0) {
-    const category = parseCategory(book.category);
-    if (category && ties.categories.includes(tagKey(category))) return true;
+    // A YA fantasy counts for a piece tied to Fantasy as well as to Young
+    // Adult.
+    for (const category of [parseCategory(book.category), parseCategory(book.subcategory)]) {
+      if (category && ties.categories.includes(tagKey(category))) return true;
+    }
   }
   if (ties.books.length > 0 && ties.books.includes(titleWords(book.title))) return true;
   return false;

@@ -69,6 +69,8 @@ export interface CategoryImportReport {
   notFound: { line: number; id: string }[];
   errors: { line: number; id: string; error: string }[];
   repeated: { line: number; id: string; firstLine: number }[];
+  // Books whose category changed while the upload ran; left as they are.
+  changedMeanwhile: { line: number; id: string }[];
   ignoredColumns: string[];
 }
 
@@ -84,6 +86,7 @@ export async function runCategoryImport(
     notFound: [],
     errors: [],
     repeated: [],
+    changedMeanwhile: [],
     ignoredColumns: parsed.ignoredColumns,
   };
   const firstLineById = new Map<string, number>();
@@ -117,7 +120,7 @@ export async function runCategoryImport(
 
   const books = await prisma.book.findMany({
     where: { id: { in: candidates.map((row) => row.id) } },
-    select: { id: true, title: true, category: true, categoryManual: true },
+    select: { id: true, title: true, category: true, categoryManual: true, subcategory: true },
   });
   const byId = new Map(books.map((book) => [book.id, book]));
   const toRefresh: string[] = [];
@@ -144,12 +147,24 @@ export async function runCategoryImport(
     if (options.commit) {
       const data =
         row.choice === "auto" ? { categoryManual: false } : { category: wanted, categoryManual: true };
-      const { count } = await prisma.book.updateMany({ where: { id: book.id }, data });
+      // Only while the book still has the category the import read, so a
+      // change made meanwhile (on its page, or a genre pick) is never undone.
+      const { count } = await prisma.book.updateMany({
+        where: {
+          id: book.id,
+          category: book.category,
+          categoryManual: book.categoryManual,
+          subcategory: book.subcategory,
+        },
+        data,
+      });
       if (count === 0) {
-        report.notFound.push({ line: row.line, id: row.id });
+        const stillThere = await prisma.book.count({ where: { id: book.id } });
+        if (stillThere > 0) report.changedMeanwhile.push({ line: row.line, id: row.id });
+        else report.notFound.push({ line: row.line, id: row.id });
         continue;
       }
-      if (row.choice === "auto") toRefresh.push(book.id);
+      toRefresh.push(book.id);
     }
     report.changed.push({ line: row.line, id: book.id, title: book.title, choice: row.choice });
   }

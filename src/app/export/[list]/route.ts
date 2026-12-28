@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { EXPORT_LISTS, exportFilename, type ExportList } from "@/lib/csvExport";
 import { buildExportCsv } from "@/lib/exportData";
 
-// CSV downloads (issue #101): /export/catalog, /export/tbr and
-// /export/reading. Behind the login in src/middleware.ts like every other
+// CSV downloads (issue #101): /export/catalog, /export/tbr,
+// /export/reading and /export/decor. Behind the login in src/middleware.ts like every other
 // private page; never add these to the public routes.
 export const dynamic = "force-dynamic";
 

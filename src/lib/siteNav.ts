@@ -73,6 +73,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/stats", label: "Library stats" },
       { href: "/isbns", label: "Copy ISBNs" },
       { href: "/export", label: "Download lists" },
+      { href: "/export/bulk-edit", label: "Bulk edit" },
       { href: "/tags/import", label: "Import tags" },
       { href: "/help", label: "Help" },
     ],

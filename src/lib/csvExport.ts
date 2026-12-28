@@ -11,7 +11,7 @@ import { READ_STATUS_LABELS } from "@/components/ReadingProgressFields";
 import { READING_SOURCE_LABELS, READING_STATUS_LABELS } from "@/lib/readingTrackerFields";
 import { TBR_PRIORITY_OPTIONS } from "@/components/TbrPriorityOptions";
 
-export const EXPORT_LISTS = ["catalog", "tbr", "reading"] as const;
+export const EXPORT_LISTS = ["catalog", "tbr", "reading", "decor"] as const;
 export type ExportList = (typeof EXPORT_LISTS)[number];
 
 // A cell that starts with one of these can run as a formula when the file is
@@ -80,6 +80,14 @@ export interface CatalogExportBook {
   // The book's category (see src/lib/categoryRules.ts); left out = none.
   // The category upload on /categories reads this column back.
   category?: string | null;
+  // For a Young Adult book, the category inside Young Adult. The upload
+  // doesn't read this column.
+  subcategory?: string | null;
+  // Series and language (left out = none), so the bulk edit
+  // (src/lib/bulkEdit.ts) can change them too.
+  seriesName?: string | null;
+  seriesPosition?: number | null;
+  language?: string | null;
 }
 
 // A genre or themes cell (issue #112). The tag import takes one apostrophe
@@ -117,6 +125,10 @@ export const CATALOG_HEADER = [
   "themes",
   "tags",
   "category",
+  "young_adult_category",
+  "series",
+  "series_position",
+  "language",
 ] as const;
 
 // Several ISBNs in one cell, each once, separated by "; ".
@@ -137,35 +149,43 @@ export function catalogFormats(book: Pick<CatalogExportBook, "physicalFormats" |
   ].join("; ");
 }
 
+// One book's cells, in CATALOG_HEADER's order, before CSV quoting. The bulk
+// edit compares an uploaded row with these, so a cell brought back as it
+// was downloaded changes nothing.
+export function catalogRow(b: CatalogExportBook): (string | number | null)[] {
+  const print = b.physicalFormats.length;
+  return [
+    b.id,
+    // tagCell, so a title or author that itself starts with an apostrophe
+    // and =, +, - or @ reads back unchanged in the bulk edit.
+    tagCell(b.title),
+    tagCell(b.author),
+    b.readStatus ? (READ_STATUS_LABELS[b.readStatus] ?? b.readStatus) : "",
+    b.rating,
+    dateOnly(b.finishedOn),
+    catalogFormats(b),
+    print,
+    b.ebookCopies,
+    b.audiobookCopies,
+    print + b.ebookCopies + b.audiobookCopies,
+    b.isbn,
+    isbnsCell(b.printIsbns),
+    isbnsCell(b.ebookIsbns),
+    isbnsCell(b.audiobookIsbns),
+    (b.isbnReview ?? []).join("; "),
+    tagCell(b.genre),
+    themesCell(b.themes),
+    themesCell(b.shelfTags),
+    b.category ?? "",
+    b.subcategory ?? "",
+    tagCell(b.seriesName ?? null),
+    b.seriesPosition ?? null,
+    tagCell(b.language ?? null),
+  ];
+}
+
 export function catalogCsv(books: readonly CatalogExportBook[]): string {
-  return toCsv(
-    CATALOG_HEADER,
-    books.map((b) => {
-      const print = b.physicalFormats.length;
-      return [
-        b.id,
-        b.title,
-        b.author,
-        b.readStatus ? (READ_STATUS_LABELS[b.readStatus] ?? b.readStatus) : "",
-        b.rating,
-        dateOnly(b.finishedOn),
-        catalogFormats(b),
-        print,
-        b.ebookCopies,
-        b.audiobookCopies,
-        print + b.ebookCopies + b.audiobookCopies,
-        b.isbn,
-        isbnsCell(b.printIsbns),
-        isbnsCell(b.ebookIsbns),
-        isbnsCell(b.audiobookIsbns),
-        (b.isbnReview ?? []).join("; "),
-        tagCell(b.genre),
-        themesCell(b.themes),
-        themesCell(b.shelfTags),
-        b.category ?? "",
-      ];
-    }),
-  );
+  return toCsv(CATALOG_HEADER, books.map(catalogRow));
 }
 
 export interface TbrExportItem {
@@ -257,6 +277,56 @@ export function readingCsv(entries: readonly ReadingExportEntry[]): string {
   );
 }
 
+// The owner's own decor pictures (the built-in pieces aren't listed: they
+// have no settings to edit). The decor bulk edit (src/lib/decorBulkEdit.ts)
+// reads this back.
+export interface DecorExportPiece {
+  id: string;
+  label: string;
+  filename: string;
+  size: string;
+  onShelf: boolean;
+  // Theme tags, and the Goes with ties (src/lib/bookshelf.ts), already
+  // sorted apart by splitDecorTags.
+  plainTags: string[];
+  ties: { category: string[]; author: string[]; series: string[]; book: string[] };
+}
+
+export const DECOR_HEADER = [
+  "id",
+  "name",
+  "picture",
+  "tags",
+  "size",
+  "on_shelf",
+  "goes_with_categories",
+  "goes_with_authors",
+  "goes_with_series",
+  "goes_with_books",
+] as const;
+
+// One piece's cells, in DECOR_HEADER's order, before CSV quoting. Goes with
+// names are separated by "; " only, since an author can hold a comma
+// ("Sanderson, Brandon").
+export function decorRow(d: DecorExportPiece): (string | number | null)[] {
+  return [
+    d.id,
+    tagCell(d.label),
+    d.filename,
+    themesCell(d.plainTags),
+    d.size,
+    d.onShelf ? "yes" : "no",
+    themesCell(d.ties.category),
+    themesCell(d.ties.author),
+    themesCell(d.ties.series),
+    themesCell(d.ties.book),
+  ];
+}
+
+export function decorCsv(pieces: readonly DecorExportPiece[]): string {
+  return toCsv(DECOR_HEADER, pieces.map(decorRow));
+}
+
 // e.g. book-catalog-tbr-2026-12-22.csv
 export function exportFilename(list: ExportList, now: Date = new Date()): string {
   return `book-catalog-${list}-${now.toISOString().slice(0, 10)}.csv`;
@@ -270,7 +340,7 @@ export const EXPORT_DESCRIPTIONS: Record<
 > = {
   catalog: {
     label: "Catalog",
-    what: "Every book you own, with its read status, rating, formats, copy counts, genre, themes, tags and category.",
+    what: "Every book you own, with its read status, rating, formats, copy counts, ISBNs, genre, themes, tags, category, series and language.",
     columns: CATALOG_HEADER,
   },
   tbr: {
@@ -282,5 +352,10 @@ export const EXPORT_DESCRIPTIONS: Record<
     label: "Reading tracker",
     what: "Every reading tracker entry, with its status, rating (half stars as .5), finished date, genre and themes.",
     columns: READING_HEADER,
+  },
+  decor: {
+    label: "Decor",
+    what: "Every decor picture you uploaded, with its name, tags, size, whether it's on the shelf and what it goes with.",
+    columns: DECOR_HEADER,
   },
 };

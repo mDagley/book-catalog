@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BulkEditRules, DecorBulkEditRules } from "@/components/BulkEditRules";
 import { NO_TAG } from "@/lib/tagFields";
 import { NO_CATEGORY } from "@/lib/categoryRules";
 import { BOOK_FIELD_HINTS } from "@/components/BookFormFields";
@@ -727,6 +728,27 @@ export default function HelpPage() {
         </p>
       </section>
 
+      <section className={sectionClass} aria-labelledby="bulk-edit">
+        <h2 id="bulk-edit" className={h2Class}>
+          Change many books or decor pictures at once
+        </h2>
+        <p>
+          Download the Catalog list at <Link href="/export" className="text-link underline">/export</Link>,
+          edit its cells in a spreadsheet, save it as CSV and bring it back at{" "}
+          <Link href="/export/bulk-edit" className="text-link underline">/export/bulk-edit</Link>.
+          Preview lists every change, every refused cell and every problem before anything is saved;
+          Apply is offered after a Preview and saves what passed. A file can also hold just{" "}
+          <code>id</code> and the columns to change.
+        </p>
+        <BulkEditRules listClass={listClass} />
+        <p>
+          Decor works the same way: download the Decor list at{" "}
+          <code>/export/decor</code>, edit it, and choose
+          Decor under Which list on the bulk edit page.
+        </p>
+        <DecorBulkEditRules listClass={listClass} />
+      </section>
+
       <section className={sectionClass} aria-labelledby="tags">
         <h2 id="tags" className={h2Class}>
           Genres and themes
@@ -779,9 +801,10 @@ export default function HelpPage() {
         </h2>
         <p>
           Every catalog book can have one of your own broad categories (Fantasy, Sci-fi, Romance,
-          Mystery, Horror, Translated Fiction, Literary Fiction, Manga, Light Novels, Graphic Novels,
-          Comics, Classics, Business, Philosophy, Non Fiction, Art, Cooking, Coloring Books, Social
-          Science), on top of its genre and themes.
+          Mystery, Horror, Translated Fiction, Literary Fiction, Historical Fiction, Manga, Light
+          Novels, Young Adult, Children&apos;s, Graphic Novels, Comics, Classics, Business, Philosophy,
+          Non Fiction, Art, Cooking, Coloring Books, Social Science, Humor, Poetry, Religion &amp;
+          Spirituality), on top of its genre and themes.
         </p>
         <ul className={listClass}>
           <li>
@@ -792,8 +815,14 @@ export default function HelpPage() {
           </li>
           <li>
             When a book fits two: formats (Coloring Books, Manga, Light Novels, Comics, Graphic Novels)
-            win, then Classics, then Fantasy, Sci-fi, Romance, Mystery and Horror, then Translated
-            Fiction, then the rest. The Categories page lists the details.
+            win, then Children&apos;s and Young Adult, then Classics, then Fantasy, Sci-fi, Romance,
+            Mystery, Horror and Historical Fiction, then Translated Fiction, then the rest. The
+            Categories page lists the details.
+          </li>
+          <li>
+            Young Adult can be switched on or off on the Categories page. On, a YA book is Young Adult
+            with its own category inside (Young Adult · Fantasy), and the bookshelf gives each its own
+            plaque. Off, YA books go to their own categories.
           </li>
           <li>
             Set one book by hand with the Category box on its edit page. A book set by hand keeps its
