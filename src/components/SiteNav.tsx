@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { NAV_GROUPS, activeNavGroupId, activeNavHref, type NavGroup } from "@/lib/siteNav";
 
 // The site-wide menu in the aqua masthead band (see Masthead.tsx and
@@ -95,7 +95,7 @@ export function SiteNav() {
                     index >= NAV_GROUPS.length - 2 ? "right-0" : "left-0"
                   }`}
                 >
-                  <GroupLinks group={group} currentHref={currentHref} />
+                  <GroupLinks group={group} currentHref={currentHref} onPick={() => setOpen(null)} />
                   {group.id === "tools" && <LogOut />}
                 </div>
               )}
@@ -128,11 +128,11 @@ export function SiteNav() {
               <section key={group.id} aria-labelledby={`${phonePanelId}-${group.id}`}>
                 <h2
                   id={`${phonePanelId}-${group.id}`}
-                  className="mb-1 px-2 font-hand text-lg leading-tight text-accent-strong"
+                  className="mb-1 px-2 font-hand text-lg leading-tight text-foreground-strong"
                 >
                   {group.label}
                 </h2>
-                <GroupLinks group={group} currentHref={currentHref} columns />
+                <GroupLinks group={group} currentHref={currentHref} onPick={() => setOpen(null)} columns />
               </section>
             ))}
           </div>
@@ -145,13 +145,18 @@ export function SiteNav() {
   );
 }
 
+// onPick closes the panel as soon as a link is chosen. The pathname check
+// above isn't enough on its own: picking the page you're already on, or going
+// from /books?sort=createdAt to /books, leaves the pathname unchanged.
 function GroupLinks({
   group,
   currentHref,
+  onPick,
   columns = false,
 }: {
   group: NavGroup;
   currentHref: string | null;
+  onPick: () => void;
   columns?: boolean;
 }) {
   return (
@@ -162,6 +167,7 @@ function GroupLinks({
           <li key={link.href}>
             <Link
               href={link.href}
+              onClick={onPick}
               aria-current={isCurrent ? "page" : undefined}
               className={`flex min-h-10 items-center rounded-xl px-2 text-sm leading-tight focus:outline-none focus:ring-2 focus:ring-link ${
                 isCurrent
@@ -178,15 +184,33 @@ function GroupLinks({
   );
 }
 
-// Log out posts to /api/logout (the same form the home page has always had).
-function LogOut() {
+// Log out posts to /api/logout. That endpoint answers with JSON, not a
+// redirect, so a plain form post would leave the browser showing
+// {"success":true}. With JavaScript (always, in practice) the form sends the
+// post itself and then goes to the login page; the plain form stays as the
+// fallback. The home page's own Log out link uses it too (buttonClassName).
+export function LogOut({
+  buttonClassName = "flex min-h-10 w-full items-center rounded-xl px-2 text-left text-sm text-foreground-muted hover:bg-accent-soft focus:outline-none focus:ring-2 focus:ring-link",
+  className,
+}: {
+  buttonClassName?: string;
+  className?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fetch("/api/logout", { method: "POST" });
+    } finally {
+      window.location.assign("/login");
+    }
+  };
   return (
-    <form action="/api/logout" method="post">
-      <button
-        type="submit"
-        className="flex min-h-10 w-full items-center rounded-xl px-2 text-left text-sm text-foreground-muted hover:bg-accent-soft focus:outline-none focus:ring-2 focus:ring-link"
-      >
-        Log out
+    <form action="/api/logout" method="post" onSubmit={onSubmit} className={className}>
+      <button type="submit" disabled={busy} className={buttonClassName}>
+        {busy ? "Logging out…" : "Log out"}
       </button>
     </form>
   );
