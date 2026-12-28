@@ -1073,8 +1073,14 @@ const ITEM_GAP = 2;
 
 export function itemWidth<T extends { id: string; title: string }>(item: ShelfItem<T>): number {
   switch (item.kind) {
-    case "book":
-      return spineLook(item.book).width;
+    case "book": {
+      const look = spineLook(item.book);
+      // A cover picture can be as narrow as 0.55 of the book's height (see
+      // .shelf-book-art), so count the narrowest it can be: a plaque sized
+      // from this never runs past its book.
+      const cover = "coverImagePath" in item.book && item.book.coverImagePath;
+      return cover ? Math.floor((SHELF_COVER_ROOM * look.heightPercent * MIN_COVER_ASPECT) / 100) : look.width;
+    }
     case "stack":
       return Math.max(0, ...item.books.map((b) => flatSpineWidth(spineLook(b)))) + 7;
     case "decor":
@@ -1120,6 +1126,13 @@ export function shelfUnits<T extends { id: string; title: string }>(items: reado
   });
 }
 
+// A plaque's widest, as CSS. Widths are worked out for a desktop row, and
+// books shrink with the row on a phone, so the cap shrinks with them
+// (decor pieces don't shrink, which only leaves a little more room).
+export function plaqueMaxWidthCss(maxWidth: number): string {
+  return `calc(var(--shelf-cover) * ${Number((maxWidth / SHELF_COVER_ROOM).toFixed(4))})`;
+}
+
 // A React key for one shelf item.
 export function shelfItemKey<T extends { id: string }>(item: ShelfItem<T>): string {
   return item.kind === "book" ? item.book.id : item.key;
@@ -1163,9 +1176,11 @@ export interface SpineLook {
 export const SHELF_COVER_ROOM = 148;
 // A plain cover is as wide as a usual paperback: two thirds of its height.
 export const COVER_ASPECT = 2 / 3;
-// A book lying flat shows its spine, about three quarters as long as the
-// book is tall.
-const FLAT_LENGTH = 0.72;
+// A cover picture is between 0.55 and 0.85 of its height wide.
+export const MIN_COVER_ASPECT = 0.55;
+// A book lying flat shows its spine, a little shorter than the book is
+// tall, which leaves room for its title on up to three lines.
+export const FLAT_LENGTH = 0.85;
 
 // A small, stable string hash (FNV-1a), so a book keeps its look from visit
 // to visit without anything being saved.
@@ -1196,17 +1211,26 @@ export function flatSpineWidth(look: SpineLook): number {
   return Math.round((SHELF_COVER_ROOM * look.heightPercent * FLAT_LENGTH) / 100);
 }
 
+// How many lines a flat book's title takes on its label (about 17
+// characters to a line), so the book is thick enough to show it whole.
+export function flatTitleLines(title: string): 1 | 2 | 3 {
+  const length = title.trim().length;
+  return length <= 16 ? 1 : length <= 34 ? 2 : 3;
+}
+
 // How big a plain cover's title is, so a short title fills the cover and a
-// long one still fits whole: s, m, l or xl, from biggest to smallest. A
+// long one still fits whole: s, m, l, xl or xxl, from biggest to smallest
+// (xxl, for titles over 100 characters, fits about 240 characters; a
+// longer one ends in "..." and shows whole when pointed at). A
 // long word gets a smaller size too, so it fits across the cover instead of
 // breaking in the middle.
-export type CoverTitleSize = "s" | "m" | "l" | "xl";
-const COVER_TITLE_SIZES: readonly CoverTitleSize[] = ["s", "m", "l", "xl"];
+export type CoverTitleSize = "s" | "m" | "l" | "xl" | "xxl";
+const COVER_TITLE_SIZES: readonly CoverTitleSize[] = ["s", "m", "l", "xl", "xxl"];
 
 export function coverTitleSize(title: string): CoverTitleSize {
   const text = title.trim();
   const length = text.length;
-  const byLength = length <= 14 ? 0 : length <= 32 ? 1 : length <= 60 ? 2 : 3;
+  const byLength = length <= 14 ? 0 : length <= 32 ? 1 : length <= 60 ? 2 : length <= 100 ? 3 : 4;
   const longestWord = Math.max(0, ...text.split(/\s+/).map((word) => word.length));
   const byWord = longestWord <= 7 ? 0 : longestWord <= 9 ? 1 : longestWord <= 12 ? 2 : 3;
   return COVER_TITLE_SIZES[Math.max(byLength, byWord)];

@@ -5,11 +5,13 @@ import {
   BACKDROP_OPTIONS,
   BOOKS_PER_PAGE,
   coverTitleSize,
+  flatTitleLines,
   DENSITY_OPTIONS,
   getBookshelfDecor,
   layOutShelf,
   parseShelfPage,
   parseShelfShow,
+  plaqueMaxWidthCss,
   parseShelfSort,
   SHELF_FINISHES,
   SHELF_SHOW_OPTIONS,
@@ -63,7 +65,11 @@ function Spine({ book, flat = false }: { book: ShelfBook; flat?: boolean }) {
         aria-label={label}
         title={label}
         className={`spine spine-flat spine-${look.tone}${cover ? " spine-tinted" : ` spine-${look.pattern}`}`}
-        style={{ ...height, height: look.flatHeight }}
+        // Thick enough for the title's lines, which scale with the row.
+        style={{
+          ...height,
+          height: `max(${look.flatHeight}px, calc(var(--book-h) * ${(0.074 * flatTitleLines(book.title)).toFixed(3)} + 6px))`,
+        }}
       >
         {cover && (
           <span aria-hidden="true" className="spine-tint">
@@ -122,7 +128,7 @@ function ViewFields({ show, sort, page }: { show: ShelfShow; sort: ShelfSort; pa
 // on the shelf.
 function Plaque({ label }: { label: ShelfPlaque }) {
   return (
-    <span className="shelf-plaque" title={label.name} style={{ maxWidth: label.maxWidth }}>
+    <span className="shelf-plaque" title={label.name} style={{ maxWidth: plaqueMaxWidthCss(label.maxWidth) }}>
       <span className="sr-only">Section: </span>
       {label.name}
     </span>

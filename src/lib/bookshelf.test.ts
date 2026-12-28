@@ -41,6 +41,9 @@ import {
   spineLook,
   SHELF_COVER_ROOM,
   COVER_ASPECT,
+  MIN_COVER_ASPECT,
+  plaqueMaxWidthCss,
+  flatTitleLines,
   coverTitleSize,
   flatSpineWidth,
   SPINE_TONES,
@@ -749,6 +752,24 @@ describe("plaques on the board's front edge (issue #130)", () => {
     }
   });
 
+  it("sizes a plaque under a book with a cover picture for the narrowest a cover can be", () => {
+    const books = [
+      book({ id: "a", title: "A", genre: "Horror", coverImagePath: "a.jpg" }),
+      book({ id: "b", title: "B", genre: "Mystery" }),
+    ];
+    const units = shelfUnits(layOutShelf(books, [], { ...OPTIONS, sort: "genre", stacks: false }));
+    const horror = units.find((unit) => unit.label?.name === "Horror")!.label!;
+    const look = spineLook(books[0]);
+    const narrowest = (SHELF_COVER_ROOM * look.heightPercent * MIN_COVER_ASPECT) / 100;
+    expect(horror.maxWidth).toBeLessThanOrEqual(narrowest);
+    expect(horror.maxWidth).toBeLessThan(look.width - 10);
+  });
+
+  it("shrinks a plaque's cap with the row, as books shrink on a phone", () => {
+    expect(plaqueMaxWidthCss(SHELF_COVER_ROOM)).toBe("calc(var(--shelf-cover) * 1)");
+    expect(plaqueMaxWidthCss(74)).toBe("calc(var(--shelf-cover) * 0.5)");
+  });
+
   it("has no plaques when plaques are off", () => {
     const units = shelfUnits(layOutShelf(shelf(30), [], { ...OPTIONS, labels: false }));
     expect(units.some((unit) => unit.label)).toBe(false);
@@ -841,6 +862,12 @@ describe("spines", () => {
     expect(flatSpineWidth(look)).toBeGreaterThan(look.width);
   });
 
+  it("makes a flat book thick enough for its title's lines", () => {
+    expect(flatTitleLines("Happy Place")).toBe(1);
+    expect(flatTitleLines("The Dungeon Anarchist's Cookbook")).toBe(2);
+    expect(flatTitleLines("The Long Way to a Small, Angry Planet: A Novel")).toBe(3);
+  });
+
   it("sizes a plain cover's title so even a long one fits whole", () => {
     expect(coverTitleSize("Circe")).toBe("s");
     // A long word gets a smaller size so it never breaks mid-word.
@@ -851,6 +878,7 @@ describe("spines", () => {
     expect(
       coverTitleSize("The Unlikely Pilgrimage of Harold Fry and the Very Long Subtitle That Never Seems to End"),
     ).toBe("xl");
+    expect(coverTitleSize(`${"An Omnibus Edition ".repeat(6)}`)).toBe("xxl");
   });
 
   it("names a spine with title, author and reading now", () => {

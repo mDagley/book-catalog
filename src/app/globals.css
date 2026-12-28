@@ -582,6 +582,9 @@ img.decor-card-picture {
 .shelf-book-title-m { font-size: calc(var(--book-h) * 0.077); }
 .shelf-book-title-l { font-size: calc(var(--book-h) * 0.066); }
 .shelf-book-title-xl { font-size: calc(var(--book-h) * 0.058); -webkit-line-clamp: 9; }
+.shelf-book-title-xxl { font-size: calc(var(--book-h) * 0.05); -webkit-line-clamp: 12; }
+/* A very long title keeps the room: its author takes one line. */
+.shelf-book-title-xxl + .shelf-book-author { -webkit-line-clamp: 1; }
 .shelf-book-author {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -594,10 +597,10 @@ img.decor-card-picture {
   opacity: 0.8;
 }
 /* A few books lying flat, one on another, spines facing out. A flat book
-   is about three quarters as long as it stands tall, and takes its color
+   is a little shorter than it stands tall, and takes its color
    from its cover picture (the picture blurred to a wash) or, with none,
    from its tone. Its title sits on a cream label so it reads on any
-   color, on up to two lines. */
+   color, on up to three lines, the book as thick as its title needs. */
 .shelf-stack {
   padding-left: 0.2rem;
   padding-right: 0.2rem;
@@ -613,7 +616,7 @@ img.decor-card-picture {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(var(--book-h) * 0.72);
+  width: calc(var(--book-h) * 0.85);
   border: 1.5px solid rgba(74, 63, 69, 0.4);
   border-bottom-width: 1.5px;
   border-radius: 2px 4px 4px 2px;
@@ -643,7 +646,7 @@ img.decor-card-picture {
   z-index: 1;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   max-width: calc(100% - 0.8rem);
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -651,7 +654,7 @@ img.decor-card-picture {
   background: rgba(255, 250, 242, 0.9);
   padding: 0 0.25rem;
   font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.52rem;
+  font-size: calc(var(--book-h) * 0.064);
   font-weight: 700;
   line-height: 1.12;
   text-align: center;
