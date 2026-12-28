@@ -284,11 +284,11 @@
   padding: 0 0.75rem;
   box-shadow: var(--paper-shadow), inset 0 6px 12px -8px rgba(74, 63, 69, 0.35);
 }
-/* Covers are wider than spines, so a phone's shelf has shorter rows and
-   smaller books, and more of them fit across. */
+/* A phone's shelf has slightly shorter rows and smaller books, so more of
+   them fit across. */
 @media (max-width: 40rem) {
   .bookshelf {
-    --shelf-row: 8.75rem;
+    --shelf-row: 10rem;
   }
 }
 .bookshelf-honey {
@@ -402,16 +402,21 @@
   display: flex;
   align-items: flex-end;
 }
+/* Nothing on a shelf is taller than the room on its row (issue #140), so
+   no piece pokes up into the shelf above or sinks under the board below.
+   A drawing or picture stands about as tall as a short book. */
 .shelf-decor svg {
-  height: 6.25rem;
-  width: 5rem;
+  --decor-h: min(6.25rem, calc(var(--shelf-cover) * 0.72));
+  height: var(--decor-h);
+  width: calc(var(--decor-h) * 0.8);
 }
 /* Bookends (issue #128) stand right against the books they hold up. A run
    held up by bookends (at most five books, issue #130) is one group that
    never wraps apart, with a little space on either side so the pair reads
-   as holding its own run. A bookend picture is at most 4rem wide and a
-   book at most 99px on a desktop row, so the widest run (five books and
-   two bookends) needs about 40rem; on a shelf narrower than 42rem the
+   as holding its own run. A bookend stands most of a book's height (issue
+   #140: smaller, they read as random shapes) and at most 5rem wide, and a
+   book is at most 99px wide on a desktop row, so the widest run (five books
+   and two bookends) needs about 44rem; on a shelf narrower than 46rem the
    group gives way to the row instead, so a run can never be cut off at the
    shelf's edge. */
 .shelf-bookend-left {
@@ -429,10 +434,7 @@
   align-items: flex-end;
   column-gap: 2px;
 }
-.shelf-decor.shelf-bookend .decor-picture {
-  max-width: 4rem;
-}
-@container (max-width: 42rem) {
+@container (max-width: 46rem) {
   .shelf-bookend-group,
   .shelf-bookend-group > ul {
     display: contents;
@@ -442,10 +444,19 @@
    drawings, with a soft shadow so a sticker-style cutout sits on the
    board. */
 .shelf-decor .decor-picture {
-  max-height: 6.5rem;
+  max-height: min(6.5rem, calc(var(--shelf-cover) * 0.75));
   max-width: 6rem;
   object-fit: contain;
   filter: drop-shadow(0 2px 2px rgba(74, 63, 69, 0.25));
+}
+.shelf-decor.shelf-bookend .decor-picture {
+  height: calc(var(--shelf-cover) * 0.8);
+  max-height: calc(var(--shelf-cover) * 0.8);
+  width: auto;
+  max-width: 5rem;
+}
+.shelf-decor.shelf-bookend svg {
+  --decor-h: calc(var(--shelf-cover) * 0.8);
 }
 /* A piece's picture on the decor collection page. */
 .decor-card-picture {
@@ -495,19 +506,15 @@ img.decor-card-picture {
   height: 0.2rem;
   background: rgba(159, 216, 212, 0.9);
 }
-/* A book standing face out: a box --book-h tall and two thirds as wide,
-   like a paperback. Its cover picture is fitted whole into the box over a
-   blurred wash of itself, so a cover of any shape (a square audiobook
-   cover too) shows uncut, and the box never changes size as pictures
-   load. Behind them both waits its plain cover (its tone, with its whole
-   title and author written across it), which shows for a book with no
-   picture or whose picture can't be loaded. */
+/* A standing book (issue #140): a box --book-h tall and --book-w wide.
+   Most books stand spine out, as on a real shelf; about one in twelve with
+   a cover picture faces out as a display copy. */
 .shelf-book {
   position: relative;
   display: block;
   flex: none;
   height: var(--book-h);
-  width: calc(var(--book-h) * 0.6667);
+  width: var(--book-w);
   border-radius: 2px 5px 5px 2px;
   box-shadow: 0 2px 3px rgba(74, 63, 69, 0.28);
   color: var(--foreground-strong);
@@ -522,8 +529,14 @@ img.decor-card-picture {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }
-/* The fold where the cover meets the spine, a soft shade down its left. */
-.shelf-book::after {
+/* A face-out book's cover picture is fitted whole into the book's box
+   over a blurred wash of itself, so a cover of any shape (a square
+   audiobook cover too) shows uncut, and the box never changes size as
+   pictures load. Behind them both waits its plain cover (its tone, with
+   its whole title and author written across it), which shows when its
+   picture can't be loaded. The fold where the cover meets the spine is a
+   soft shade down its left. */
+.shelf-face-out::after {
   content: "";
   position: absolute;
   z-index: 2;
@@ -532,6 +545,77 @@ img.decor-card-picture {
   border-radius: 2px 0 0 2px;
   background: linear-gradient(to right, rgba(74, 63, 69, 0.22), rgba(255, 255, 255, 0.18) 60%, transparent);
   pointer-events: none;
+}
+/* A spine: its spine photo when it has one, or else colored from its cover
+   picture (blurred into a wash) or its own tone, with its whole title
+   written along it on a cream label, in as many columns as it needs (the
+   spine is as wide as those columns). A spine photo is drawn at its own
+   shape over the title, which shows if the photo can't be loaded. The
+   round of the spine is a soft shade at both edges and a light down the
+   middle. */
+.shelf-spine {
+  border-radius: 3px 3px 1px 1px;
+  box-shadow: 0 2px 2px rgba(74, 63, 69, 0.25);
+}
+.shelf-spine .shelf-book-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(74, 63, 69, 0.35);
+  border-bottom: none;
+  background-color: var(--spine);
+}
+.shelf-spine::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    to right,
+    rgba(74, 63, 69, 0.22),
+    rgba(255, 255, 255, 0.16) 30%,
+    rgba(255, 255, 255, 0.05) 65%,
+    rgba(74, 63, 69, 0.2)
+  );
+  pointer-events: none;
+}
+.shelf-spine-title {
+  position: relative;
+  z-index: 1;
+  writing-mode: vertical-rl;
+  max-height: calc(100% - 0.9rem);
+  max-width: calc(100% - 6px);
+  overflow: hidden;
+  overflow-wrap: break-word;
+  border-radius: 3px;
+  background: rgba(255, 250, 242, 0.9);
+  padding: 0.25rem 0.05rem;
+  font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+}
+.shelf-spine-title-m { font-size: calc(var(--book-h) * 0.075); }
+.shelf-spine-title-s { font-size: calc(var(--book-h) * 0.06); }
+.shelf-spine-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  height: 100%;
+  width: 100%;
+  max-width: none;
+  object-fit: cover;
+}
+/* A cover blurred into a wash, coloring a spine. */
+.spine-tint-img {
+  position: absolute;
+  inset: -40%;
+  height: 180%;
+  width: 180%;
+  max-width: none;
+  object-fit: cover;
+  filter: blur(8px) saturate(1.15);
 }
 /* The cover itself, clipped to the book's box (the ribbon sits outside). */
 .shelf-book-face {
@@ -606,11 +690,11 @@ img.decor-card-picture {
   line-height: 1.15;
   opacity: 0.8;
 }
-/* A few books lying flat, one on another, spines facing out. A flat book
-   is a little shorter than it stands tall, and takes its color
-   from its cover picture (the picture blurred to a wash) or, with none,
-   from its tone. Its title sits on a cream label so it reads on any
-   color, on up to three lines, the book as thick as its title needs. */
+/* A few books lying flat, one on another, spines facing out: a standing
+   book's spine on its side, nearly as long as the book is tall and as
+   thick as its spine is wide (at most 0.3 of its height, so a stack of
+   three fits its shelf). Its spine photo lies turned on its side; without
+   one, its title sits on a cream label in as many lines as it has room for. */
 .shelf-stack {
   padding-left: 0.2rem;
   padding-right: 0.2rem;
@@ -623,40 +707,33 @@ img.decor-card-picture {
 }
 .spine.spine-flat {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(var(--book-h) * 0.85);
-  border: 1.5px solid rgba(74, 63, 69, 0.4);
-  border-bottom-width: 1.5px;
+  display: block;
+  height: var(--flat-t);
+  width: calc(var(--book-h) * 0.92);
   border-radius: 2px 4px 4px 2px;
-  background-color: var(--spine);
-  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: 0 1px 1px rgba(74, 63, 69, 0.25);
   color: var(--foreground-strong);
   text-decoration: none;
   transition: transform 180ms ease;
 }
-.spine-tint {
+.spine-face {
   position: absolute;
   inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
+  border: 1.5px solid rgba(74, 63, 69, 0.4);
   border-radius: inherit;
-}
-.spine-tint img {
-  position: absolute;
-  inset: -40%;
-  height: 180%;
-  width: 180%;
-  max-width: none;
-  object-fit: cover;
-  filter: blur(8px) saturate(1.15);
+  background-color: var(--spine);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.3);
 }
 .spine.spine-flat .spine-title {
   position: relative;
   z-index: 1;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: var(--flat-lines);
   max-width: calc(100% - 0.8rem);
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -668,6 +745,17 @@ img.decor-card-picture {
   font-weight: 700;
   line-height: 1.12;
   text-align: center;
+}
+.spine-flat-photo {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  height: calc(var(--book-h) * 0.92);
+  width: var(--flat-t);
+  max-width: none;
+  object-fit: cover;
+  transform: translate(-50%, -50%) rotate(-90deg);
 }
 .spine.spine-flat .spine-ribbon {
   top: auto;
@@ -693,7 +781,7 @@ img.decor-card-picture {
 .spine-peach { --spine: #fcd5c0; }
 .spine-sky { --spine: #cfe3f7; }
 .spine-cream { --spine: #fff3e0; }
-/* Patterns over a plain cover's or flat spine's color: two bands of washi
+/* Patterns over a plain cover's or spine's own color: two bands of washi
    near the ends, a dot print, or a striped foot. */
 .spine-band {
   background-image:

@@ -41,10 +41,15 @@ import {
   spineLook,
   SHELF_COVER_ROOM,
   COVER_ASPECT,
+  FLAT_LENGTH,
+  MIN_SPINE_ASPECT,
+  MAX_SPINE_ASPECT,
+  bookShape,
+  standingWidth,
+  flatLength,
   plaqueMaxWidthCss,
   flatTitleLines,
   coverTitleSize,
-  flatSpineWidth,
   SPINE_TONES,
   STACK_MIN_SECTION,
   titleSortKey,
@@ -729,7 +734,7 @@ describe("plaques on the board's front edge (issue #130)", () => {
     expect(fantasy.maxWidth).toBe(MAX_PLAQUE_WIDTH);
     expect(horror.name).toBe("Horror");
     // No wider than the one book it hangs under.
-    expect(horror.maxWidth).toBeLessThan(spineLook(books[0]).width);
+    expect(horror.maxWidth).toBeLessThan(standingWidth(books[0]));
   });
 
   it("never lets plaques of neighboring one-book sections overlap", () => {
@@ -743,7 +748,7 @@ describe("plaques on the board's front edge (issue #130)", () => {
     let x = 0;
     for (const unit of units) {
       if (unit.kind !== "item" || unit.item.kind !== "book") throw new Error("expected only books");
-      const width = spineLook(unit.item.book).width;
+      const width = standingWidth(unit.item.book);
       expect(unit.label).toBeDefined();
       expect(unit.label!.maxWidth).toBeGreaterThanOrEqual(MIN_PLAQUE_WIDTH);
       expect(x + unit.label!.maxWidth).toBeLessThanOrEqual(x + width + 2);
@@ -751,16 +756,22 @@ describe("plaques on the board's front edge (issue #130)", () => {
     }
   });
 
-  it("sizes a plaque the same under a book with a cover picture as one without", () => {
-    const withCover = [
-      book({ id: "a", title: "A", genre: "Horror", coverImagePath: "a.jpg" }),
-      book({ id: "b", title: "B", genre: "Mystery" }),
+  it("sizes a plaque under a face-out book or a spine photo by the book's real width", () => {
+    const faceOut = Array.from({ length: 200 }, (_, i) => book({ id: `f${i}`, title: "A", coverImagePath: "a.jpg" })).find(
+      (b) => bookShape(b).stance === "face",
+    )!;
+    const books = [
+      { ...faceOut, genre: "Horror" },
+      book({ id: "p", title: "B", genre: "Mystery", spineImagePath: "p.webp", spineAspect: 0.12 }),
+      book({ id: "c", title: "C", genre: "Westerns" }),
     ];
-    const without = withCover.map((b) => ({ ...b, coverImagePath: null }));
-    const plaques = (books: ShelfBook[]) =>
-      shelfUnits(layOutShelf(books, [], { ...OPTIONS, sort: "genre", stacks: false })).map((unit) => unit.label);
-    expect(plaques(withCover)).toEqual(plaques(without));
-    expect(plaques(withCover)[0]!.maxWidth).toBeLessThan(spineLook(withCover[0]).width);
+    const plaques = shelfUnits(layOutShelf(books, [], { ...OPTIONS, sort: "genre", stacks: false })).flatMap((unit) =>
+      unit.label ? [unit.label] : [],
+    );
+    expect(plaques).toHaveLength(3);
+    expect(plaques[0].maxWidth).toBeLessThan(standingWidth(books[0]));
+    expect(plaques[0].maxWidth).toBeGreaterThan(70);
+    expect(plaques[1].maxWidth).toBeLessThan(standingWidth(books[1]));
   });
 
   it("shrinks a plaque's cap with the row, as books shrink on a phone", () => {
@@ -837,33 +848,60 @@ describe("sorting the shelf", () => {
 });
 
 describe("spines", () => {
-  it("looks the same every visit and stays in range", () => {
-    const one = spineLook({ id: "ckabc123", title: "Moss'd in Space" });
-    expect(spineLook({ id: "ckabc123", title: "Moss'd in Space" })).toEqual(one);
+  it("looks the same every visit, with books close in height", () => {
+    const one = spineLook({ id: "ckabc123" });
+    expect(spineLook({ id: "ckabc123" })).toEqual(one);
     for (let i = 0; i < 200; i++) {
-      const look = spineLook({ id: `book-${i}`, title: "x".repeat(i) });
+      const look = spineLook({ id: `book-${i}` });
       expect(SPINE_TONES).toContain(look.tone);
-      expect(look.heightPercent).toBeGreaterThanOrEqual(86);
+      expect(look.heightPercent).toBeGreaterThanOrEqual(90);
       expect(look.heightPercent).toBeLessThanOrEqual(100);
-      expect(look.flatHeight).toBeGreaterThanOrEqual(22);
-      expect(look.flatHeight).toBeLessThanOrEqual(30);
     }
   });
 
-  it("stands a book face out, as wide as a paperback cover of its height", () => {
-    const look = spineLook({ id: "ckabc123", title: "Circe" });
-    const height = (SHELF_COVER_ROOM * look.heightPercent) / 100;
-    expect(look.width).toBe(Math.round(height * COVER_ASPECT));
-    // Wide enough for a cover to read, unlike the old 28 to 46px spines.
-    expect(look.width).toBeGreaterThanOrEqual(84);
-    // A flat book is longer than a standing one is wide.
-    expect(flatSpineWidth(look)).toBeGreaterThan(look.width);
+  it("stands books spine out, with only a few with covers facing out (#140)", () => {
+    const books = Array.from({ length: 600 }, (_, i) => ({ id: `book-${i}`, title: "Kindred", coverImagePath: "c.jpg" }));
+    const faceOut = books.filter((b) => bookShape(b).stance === "face").length;
+    expect(faceOut).toBeGreaterThan(20);
+    expect(faceOut).toBeLessThan(90);
+    // A book with no cover picture never faces out.
+    expect(books.some((b) => bookShape({ ...b, coverImagePath: null }).stance === "face")).toBe(false);
+    // A face-out book is as wide as a paperback cover.
+    const face = books.find((b) => bookShape(b).stance === "face")!;
+    expect(bookShape(face).widthRatio).toBe(COVER_ASPECT);
   });
 
-  it("makes a flat book thick enough for its title's lines", () => {
-    expect(flatTitleLines("Happy Place")).toBe(1);
-    expect(flatTitleLines("The Dungeon Anarchist's Cookbook")).toBe(2);
-    expect(flatTitleLines("The Long Way to a Small, Angry Planet: A Novel")).toBe(3);
+  it("widens a spine a column at a time so its whole title fits", () => {
+    const shape = (title: string) => bookShape({ id: "x", title });
+    expect(shape("Kindred")).toMatchObject({ stance: "spine", titleSize: "m", titleColumns: 1 });
+    expect(shape("The Parable of the Sower")).toMatchObject({ titleSize: "m", titleColumns: 2 });
+    expect(shape("The Long Way to a Small, Angry Planet")).toMatchObject({ titleSize: "m", titleColumns: 3 });
+    const long = shape("The Complete Collected Chronicles of the Very Long Omnibus Edition, Book Two");
+    expect(long).toMatchObject({ titleSize: "s", titleColumns: 4 });
+    expect(shape("Kindred").widthRatio).toBeLessThan(shape("The Parable of the Sower").widthRatio);
+    // Even the widest spine is narrower than a face-out cover.
+    expect(long.widthRatio).toBeLessThan(COVER_ASPECT);
+  });
+
+  it("draws a spine photo at its own shape, kept in range, and never faces it out", () => {
+    const photo = (spineAspect: number) =>
+      bookShape({ id: "x", title: "Kindred", coverImagePath: "c.jpg", spineImagePath: "s.webp", spineAspect });
+    expect(photo(0.14)).toMatchObject({ stance: "spine", widthRatio: 0.14 });
+    expect(photo(0.02).widthRatio).toBe(MIN_SPINE_ASPECT);
+    expect(photo(0.9).widthRatio).toBe(MAX_SPINE_ASPECT);
+  });
+
+  it("lays a flat book as thick as its spine, never so thick a stack won't fit", () => {
+    const thin = { id: "x", title: "Kindred" };
+    const thick = { id: "x", title: "The Complete Collected Chronicles of the Very Long Omnibus Edition, Book Two" };
+    expect(bookShape(thin).flatThickness).toBeCloseTo(bookShape(thin).widthRatio);
+    expect(bookShape(thick).flatThickness).toBeLessThanOrEqual(0.3);
+    // Three books lying flat fit in the room on a row.
+    expect(3 * bookShape(thick).flatThickness).toBeLessThan(1);
+    expect(flatTitleLines(thin)).toBe(2);
+    expect(flatTitleLines(thick)).toBe(3);
+    // Nearly as long as the book is tall.
+    expect(flatLength(thin)).toBe(Math.round((SHELF_COVER_ROOM * spineLook(thin).heightPercent * FLAT_LENGTH) / 100));
   });
 
   it("sizes a plain cover's title so even a long one fits whole", () => {

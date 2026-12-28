@@ -345,9 +345,15 @@ export default function HelpPage() {
         </h2>
         <p>
           <Link href="/bookshelf" className="text-link underline">/bookshelf</Link> shows catalog books
-          standing face out on shelves, 120 to a shelf page, in sections with decor pieces scattered
-          between the books. A book shows its real cover picture (the same one search shows); a book
-          with no cover picture gets a plain cover with its whole title and author written across it.
+          standing spine out on shelves, 120 to a shelf page, in sections with decor pieces scattered
+          between the books. A book with a spine photo shows it; others get a spine colored from their
+          cover picture (or a soft color when they have none), with the whole title written along it,
+          the spine as wide as the title needs. About one book in twelve with a cover picture faces out
+          as a display copy, showing its cover.{" "}
+          <Link href="/bookshelf/spines" className="text-link underline">/bookshelf/spines</Link> takes
+          spine photos in a batch: download the spines list, name each photo with its book&apos;s id
+          (anything after the id and a space, dash, underscore or dot is ignored), and upload up to 40
+          at a time; a photo wider than tall is turned upright, and a new photo replaces the old one.
           Each book is a link named with the book&apos;s title and author, plus
           &quot;reading now&quot; for a book being read. <strong>Show</strong> picks All books,
           Reading now, Read, Not read yet or Favorites (rated 4½ stars or more); <strong>Arrange
@@ -364,8 +370,8 @@ export default function HelpPage() {
           Adventure, with every path under it together); arranged by title or newest added, each
           first letter or month is a section. In sections of 5 or more
           books, two or three books lie flat in a small stack, listed as &quot;Books lying
-          flat&quot;; a flat book&apos;s spine takes its color from its cover picture, with the title
-          on a label.
+          flat&quot;; a flat book is as thick as its spine, showing its spine photo on its side or its
+          title on a label.
         </p>
         <p>
           Under <strong>Decorate the shelf</strong>, pick a <strong>Shelf finish</strong> (including

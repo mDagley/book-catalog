@@ -376,8 +376,10 @@ export interface ShelfBook {
   themes: string[];
   createdAt: Date;
   // The stored cover picture that stands for the book (see
-  // resolveListingCover), so the shelf can show its real cover.
+  // resolveListingCover), and the book's spine photo with its shape.
   coverImagePath?: string | null;
+  spineImagePath?: string | null;
+  spineAspect?: number | null;
 }
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
@@ -1074,10 +1076,9 @@ const ITEM_GAP = 2;
 export function itemWidth<T extends { id: string; title: string }>(item: ShelfItem<T>): number {
   switch (item.kind) {
     case "book":
-      // A cover picture and a plain cover take the same box.
-      return spineLook(item.book).width;
+      return standingWidth(item.book);
     case "stack":
-      return Math.max(0, ...item.books.map((b) => flatSpineWidth(spineLook(b)))) + 7;
+      return Math.max(0, ...item.books.map((b) => flatLength(b))) + 7;
     case "decor":
       return item.bookend ? 50 : DECOR_SLOT_WIDTH;
     case "label":
@@ -1151,30 +1152,34 @@ export const SPINE_TONES: readonly SpineTone[] = [
 const SPINE_PATTERNS: readonly SpinePattern[] = ["plain", "band", "dots", "stripes"];
 
 export interface SpineLook {
-  // The colors of a book's plain cover (a book with no cover picture) and of
-  // its spine when it lies flat with no cover picture to take a color from.
+  // The colors of a spine or plain cover with no cover picture to take a
+  // color from.
   tone: SpineTone;
   pattern: SpinePattern;
   // How tall the book stands, as a percent of the room on a shelf row.
   heightPercent: number;
-  // How wide the book stands face out on a desktop shelf, in pixels.
-  width: number;
-  // How thick the book is lying flat in a stack, in pixels.
-  flatHeight: number;
 }
 
 // The room a standing book has on a desktop shelf row, in pixels: the 11rem
 // row less its 0.9rem top padding and the 14px plank (see .bookshelf in
-// globals.css). Books stand face out (not as spines) so they look like
-// their real covers.
+// globals.css).
 export const SHELF_COVER_ROOM = 148;
-// A book stands in a box as wide as a usual paperback, two thirds of its
-// height, whether it shows its cover picture or a plain cover, so nothing
-// moves when cover pictures load.
+// A book standing face out is as wide as a usual paperback, two thirds of
+// its height.
 export const COVER_ASPECT = 2 / 3;
-// A book lying flat shows its spine, a little shorter than the book is
-// tall, which leaves room for its title on up to three lines.
-export const FLAT_LENGTH = 0.85;
+// A book lying flat shows its spine, nearly as long as the book is tall.
+export const FLAT_LENGTH = 0.92;
+// A spine photo is drawn at its own shape, kept between these (as width
+// over height), so a photo with too much around it can't make a book
+// strangely thin or wide.
+export const MIN_SPINE_ASPECT = 0.1;
+export const MAX_SPINE_ASPECT = 0.45;
+// A flat book is as thick as its spine is wide, but never thicker than this
+// share of its height, so a stack of three always fits on its shelf.
+const MAX_FLAT_THICKNESS = 0.3;
+// About one standing book in this many with a cover picture (and no spine
+// photo) faces out, as a display copy (issue #140).
+const FACE_OUT_EVERY = 12;
 
 // A small, stable string hash (FNV-1a), so a book keeps its look from visit
 // to visit without anything being saved.
@@ -1187,29 +1192,83 @@ export function hashString(value: string): number {
   return hash >>> 0;
 }
 
-export function spineLook(book: { id: string; title: string }): SpineLook {
+export function spineLook(book: { id: string }): SpineLook {
   const hash = hashString(book.id);
   const tone = SPINE_TONES[hash % SPINE_TONES.length];
   const pattern = SPINE_PATTERNS[(hash >>> 4) % SPINE_PATTERNS.length];
-  // Books differ a little in height, as on a real shelf, but stay big
-  // enough that their covers read.
-  const heightPercent = 86 + ((hash >>> 8) % 15); // 86 to 100
-  const width = Math.round((SHELF_COVER_ROOM * heightPercent * COVER_ASPECT) / 100);
-  const flatHeight = 22 + ((hash >>> 16) % 9); // 22 to 30
-  return { tone, pattern, heightPercent, width, flatHeight };
+  // Books differ a little in height, as on a real shelf, but stay close so
+  // no book towers over its neighbors (issue #140).
+  const heightPercent = 90 + ((hash >>> 8) % 11); // 90 to 100
+  return { tone, pattern, heightPercent };
 }
 
-// A book lying flat in a stack, in pixels on a desktop shelf (the page
-// sizes it from the row height, so it shrinks with the row on a phone).
-export function flatSpineWidth(look: SpineLook): number {
-  return Math.round((SHELF_COVER_ROOM * look.heightPercent * FLAT_LENGTH) / 100);
+// What a book's shape on the shelf needs to know about it.
+export interface ShapeBook {
+  id: string;
+  title: string;
+  coverImagePath?: string | null;
+  spineImagePath?: string | null;
+  spineAspect?: number | null;
 }
 
-// How many lines a flat book's title takes on its label (about 17
-// characters to a line), so the book is thick enough to show it whole.
-export function flatTitleLines(title: string): 1 | 2 | 3 {
+export interface BookShape {
+  // spine: standing spine out, as on a real shelf (the default); face: a
+  // display copy standing face out, showing its cover picture.
+  stance: "spine" | "face";
+  // Width over height when standing.
+  widthRatio: number;
+  // Thickness over height when lying flat.
+  flatThickness: number;
+  // The title written along a spine: its size (m, or s for a long title)
+  // and how many columns it takes. A spine photo needs neither.
+  titleSize: "m" | "s";
+  titleColumns: number;
+}
+
+// How a title fits along a spine: m type (7.5% of the book's height) takes
+// about 18 characters to a column, s type (6%) about 22. A spine grows a
+// column at a time so the whole title fits, up to about 88 characters.
+function spineTitleFit(title: string): { size: "m" | "s"; columns: number } {
   const length = title.trim().length;
-  return length <= 16 ? 1 : length <= 34 ? 2 : 3;
+  if (length <= 52) return { size: "m", columns: length <= 16 ? 1 : length <= 34 ? 2 : 3 };
+  return { size: "s", columns: Math.min(4, Math.ceil(length / 22)) };
+}
+
+export function bookShape(book: ShapeBook): BookShape {
+  const fit = spineTitleFit(book.title);
+  const hash = hashString(book.id);
+  const photo = book.spineImagePath && book.spineAspect ? book.spineAspect : null;
+  const faceOut = !photo && !!book.coverImagePath && (hash >>> 20) % FACE_OUT_EVERY === 0;
+  const spineWidth = photo
+    ? Math.min(MAX_SPINE_ASPECT, Math.max(MIN_SPINE_ASPECT, photo))
+    : fit.size === "m"
+      ? 0.11 + 0.083 * fit.columns
+      : 0.11 + 0.067 * fit.columns;
+  return {
+    stance: faceOut ? "face" : "spine",
+    widthRatio: faceOut ? COVER_ASPECT : spineWidth,
+    flatThickness: Math.min(MAX_FLAT_THICKNESS, spineWidth),
+    titleSize: fit.size,
+    titleColumns: fit.columns,
+  };
+}
+
+// How wide a book stands on a desktop shelf, in pixels.
+export function standingWidth(book: ShapeBook): number {
+  return Math.round((SHELF_COVER_ROOM * spineLook(book).heightPercent * bookShape(book).widthRatio) / 100);
+}
+
+// How long a book lying flat in a stack is, in pixels on a desktop shelf
+// (the page sizes it from the row height, so it shrinks with the row on a
+// phone).
+export function flatLength(book: ShapeBook): number {
+  return Math.round((SHELF_COVER_ROOM * spineLook(book).heightPercent * FLAT_LENGTH) / 100);
+}
+
+// How many lines a flat book's title takes on its label: as many as its
+// thickness has room for.
+export function flatTitleLines(book: ShapeBook): 2 | 3 {
+  return bookShape(book).flatThickness >= 0.25 ? 3 : 2;
 }
 
 // How big a plain cover's title is, so a short title fills the cover and a

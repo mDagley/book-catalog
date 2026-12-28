@@ -99,6 +99,13 @@ model Book {
   // spelling already in use (see src/lib/shelfTags.ts). No sync touches them.
   shelfTags        String[]    @default([])
 
+  // A photo of the book's real spine (issue #140), stored with the covers
+  // (a UUID file name in the uploads folder) and drawn on /bookshelf.
+  // spineAspect is its width over its height, saved with the picture so the
+  // shelf can size the spine before the picture loads.
+  spineImagePath String?
+  spineAspect    Float?
+
   seriesName     String?
   seriesPosition Float?
   seriesManual   Boolean @default(false)
