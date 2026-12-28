@@ -107,28 +107,52 @@ export async function importSpineFiles(files: readonly File[]): Promise<SpineImp
       throw e;
     }
     const filename = await saveCoverImage(`data:image/webp;base64,${prepared.data.toString("base64")}`);
-    let previous: string | null;
+    let replaced: string | null | undefined;
     try {
-      const before = await prisma.book.findUnique({ where: { id: bookId }, select: { spineImagePath: true } });
-      await prisma.book.update({
-        where: { id: bookId },
-        data: { spineImagePath: filename, spineAspect: prepared.aspect },
-      });
-      previous = before?.spineImagePath ?? null;
+      replaced = await setSpineImage(bookId, filename, prepared.aspect);
     } catch (e) {
       await deleteCoverImage(filename).catch(() => {});
       throw e;
     }
-    if (previous && previous !== filename) await deleteCoverImage(previous).catch(() => {});
+    if (replaced === undefined) {
+      await deleteCoverImage(filename).catch(() => {});
+      result.skipped.push({ name: file.name, reason: "the book changed while saving; try again" });
+      continue;
+    }
+    if (replaced) await deleteCoverImage(replaced).catch(() => {});
     result.added++;
   }
   return result;
 }
 
+// Puts a saved photo on a book, only over the photo read just before (so
+// two uploads at once can't both replace the same old photo and leave one
+// new file with nothing pointing at it), trying again a few times if
+// another upload got there first. Gives the photo it replaced (null for
+// none), or undefined when the book is gone or kept changing.
+async function setSpineImage(bookId: string, filename: string, aspect: number): Promise<string | null | undefined> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const before = await prisma.book.findUnique({ where: { id: bookId }, select: { spineImagePath: true } });
+    if (!before) return undefined;
+    const { count } = await prisma.book.updateMany({
+      where: { id: bookId, spineImagePath: before.spineImagePath },
+      data: { spineImagePath: filename, spineAspect: aspect },
+    });
+    if (count === 1) return before.spineImagePath;
+  }
+  return undefined;
+}
+
+// Takes a book's photo off, only if it's still the one read here (a photo
+// uploaded in between stays), and deletes its file.
 export async function removeSpineImage(bookId: string): Promise<boolean> {
   const book = await prisma.book.findUnique({ where: { id: bookId }, select: { spineImagePath: true } });
   if (!book?.spineImagePath) return false;
-  await prisma.book.update({ where: { id: bookId }, data: { spineImagePath: null, spineAspect: null } });
+  const { count } = await prisma.book.updateMany({
+    where: { id: bookId, spineImagePath: book.spineImagePath },
+    data: { spineImagePath: null, spineAspect: null },
+  });
+  if (count === 0) return false;
   await deleteCoverImage(book.spineImagePath).catch(() => {});
   return true;
 }

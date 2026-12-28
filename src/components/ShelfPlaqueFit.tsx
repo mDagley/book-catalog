@@ -12,7 +12,6 @@ import { useEffect } from "react";
 // ends inside the shelf. It runs again
 // whenever the shelf changes size. Without scripts plaques keep the
 // server's cap, with their whole names in their tooltips.
-const MAX_WIDTH = 176;
 const GAP = 4;
 // A plaque with less room than this can't show even a letter, so it's
 // hidden from sight (screen readers still read it) rather than drawn over
@@ -28,19 +27,21 @@ export function ShelfPlaqueFit() {
       const plaques = [...rows.querySelectorAll<HTMLElement>(".shelf-plaque")];
       for (const plaque of plaques) {
         plaque.style.transform = "";
-        plaque.style.maxWidth = `${MAX_WIDTH}px`;
+        plaque.style.maxWidth = "";
         plaque.style.opacity = "";
       }
-      // Where each plaque starts and how wide its whole name is.
+      // Where each plaque starts, and how wide its whole name is: the name's
+      // full width (scrollWidth, past any cap) plus the plaque's borders.
       const boxes = plaques.map((plaque) => plaque.getBoundingClientRect());
+      const wholes = plaques.map((plaque) => plaque.scrollWidth + (plaque.offsetWidth - plaque.clientWidth));
       let previousRight = edge.left;
       let previousTop = Number.NaN;
       plaques.forEach((plaque, i) => {
         const box = boxes[i];
         if (Math.abs(box.top - previousTop) >= 2) previousRight = edge.left;
         const next = boxes.slice(i + 1).find((other) => Math.abs(other.top - box.top) < 2);
-        // The whole name's width, rounded up so it never ends in "...".
-        const whole = Math.ceil(box.width) + 1;
+        // Rounded up so a name that fits never ends in "...".
+        const whole = Math.ceil(wholes[i]) + 1;
         let left = box.left;
         let width: number;
         if (next) {
