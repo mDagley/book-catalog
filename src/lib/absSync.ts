@@ -1,4 +1,5 @@
 // src/lib/absSync.ts
+import { refreshBookCategories } from "@/lib/categories";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { normalizeIsbn } from "@/lib/isbn";
@@ -790,6 +791,7 @@ async function fillMissingTagsFromAbs(
   if (books.length === 0) return;
 
   const vocabulary = await getTagVocabulary();
+  const filled: string[] = [];
   for (const book of books) {
     // An audiobook's genres first, then an ebook's.
     const genres = [...book.audiobookCopies, ...book.ebookCopies]
@@ -800,9 +802,11 @@ async function fillMissingTagsFromAbs(
     const tags = canonicalizeTags(tagsFromLabels(genres), vocabulary);
     // The empty-tag conditions again, so a hand-edit made while the sync ran
     // is never overwritten.
-    await prisma.book.updateMany({
+    const { count } = await prisma.book.updateMany({
       where: { id: book.id, genre: null, themes: { isEmpty: true }, tagsManual: false },
       data: { genre: tags.genre, themes: tags.themes },
     });
+    if (count > 0) filled.push(book.id);
   }
+  await refreshBookCategories(filled);
 }

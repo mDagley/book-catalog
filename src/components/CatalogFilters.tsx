@@ -5,6 +5,7 @@ import type { Format } from "@prisma/client";
 import { TagFilterSelects } from "@/components/TagFilterSelects";
 import type { TagOptions } from "@/lib/tags";
 import { ShelfTagFilterSelects } from "@/components/ShelfTagFilterSelects";
+import { CATEGORIES, NO_CATEGORY, NO_CATEGORY_LABEL } from "@/lib/categoryRules";
 
 export const OWNERSHIP_TYPE_OPTIONS: { value: OwnershipType; label: string }[] = [
   { value: "physical", label: "Physical" },
@@ -27,6 +28,9 @@ interface CatalogFiltersProps {
   shelfTagOptions?: string[];
   shelfTag?: string;
   notShelfTag?: string;
+  // The category filter: shown when showCategory is set.
+  showCategory?: boolean;
+  category?: string;
   // Whether at least one filter is currently active -- when true the
   // block renders expanded (a filtered list that LOOKS unfiltered is worse
   // than the height it saves); when false it collapses to a one-line
@@ -52,6 +56,8 @@ export function CatalogFilters({
   shelfTagOptions,
   shelfTag,
   notShelfTag,
+  showCategory = false,
+  category,
   defaultOpen = true,
 }: CatalogFiltersProps) {
   return (
@@ -118,6 +124,22 @@ export function CatalogFilters({
             </option>
           ))}
         </select>
+        {showCategory && (
+          <select
+            name="category"
+            defaultValue={category ?? ""}
+            className="rounded-2xl border-2 border-perforation bg-surface px-2 py-1 text-sm text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link"
+            aria-label="Filter by category"
+          >
+            <option value="">Any category</option>
+            <option value={NO_CATEGORY}>{NO_CATEGORY_LABEL}</option>
+            {CATEGORIES.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        )}
         {tagOptions && <TagFilterSelects options={tagOptions} genre={genre} theme={theme} />}
         {shelfTagOptions && (
           <ShelfTagFilterSelects options={shelfTagOptions} tag={shelfTag} notTag={notShelfTag} />

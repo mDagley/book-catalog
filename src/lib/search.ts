@@ -1,3 +1,4 @@
+import { categoryFilterWhere } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
 import { normalizeIsbn } from "@/lib/isbn";
 import { bookIsbnContainsWhere } from "@/lib/editions";
@@ -48,6 +49,9 @@ export interface SearchOptions {
   // stored spelling; see src/lib/shelfTags.ts.
   shelfTag?: string;
   notShelfTag?: string;
+  // One of the owner's categories, or NO_CATEGORY for books with none yet
+  // (see src/lib/categoryRules.ts).
+  category?: string;
   sortBy?: CatalogSort;
   // Not SQL-expressible against this schema's default collation (see the
   // module comment above resolveStartsWithIds) -- applied in JS.
@@ -173,7 +177,8 @@ function hasNoActiveQuery(options: SearchOptions): boolean {
     !options.genre &&
     !options.theme &&
     !options.shelfTag &&
-    !options.notShelfTag
+    !options.notShelfTag &&
+    !options.category
   );
 }
 
@@ -222,6 +227,7 @@ export function buildCatalogWhere(options: SearchOptions): Prisma.BookWhereInput
   if (statusWhere) filters.push(statusWhere);
   filters.push(...(tagFilterWhere({ genre: options.genre, theme: options.theme }) as Prisma.BookWhereInput[]));
   filters.push(...shelfTagFilterWhere({ tag: options.shelfTag, notTag: options.notShelfTag }));
+  filters.push(...categoryFilterWhere(options.category));
   if (trimmed) {
     filters.push({
       OR: [
