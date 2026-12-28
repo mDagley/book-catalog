@@ -19,6 +19,8 @@ import {
   MAX_DECOR_TAGS,
   parseDecorSize,
   parseDecorTags,
+  goesWithTags,
+  splitDecorTags,
   saveDecorImage,
   shelfDecorPool,
   trimSeeThroughEdges,
@@ -62,6 +64,14 @@ describe("decor tags and file names", () => {
     expect(parseDecorTags(" Cozy ,  found   family; cozy\nSPOOKY,,")).toEqual(["cozy", "found family", "spooky"]);
     expect(parseDecorTags("x".repeat(31))).toEqual([]);
     expect(parseDecorTags(Array.from({ length: 15 }, (_, i) => `t${i}`).join(","))).toHaveLength(MAX_DECOR_TAGS);
+    // "Goes with" ties keep their spelling, may be longer, and count apart.
+    expect(parseDecorTags("Cozy, Series:  The Skyward   Series, series: the skyward series")).toEqual([
+      "cozy",
+      "series: The Skyward Series",
+    ]);
+    expect(parseDecorTags(`book: ${"x".repeat(60)}`)).toEqual([`book: ${"x".repeat(60)}`]);
+    const many = [...Array.from({ length: 12 }, (_, i) => `t${i}`), "author: Robin Hobb"].join(",");
+    expect(parseDecorTags(many)).toContain("author: Robin Hobb");
   });
 
   it("names a piece from its file name, with tags in square brackets", () => {
@@ -503,5 +513,21 @@ describe("cutting see-through edges of saved pictures (files and database)", () 
     // second run changes nothing.
     expect((await readdir(decorDir())).sort()).toEqual([cut.filename, full, padded].sort());
     expect(await trimStoredDecorPictures()).toBe(0);
+  });
+});
+
+describe("Goes with fields", () => {
+  it("turns ticked categories and typed lines into ties, and back", () => {
+    const tags = goesWithTags({
+      categories: ["Fantasy", " "],
+      authors: "Sanderson, Brandon\n\n",
+      series: " Skyward \n",
+      books: "The Way of Kings",
+    });
+    expect(tags).toEqual(["category: Fantasy", "author: Sanderson, Brandon", "series: Skyward", "book: The Way of Kings"]);
+    expect(splitDecorTags(["cozy", ...tags])).toEqual({
+      plain: ["cozy"],
+      ties: { category: ["Fantasy"], author: ["Sanderson, Brandon"], series: ["Skyward"], book: ["The Way of Kings"] },
+    });
   });
 });

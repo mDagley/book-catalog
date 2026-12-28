@@ -12,7 +12,11 @@ import {
   builtInDecor,
   DECOR_PIECES,
   decorTagMatches,
+  decorTies,
   DEFAULT_DECOR,
+  MIN_DECOR_REPEAT_BOOKS,
+  tiedToBook,
+  unmatchedTies,
   genreShelfName,
   getBookshelfDecor,
   groupBookends,
@@ -1244,6 +1248,103 @@ describe("saving decor and filtering books (database)", () => {
       await prisma.physicalCopy.deleteMany({ where: bookIds });
       await prisma.audiobookCopy.deleteMany({ where: bookIds });
       await prisma.ebookCopy.deleteMany({ where: bookIds });
+    }
+  });
+});
+
+describe("decor tied to books (Goes with)", () => {
+  const shelf = (n: number) =>
+    Array.from({ length: n }, (_, i) => book({ id: `b${String(i).padStart(3, "0")}`, title: `Book ${i}`, author: `Writer ${Math.floor(i / 10)}` }));
+  const sanderson = (id: string, title: string, seriesName: string | null) =>
+    book({ id, title, author: "Sanderson, Brandon", seriesName, genre: "Fantasy" });
+  const skyward = [
+    sanderson("sk1", "Skyward", "Skyward"),
+    sanderson("sk2", "Starsight", "Skyward"),
+    sanderson("sk3", "Cytonic", "Skyward"),
+    sanderson("sk4", "Defiant", "Skyward"),
+  ];
+  const others = Array.from({ length: 40 }, (_, i) =>
+    book({ id: `o${String(i).padStart(2, "0")}`, title: `Other ${i}`, author: `Author ${i % 8}`, genre: "Fantasy" }),
+  );
+
+  it("reads series, author, category and book ties from tags", () => {
+    expect(decorTies(["fantasy", "cozy"])).toBeNull();
+    const ties = decorTies(["series: The Skyward Series", "author: Brandon Sanderson", "category: Sci-fi", "book:Starsight"]);
+    expect(ties).toEqual({
+      series: ["skyward"],
+      authors: [authorSortKey("Brandon Sanderson")],
+      categories: ["sci-fi"],
+      books: ["starsight"],
+    });
+  });
+
+  it("matches a tied book by series, any author, category or title", () => {
+    const series = decorTies(["series: skyward"])!;
+    expect(tiedToBook(series, skyward[0])).toBe(true);
+    expect(tiedToBook(series, sanderson("sf", "Sunreach", "Skyward Flight"))).toBe(true);
+    expect(tiedToBook(series, sanderson("mb", "Mistborn", "Mistborn"))).toBe(false);
+    const author = decorTies(["author: Brandon Sanderson"])!;
+    expect(tiedToBook(author, book({ id: "x", title: "X", author: "Brandon Sanderson & Janci Patterson" }))).toBe(true);
+    expect(tiedToBook(author, book({ id: "y", title: "Y", author: "Robert Jordan" }))).toBe(false);
+    const category = decorTies(["category: fantasy"])!;
+    expect(tiedToBook(category, book({ id: "c", title: "C", category: "Fantasy" }))).toBe(true);
+    expect(tiedToBook(category, book({ id: "d", title: "D", category: "Horror" }))).toBe(false);
+    const title = decorTies(["book: Way of Kings"])!;
+    expect(tiedToBook(title, book({ id: "w", title: "The Way of Kings" }))).toBe(true);
+    expect(tiedToBook(title, book({ id: "v", title: "Words of Radiance" }))).toBe(false);
+    expect(unmatchedTies(["series: Skyard", "series: Skyward", "cozy"], skyward)).toEqual(["series: Skyard"]);
+  });
+
+  it("puts a tied piece only right beside its books, once a page", () => {
+    const ship = custom("ship", ["series: Skyward"]);
+    const pool = [ship, custom("fern", []), custom("candle", ["cozy"])];
+    const books = [...others.slice(0, 20), ...skyward, ...others.slice(20)];
+    for (let seed = 1; seed <= 30; seed++) {
+      const items = layOutShelf(books, pool, { ...OPTIONS, sort: "author", density: "some", seed, stacks: false });
+      const at = items.flatMap((item, i) => (item.kind === "decor" && item.decor.id === ship.id ? [i] : []));
+      expect(at.length).toBe(1);
+      const near = [items[at[0] - 1], items[at[0] + 1]];
+      expect(near.some((item) => item?.kind === "book" && item.book.seriesName === "Skyward")).toBe(true);
+    }
+  });
+
+  it("never uses a tied piece as filler when its books aren't on the page", () => {
+    const ship = custom("ship", ["series: Skyward", "space"]);
+    for (let seed = 1; seed <= 30; seed++) {
+      const items = layOutShelf(others, [ship], { ...OPTIONS, density: "lots", seed });
+      expect(items.some((item) => item.kind === "decor")).toBe(false);
+    }
+  });
+
+  it("keeps tied bookends with their books and never anywhere else", () => {
+    const left = custom("ship-l", ["bookend", "series: Skyward"], "Ship bookend left");
+    const right = custom("ship-r", ["bookend", "series: Skyward"], "Ship bookend right");
+    const sets = bookendSets([left, right]);
+    const sections = [
+      { key: "a", name: "A", books: others.slice(0, 6) },
+      { key: "b", name: "B", books: skyward },
+    ];
+    for (let seed = 1; seed <= 20; seed++) {
+      const assigned = assignBookends(sections, sets, "author", seededRandom(seed));
+      expect([...assigned.keys()]).toEqual([1]);
+      expect(assignBookends([sections[0]], sets, "author", seededRandom(seed)).size).toBe(0);
+    }
+  });
+
+  it("doesn't show two copies of one piece on nearby rows", () => {
+    // The ship uploaded twice: two pieces with one name.
+    const pool = [custom("ship-a", [], "Ship"), custom("ship-b", [], "ship")];
+    for (let seed = 1; seed <= 30; seed++) {
+      const items = layOutShelf(shelf(BOOKS_PER_PAGE), pool, { ...OPTIONS, density: "lots", seed });
+      let books = 0;
+      let last = -Infinity;
+      for (const item of items) {
+        if (item.kind === "book") books++;
+        if (item.kind === "stack") books += item.books.length;
+        if (item.kind !== "decor") continue;
+        expect(books - last).toBeGreaterThanOrEqual(MIN_DECOR_REPEAT_BOOKS);
+        last = books;
+      }
     }
   });
 });

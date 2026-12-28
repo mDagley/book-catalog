@@ -115,6 +115,16 @@ describe("bookshelf decor actions (database)", () => {
     saved = await prisma.decorAsset.findUniqueOrThrow({ where: { id: asset.id } });
     expect(saved.size).toBe("medium");
 
+    // Goes with: ticked categories and one tie per line, kept with the tags.
+    const goes = form({ asset: asset.id, label: "Ship", tags: "space", goesAuthors: "Sanderson, Brandon", goesSeries: "Skyward\nSkyward Flight" });
+    goes.append("goesCategory", "Sci-fi");
+    await updateDecorAsset(goes);
+    saved = await prisma.decorAsset.findUniqueOrThrow({ where: { id: asset.id } });
+    expect(saved.tags).toEqual(["space", "category: Sci-fi", "author: Sanderson, Brandon", "series: Skyward", "series: Skyward Flight"]);
+    await updateDecorAsset(form({ asset: asset.id, label: "Ship", tags: "space" }));
+    saved = await prisma.decorAsset.findUniqueOrThrow({ where: { id: asset.id } });
+    expect(saved.tags).toEqual(["space"]);
+
     await deleteDecorAsset(form({ asset: asset.id, source: "mine" }));
     expect(await prisma.decorAsset.count()).toBe(0);
     expect(lastRedirect()).toBe("/bookshelf/decor?source=mine&saved=decor-deleted");
