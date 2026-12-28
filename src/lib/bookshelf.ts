@@ -375,6 +375,9 @@ export interface ShelfBook {
   genre: string | null;
   themes: string[];
   createdAt: Date;
+  // The stored cover picture that stands for the book (see
+  // resolveListingCover), so the shelf can show its real cover.
+  coverImagePath?: string | null;
 }
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
@@ -1063,8 +1066,8 @@ export function groupBookends<T>(items: readonly ShelfItem<T>[]): ShelfUnit<T>[]
 }
 
 // About how wide each thing stands on the shelf, in pixels, matching the
-// sizes in globals.css: a spine's own width, a flat stack's longest book,
-// a decor piece's slot. Only used to size plaques.
+// sizes in globals.css: a standing book's cover, a flat stack's longest
+// book, a decor piece's slot. Only used to size plaques.
 export const DECOR_SLOT_WIDTH = 91;
 const ITEM_GAP = 2;
 
@@ -1140,13 +1143,29 @@ export const SPINE_TONES: readonly SpineTone[] = [
 const SPINE_PATTERNS: readonly SpinePattern[] = ["plain", "band", "dots", "stripes"];
 
 export interface SpineLook {
+  // The colors of a book's plain cover (a book with no cover picture) and of
+  // its spine when it lies flat with no cover picture to take a color from.
   tone: SpineTone;
   pattern: SpinePattern;
-  // Percent of the shelf's height.
+  // How tall the book stands, as a percent of the room on a shelf row.
   heightPercent: number;
-  // Pixels.
+  // About how wide the book stands face out on a desktop shelf, in pixels:
+  // a plain cover's exact width, a cover picture's usual one.
   width: number;
+  // How thick the book is lying flat in a stack, in pixels.
+  flatHeight: number;
 }
+
+// The room a standing book has on a desktop shelf row, in pixels: the 11rem
+// row less its 0.9rem top padding and the 14px plank (see .bookshelf in
+// globals.css). Books stand face out (not as spines) so they look like
+// their real covers.
+export const SHELF_COVER_ROOM = 148;
+// A plain cover is as wide as a usual paperback: two thirds of its height.
+export const COVER_ASPECT = 2 / 3;
+// A book lying flat shows its spine, about three quarters as long as the
+// book is tall.
+const FLAT_LENGTH = 0.72;
 
 // A small, stable string hash (FNV-1a), so a book keeps its look from visit
 // to visit without anything being saved.
@@ -1163,16 +1182,34 @@ export function spineLook(book: { id: string; title: string }): SpineLook {
   const hash = hashString(book.id);
   const tone = SPINE_TONES[hash % SPINE_TONES.length];
   const pattern = SPINE_PATTERNS[(hash >>> 4) % SPINE_PATTERNS.length];
-  const heightPercent = 74 + ((hash >>> 8) % 27); // 74 to 100
-  // Longer titles get a slightly thicker spine so more of the title fits.
-  const width = Math.min(46, 28 + Math.floor(book.title.length / 6) + ((hash >>> 16) % 5));
-  return { tone, pattern, heightPercent, width };
+  // Books differ a little in height, as on a real shelf, but stay big
+  // enough that their covers read.
+  const heightPercent = 86 + ((hash >>> 8) % 15); // 86 to 100
+  const width = Math.round((SHELF_COVER_ROOM * heightPercent * COVER_ASPECT) / 100);
+  const flatHeight = 22 + ((hash >>> 16) % 9); // 22 to 30
+  return { tone, pattern, heightPercent, width, flatHeight };
 }
 
-// A book lying flat in a stack is as long as a standing book is tall, in
-// pixels (see the Spine component on /bookshelf).
+// A book lying flat in a stack, in pixels on a desktop shelf (the page
+// sizes it from the row height, so it shrinks with the row on a phone).
 export function flatSpineWidth(look: SpineLook): number {
-  return Math.round(look.heightPercent * 0.95);
+  return Math.round((SHELF_COVER_ROOM * look.heightPercent * FLAT_LENGTH) / 100);
+}
+
+// How big a plain cover's title is, so a short title fills the cover and a
+// long one still fits whole: s, m, l or xl, from biggest to smallest. A
+// long word gets a smaller size too, so it fits across the cover instead of
+// breaking in the middle.
+export type CoverTitleSize = "s" | "m" | "l" | "xl";
+const COVER_TITLE_SIZES: readonly CoverTitleSize[] = ["s", "m", "l", "xl"];
+
+export function coverTitleSize(title: string): CoverTitleSize {
+  const text = title.trim();
+  const length = text.length;
+  const byLength = length <= 14 ? 0 : length <= 32 ? 1 : length <= 60 ? 2 : 3;
+  const longestWord = Math.max(0, ...text.split(/\s+/).map((word) => word.length));
+  const byWord = longestWord <= 7 ? 0 : longestWord <= 9 ? 1 : longestWord <= 12 ? 2 : 3;
+  return COVER_TITLE_SIZES[Math.max(byLength, byWord)];
 }
 
 // How a spine reads to a screen reader or an agent: the title and author,

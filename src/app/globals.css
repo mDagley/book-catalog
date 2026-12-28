@@ -267,19 +267,29 @@
 }
 
 /* ---------- The decoratable bookshelf (/bookshelf, issue #107) ----------
-   Books stand as spines on rows of shelves, with decor pieces between
+   Books stand face out on rows of shelves, with decor pieces between
    them. The rows are one wrapping flex line of equal-height slots, and the
    planks are a background that repeats every slot height, so the shelves
-   line up with however many spines fit across the screen. */
+   line up with however many books fit across the screen. Books stand
+   face out, showing their real covers; --shelf-cover is the room a book
+   has on a row, and each book's --book-h is its share of it. */
 .bookshelf {
   --shelf-row: 11rem;
   --shelf-plank: 14px;
+  --shelf-cover: calc(var(--shelf-row) - 0.9rem - var(--shelf-plank));
   border: 10px solid var(--shelf-frame);
   border-bottom-width: 16px;
   border-radius: 1rem;
   background: var(--shelf-back);
   padding: 0 0.75rem;
   box-shadow: var(--paper-shadow), inset 0 6px 12px -8px rgba(74, 63, 69, 0.35);
+}
+/* Covers are wider than spines, so a phone's shelf has shorter rows and
+   smaller books, and more of them fit across. */
+@media (max-width: 40rem) {
+  .bookshelf {
+    --shelf-row: 8.75rem;
+  }
 }
 .bookshelf-honey {
   --shelf-frame: #c99a6e;
@@ -399,10 +409,11 @@
 /* Bookends (issue #128) stand right against the books they hold up. A run
    held up by bookends (at most five books, issue #130) is one group that
    never wraps apart, with a little space on either side so the pair reads
-   as holding its own run. A bookend picture is at most 4rem wide, so the
-   widest run (five 46px spines and two bookends) needs about 25rem; on a
-   shelf narrower than 30rem the group gives way to the row instead, so a
-   run can never be cut off at the shelf's edge. */
+   as holding its own run. A bookend picture is at most 4rem wide and a
+   cover at most 0.85 of its height (126px on a desktop row), so the widest
+   run (five covers and two bookends) needs about 47rem; on a shelf
+   narrower than 50rem the group gives way to the row instead, so a run can
+   never be cut off at the shelf's edge. */
 .shelf-bookend-left {
   padding-right: 0;
 }
@@ -421,7 +432,7 @@
 .shelf-decor.shelf-bookend .decor-picture {
   max-width: 4rem;
 }
-@container (max-width: 30rem) {
+@container (max-width: 50rem) {
   .shelf-bookend-group,
   .shelf-bookend-group > ul {
     display: contents;
@@ -484,7 +495,109 @@ img.decor-card-picture {
   height: 0.2rem;
   background: rgba(159, 216, 212, 0.9);
 }
-/* A few books lying flat, one on another, spines facing out. */
+/* A book standing face out (issue: covers that look like the real ones):
+   its real cover picture, as tall as --book-h, as wide as the picture is
+   (between 0.55 and 0.85 of its height, so a square audiobook cover is
+   trimmed a little at its sides). A book with no picture, or whose picture
+   can't be loaded, shows its plain cover: its tone, with its whole title
+   and author written across it. */
+.shelf-book {
+  position: relative;
+  display: block;
+  flex: none;
+  height: var(--book-h);
+  border-radius: 2px 5px 5px 2px;
+  box-shadow: 0 2px 3px rgba(74, 63, 69, 0.28);
+  color: var(--foreground-strong);
+  text-decoration: none;
+  transition: transform 180ms ease;
+}
+.shelf-book:hover,
+.shelf-book:focus-visible {
+  transform: translateY(-5px);
+}
+.shelf-book:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+/* The fold where the cover meets the spine, a soft shade down its left. */
+.shelf-book::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 0;
+  width: 6px;
+  border-radius: 2px 0 0 2px;
+  background: linear-gradient(to right, rgba(74, 63, 69, 0.22), rgba(255, 255, 255, 0.18) 60%, transparent);
+  pointer-events: none;
+}
+.shelf-book-art {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: 100%;
+  width: auto;
+  min-width: calc(var(--book-h) * 0.55);
+  max-width: calc(var(--book-h) * 0.85);
+  border-radius: inherit;
+  object-fit: cover;
+}
+.shelf-book-plain {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  height: 100%;
+  width: calc(var(--book-h) * 0.6667);
+  overflow: hidden;
+  border: 1.5px solid rgba(74, 63, 69, 0.4);
+  border-radius: inherit;
+  background-color: var(--spine);
+  padding: 0.4rem 0.25rem 0.3rem 0.4rem;
+  text-align: center;
+}
+.shelf-book-has-cover .shelf-book-plain {
+  position: absolute;
+  inset: 0;
+  width: auto;
+}
+.shelf-book-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  border-radius: 4px;
+  background: rgba(255, 250, 242, 0.85);
+  padding: 0.15rem 0.2rem;
+  font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.15;
+}
+/* Title sizes follow the book's height, so a title fits the same way on a
+   phone's smaller books. */
+.shelf-book-title-s { font-size: calc(var(--book-h) * 0.09); }
+.shelf-book-title-m { font-size: calc(var(--book-h) * 0.077); }
+.shelf-book-title-l { font-size: calc(var(--book-h) * 0.066); }
+.shelf-book-title-xl { font-size: calc(var(--book-h) * 0.058); -webkit-line-clamp: 9; }
+.shelf-book-author {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
+  font-size: max(0.45rem, calc(var(--book-h) * 0.05));
+  font-weight: 600;
+  line-height: 1.15;
+  opacity: 0.8;
+}
+/* A few books lying flat, one on another, spines facing out. A flat book
+   is about three quarters as long as it stands tall, and takes its color
+   from its cover picture (the picture blurred to a wash) or, with none,
+   from its tone. Its title sits on a cream label so it reads on any
+   color, on up to two lines. */
 .shelf-stack {
   padding-left: 0.2rem;
   padding-right: 0.2rem;
@@ -496,14 +609,52 @@ img.decor-card-picture {
   justify-content: flex-end;
 }
 .spine.spine-flat {
-  border-bottom: 1.5px solid rgba(74, 63, 69, 0.4);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--book-h) * 0.72);
+  border: 1.5px solid rgba(74, 63, 69, 0.4);
+  border-bottom-width: 1.5px;
   border-radius: 2px 4px 4px 2px;
+  background-color: var(--spine);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35);
+  color: var(--foreground-strong);
+  text-decoration: none;
+  transition: transform 180ms ease;
+}
+.spine-tint {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.spine-tint img {
+  position: absolute;
+  inset: -40%;
+  height: 180%;
+  width: 180%;
+  max-width: none;
+  object-fit: cover;
+  filter: blur(8px) saturate(1.15);
 }
 .spine.spine-flat .spine-title {
-  writing-mode: horizontal-tb;
-  max-height: none;
-  max-width: calc(100% - 0.6rem);
-  font-size: 0.6rem;
+  position: relative;
+  z-index: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: calc(100% - 0.8rem);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border-radius: 3px;
+  background: rgba(255, 250, 242, 0.9);
+  padding: 0 0.25rem;
+  font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.52rem;
+  font-weight: 700;
+  line-height: 1.12;
+  text-align: center;
 }
 .spine.spine-flat .spine-ribbon {
   top: auto;
@@ -517,39 +668,9 @@ img.decor-card-picture {
 .spine.spine-flat:focus-visible {
   transform: translateX(4px);
 }
-.spine {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: visible;
-  border: 1.5px solid rgba(74, 63, 69, 0.4);
-  border-bottom: none;
-  border-radius: 4px 4px 1px 1px;
-  background-color: var(--spine);
-  box-shadow: inset -3px 0 0 rgba(255, 255, 255, 0.45), inset 3px 0 0 rgba(74, 63, 69, 0.06);
-  color: var(--foreground-strong);
-  text-decoration: none;
-  transition: transform 180ms ease;
-}
-.spine:hover,
-.spine:focus-visible {
-  transform: translateY(-5px);
-}
-.spine:focus-visible {
+.spine.spine-flat:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
-}
-.spine-title {
-  writing-mode: vertical-rl;
-  max-height: calc(100% - 1.4rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.7rem;
-  font-weight: 700;
-  line-height: 1;
 }
 .spine-aqua { --spine: #9fd8d4; }
 .spine-pink { --spine: #f7c8d8; }
@@ -559,8 +680,8 @@ img.decor-card-picture {
 .spine-peach { --spine: #fcd5c0; }
 .spine-sky { --spine: #cfe3f7; }
 .spine-cream { --spine: #fff3e0; }
-/* Patterns over the spine's color: two bands of washi near the ends, a
-   dot print, or a striped foot. */
+/* Patterns over a plain cover's or flat spine's color: two bands of washi
+   near the ends, a dot print, or a striped foot. */
 .spine-band {
   background-image:
     linear-gradient(to bottom, transparent 9%, rgba(255, 255, 255, 0.7) 9% 13%, transparent 13%),
@@ -583,6 +704,7 @@ img.decor-card-picture {
 /* A bookmark ribbon peeking out of the top of a book being read now. */
 .spine-ribbon {
   position: absolute;
+  z-index: 3;
   top: -9px;
   right: 22%;
   width: 7px;
@@ -591,9 +713,10 @@ img.decor-card-picture {
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
 }
 @media (prefers-reduced-motion: reduce) {
-  .spine,
-  .spine:hover,
-  .spine:focus-visible,
+  .shelf-book,
+  .shelf-book:hover,
+  .shelf-book:focus-visible,
+  .spine.spine-flat,
   .spine.spine-flat:hover,
   .spine.spine-flat:focus-visible {
     transition: none;

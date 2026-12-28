@@ -39,6 +39,10 @@ import {
   sortShelfBooks,
   spineLabel,
   spineLook,
+  SHELF_COVER_ROOM,
+  COVER_ASPECT,
+  coverTitleSize,
+  flatSpineWidth,
   SPINE_TONES,
   STACK_MIN_SECTION,
   titleSortKey,
@@ -820,11 +824,33 @@ describe("spines", () => {
     for (let i = 0; i < 200; i++) {
       const look = spineLook({ id: `book-${i}`, title: "x".repeat(i) });
       expect(SPINE_TONES).toContain(look.tone);
-      expect(look.heightPercent).toBeGreaterThanOrEqual(74);
+      expect(look.heightPercent).toBeGreaterThanOrEqual(86);
       expect(look.heightPercent).toBeLessThanOrEqual(100);
-      expect(look.width).toBeGreaterThanOrEqual(28);
-      expect(look.width).toBeLessThanOrEqual(46);
+      expect(look.flatHeight).toBeGreaterThanOrEqual(22);
+      expect(look.flatHeight).toBeLessThanOrEqual(30);
     }
+  });
+
+  it("stands a book face out, as wide as a paperback cover of its height", () => {
+    const look = spineLook({ id: "ckabc123", title: "Circe" });
+    const height = (SHELF_COVER_ROOM * look.heightPercent) / 100;
+    expect(look.width).toBe(Math.round(height * COVER_ASPECT));
+    // Wide enough for a cover to read, unlike the old 28 to 46px spines.
+    expect(look.width).toBeGreaterThanOrEqual(84);
+    // A flat book is longer than a standing one is wide.
+    expect(flatSpineWidth(look)).toBeGreaterThan(look.width);
+  });
+
+  it("sizes a plain cover's title so even a long one fits whole", () => {
+    expect(coverTitleSize("Circe")).toBe("s");
+    // A long word gets a smaller size so it never breaks mid-word.
+    expect(coverTitleSize("Piranesi")).toBe("m");
+    expect(coverTitleSize("The Dungeon Anarchist's Cookbook")).toBe("l");
+    expect(coverTitleSize("The House in the Cerulean Sea")).toBe("m");
+    expect(coverTitleSize("The Seven Husbands of Evelyn Hugo: A Novel, Book One")).toBe("l");
+    expect(
+      coverTitleSize("The Unlikely Pilgrimage of Harold Fry and the Very Long Subtitle That Never Seems to End"),
+    ).toBe("xl");
   });
 
   it("names a spine with title, author and reading now", () => {
