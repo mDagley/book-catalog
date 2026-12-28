@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { shouldSplitRun } from "@/lib/shelfRows";
 
 // Fits every section plaque on /bookshelf to its row (issue #140). A plaque
 // hangs under its section's first thing, and the server caps it at its
@@ -18,11 +19,61 @@ const GAP = 4;
 // its neighbor.
 const MIN_VISIBLE = 14;
 
+// A run held up by bookends that would leave the row before it mostly empty
+// gives way to the rows (see shouldSplitRun): it draws no box of its own,
+// and its pieces wrap like everything else, each bookend still held to its
+// book. Runs are decided in shelf order, since splitting one moves the
+// rest.
+const SPLIT = "shelf-bookend-group-split";
+
+// The box of the last thing drawn before a run: a split run before it draws
+// none, so its own last piece counts.
+function lastBox(el: Element | null): DOMRect | null {
+  while (el) {
+    if (el.classList.contains(SPLIT)) {
+      const last = el.querySelector(":scope > ul")?.lastElementChild;
+      if (last) return last.getBoundingClientRect();
+      el = el.previousElementSibling;
+      continue;
+    }
+    return el.getBoundingClientRect();
+  }
+  return null;
+}
+
+function fitRuns(rows: HTMLElement) {
+  const runs = [...rows.querySelectorAll<HTMLElement>(":scope > .shelf-bookend-group")];
+  for (const run of runs) run.classList.remove(SPLIT);
+  if (runs.length === 0) return;
+  const style = getComputedStyle(rows);
+  const box = rows.getBoundingClientRect();
+  const left = box.left + (parseFloat(style.paddingLeft) || 0);
+  const right = box.right - (parseFloat(style.paddingRight) || 0);
+  const gap = parseFloat(style.columnGap) || 0;
+  for (const run of runs) {
+    const before = lastBox(run.previousElementSibling);
+    const first = run.querySelector(":scope > ul")?.firstElementChild;
+    if (!before || !first) continue;
+    const place = run.getBoundingClientRect();
+    if (
+      shouldSplitRun({
+        startsNewRow: place.top >= before.bottom - 1,
+        roomBefore: right - before.right - gap,
+        rowWidth: right - left,
+        firstPieceWidth: first.getBoundingClientRect().width,
+      })
+    ) {
+      run.classList.add(SPLIT);
+    }
+  }
+}
+
 export function ShelfPlaqueFit() {
   useEffect(() => {
     const rows = document.querySelector<HTMLElement>(".bookshelf-rows");
     if (!rows) return;
     const fit = () => {
+      fitRuns(rows);
       const edge = rows.getBoundingClientRect();
       const plaques = [...rows.querySelectorAll<HTMLElement>(".shelf-plaque")];
       for (const plaque of plaques) {
