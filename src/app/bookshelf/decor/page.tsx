@@ -50,6 +50,8 @@ const SORT_OPTIONS: { value: DecorSort; label: string }[] = [
 ];
 
 const inputClass = "rounded-xl border-2 border-perforation bg-surface px-2 py-1";
+// The Edit form's fields fill the card, never wider than it.
+const editInputClass = `${inputClass} w-full min-w-0`;
 
 function ViewFields({ tag, source, sort }: { tag: string; source: DecorSource; sort: DecorSort }) {
   return (
@@ -79,7 +81,9 @@ function DecorCard({
     ties[kind].map((value) => `${value} (${TIE_NAMES[kind]})`),
   );
   return (
-    <li className="paper-card flex flex-col gap-2 p-3 text-sm">
+    // A card with its Edit open spans the whole row, so on a phone the form
+    // gets the full width instead of half of it.
+    <li className="paper-card flex min-w-0 flex-col gap-2 p-3 text-sm has-[details[open]]:col-span-full">
       <div className="flex h-28 items-end justify-center">
         <DecorPicture decor={decor} className="decor-card-picture" />
       </div>
@@ -144,15 +148,15 @@ function DecorCard({
             <input type="hidden" name="asset" value={entry.ref} />
             <label className="flex flex-col gap-1">
               <span>Name</span>
-              <input name="label" defaultValue={decor.label} maxLength={MAX_DECOR_LABEL} className={inputClass} />
+              <input name="label" defaultValue={decor.label} maxLength={MAX_DECOR_LABEL} className={editInputClass} />
             </label>
             <label className="flex flex-col gap-1">
               <span>Tags (theme, genre or vibe, separated by commas)</span>
-              <input name="tags" defaultValue={plain.join(", ")} className={inputClass} />
+              <input name="tags" defaultValue={plain.join(", ")} className={editInputClass} />
             </label>
             <label className="flex flex-col gap-1">
               <span>Size on the shelf</span>
-              <select name="size" defaultValue={decor.size ?? DEFAULT_DECOR_SIZE} className={inputClass}>
+              <select name="size" defaultValue={decor.size ?? DEFAULT_DECOR_SIZE} className={editInputClass}>
                 {DECOR_SIZES.map((size) => (
                   <option key={size} value={size}>
                     {size.charAt(0).toUpperCase() + size.slice(1)}
@@ -160,7 +164,7 @@ function DecorCard({
                 ))}
               </select>
             </label>
-            <fieldset className="space-y-2 rounded-xl border-2 border-perforation p-2">
+            <fieldset className="min-w-0 space-y-2 rounded-xl border-2 border-perforation p-2">
               <legend className="px-1 font-bold">Goes with (optional)</legend>
               <p className="text-xs text-foreground-muted">
                 Tie it to books and it stands only beside them, never anywhere else. Leave these
@@ -188,8 +192,8 @@ function DecorCard({
                   name="goesAuthors"
                   rows={2}
                   defaultValue={ties.author.join("\n")}
-                  placeholder="Brandon Sanderson"
-                  className={inputClass}
+                  placeholder="For example: Brandon Sanderson"
+                  className={editInputClass}
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -198,8 +202,8 @@ function DecorCard({
                   name="goesSeries"
                   rows={2}
                   defaultValue={ties.series.join("\n")}
-                  placeholder="Skyward"
-                  className={inputClass}
+                  placeholder="For example: Skyward"
+                  className={editInputClass}
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -208,8 +212,8 @@ function DecorCard({
                   name="goesBooks"
                   rows={2}
                   defaultValue={ties.book.join("\n")}
-                  placeholder="Starsight"
-                  className={inputClass}
+                  placeholder="For example: Starsight"
+                  className={editInputClass}
                 />
               </label>
             </fieldset>
