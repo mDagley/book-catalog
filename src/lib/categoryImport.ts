@@ -3,8 +3,9 @@
 // /export (which carry both). Rows are matched by id, never by title, so a
 // row can only ever change the one book it came from.
 //
-// A category cell sets that book's category by hand (it then stays put
-// whatever its genre says). "auto" hands the book back to its genre and
+// A category cell different from the book's current one sets that book's
+// category by hand (it then stays put whatever its genre says); a cell that
+// matches it changes nothing, so the download can be brought back as is. "auto" hands the book back to its genre and
 // themes; "none" keeps it off every category shelf. A blank cell changes
 // nothing. Nothing is added or removed.
 
@@ -128,8 +129,14 @@ export async function runCategoryImport(
       continue;
     }
     const wanted = row.choice === "none" ? null : row.choice;
+    // A book that follows its genre and already has the category the row
+    // names is left following it, so a download brought back unchanged
+    // (its category column filled in from each book's genre) sets nothing
+    // by hand.
     const same =
-      row.choice === "auto" ? !book.categoryManual : book.categoryManual && book.category === wanted;
+      row.choice === "auto"
+        ? !book.categoryManual
+        : book.category === wanted && (book.categoryManual || wanted !== null);
     if (same) {
       report.unchanged++;
       continue;

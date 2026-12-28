@@ -248,6 +248,19 @@ describe("shelf sections", () => {
       ["No category yet", 1],
     ]);
     expect([...sectionTags(sections[0], "category")]).toContain("fantasy");
+    // A piece tagged with a category's name, or the singular, finds that shelf.
+    const mangaTags = sectionTags(sections[2], "category");
+    expect(decorTagMatches("Manga", mangaTags)).toBe(true);
+    expect(decorTagMatches("anime", mangaTags)).toBe(true);
+    expect(decorTagMatches("Manga", sectionTags(sections[0], "category"))).toBe(false);
+    expect(decorTagMatches("Graphic Novel", new Set(["graphic novels"]))).toBe(true);
+    // In the author layout too.
+    expect(
+      decorTagMatches(
+        "Manga",
+        sectionTags({ key: "x", name: null, books: [book({ id: "m", title: "M", category: "Manga" })] }, "author"),
+      ),
+    ).toBe(true);
     expect(parseShelfSort("category")).toBe("category");
   });
 

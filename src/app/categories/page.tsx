@@ -59,11 +59,19 @@ function LabelRow({ row, anchor }: { row: CategoryLabelRow; anchor: string }) {
   );
 }
 
-function LabelList({ rows, prefix }: { rows: CategoryLabelRow[]; prefix: string }) {
+// A short id for a row that stays the same when the row moves between
+// lists, so saving it scrolls back to it.
+function rowAnchor(row: CategoryLabelRow): string {
+  let hash = 0;
+  for (const ch of row.key) hash = (Math.imul(hash, 31) + ch.codePointAt(0)!) | 0;
+  return `${row.kind}-${(hash >>> 0).toString(36)}`;
+}
+
+function LabelList({ rows }: { rows: CategoryLabelRow[] }) {
   return (
     <ul className="mt-2">
-      {rows.map((row, index) => (
-        <LabelRow key={row.key} row={row} anchor={`${prefix}-${index}`} />
+      {rows.map((row) => (
+        <LabelRow key={row.key} row={row} anchor={rowAnchor(row)} />
       ))}
     </ul>
   );
@@ -157,14 +165,14 @@ export default async function CategoriesPage({
                 <h3 className="mt-3 font-display text-base font-semibold text-foreground-strong">
                   Not in a category yet ({genresWithout.length})
                 </h3>
-                <LabelList rows={genresWithout} prefix="genre-none" />
+                <LabelList rows={genresWithout} />
               </>
             )}
             <details className="mt-3" open={genresWithout.length === 0}>
               <summary className="cursor-pointer font-display text-base font-semibold text-foreground-strong">
                 In a category ({genresWith.length})
               </summary>
-              <LabelList rows={genresWith} prefix="genre" />
+              <LabelList rows={genresWith} />
             </details>
           </>
         )}
@@ -180,13 +188,13 @@ export default async function CategoriesPage({
           <summary className="cursor-pointer font-display text-base font-semibold text-foreground-strong">
             Themes that point to a category ({themesWith.length})
           </summary>
-          <LabelList rows={themesWith} prefix="theme" />
+          <LabelList rows={themesWith} />
         </details>
         <details className="mt-3">
           <summary className="cursor-pointer font-display text-base font-semibold text-foreground-strong">
             Themes with no category ({themesWithout.length})
           </summary>
-          <LabelList rows={themesWithout} prefix="theme-none" />
+          <LabelList rows={themesWithout} />
         </details>
       </TicketCard>
 

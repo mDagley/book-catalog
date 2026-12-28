@@ -214,7 +214,6 @@ export async function createBookWithCopyData(
       data: { ...copyData, bookId: titleMatch.id },
     });
     await fillEmptyTags(titleMatch.id, tags);
-    if (tags.genre || tags.themes.length > 0) await refreshBookCategories([titleMatch.id]);
     return { bookId: titleMatch.id };
   }
 
@@ -248,6 +247,7 @@ export async function createBookWithCopyData(
 // Gives a book the genre and themes typed when adding a copy to it, each only
 // where the book has none, so tags already on the book are never replaced.
 async function fillEmptyTags(bookId: string, tags: ParsedTags): Promise<void> {
+  if (!tags.genre && tags.themes.length === 0) return;
   if (tags.genre) {
     await prisma.book.updateMany({
       where: { id: bookId, genre: null },
@@ -260,6 +260,7 @@ async function fillEmptyTags(bookId: string, tags: ParsedTags): Promise<void> {
       data: { themes: tags.themes, tagsManual: true },
     });
   }
+  await refreshBookCategories([bookId]);
 }
 
 // Open Library is the only source CoverPicker ever populates selectedCoverDataUrl

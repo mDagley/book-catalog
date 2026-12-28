@@ -598,13 +598,12 @@ export function sectionTags(section: ShelfSection<ShelfBook>, sort: ShelfSort): 
   for (const book of section.books) {
     if (book.genre?.trim()) tags.add(tagKey(book.genre));
     for (const theme of book.themes) if (theme.trim()) tags.add(tagKey(theme));
+    // The book's category too, in every layout, so a piece tagged Manga
+    // finds manga books when the shelf is arranged by author as well.
+    const category = parseCategory(book.category);
+    if (category) tags.add(tagKey(category));
   }
   if (sort === "genre" && section.name && section.books.some((b) => b.genre?.trim())) {
-    tags.add(tagKey(section.name));
-  }
-  // A category shelf also matches decor by its category's name ("fantasy",
-  // "horror", "manga").
-  if (sort === "category" && section.name && section.books.some((b) => parseCategory(b.category))) {
     tags.add(tagKey(section.name));
   }
   return tags;
@@ -630,6 +629,17 @@ export const DECOR_TAG_ALIASES: Readonly<Record<string, readonly string[]>> = {
   mystery: ["crime", "detective", "thriller", "whodunit", "suspense"],
   japan: ["manga", "anime", "japanese"],
   manga: ["graphic novel", "comics", "anime"],
+  anime: ["manga", "light novels"],
+  // The owner's categories written in the singular find their shelves.
+  "light novel": ["light novels"],
+  "graphic novel": ["graphic novels"],
+  comic: ["comics"],
+  classic: ["classics"],
+  "coloring book": ["coloring books"],
+  coloring: ["coloring books"],
+  cookbook: ["cooking"],
+  "sci fi": ["sci-fi", "science fiction"],
+  scifi: ["sci-fi", "science fiction"],
   historical: ["historical fiction", "history", "regency"],
   winter: ["christmas", "holiday", "snow"],
   holiday: ["christmas"],

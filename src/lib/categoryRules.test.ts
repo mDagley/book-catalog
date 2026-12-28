@@ -105,6 +105,8 @@ describe("suggestions from a genre or theme's words", () => {
     ["Coloring Books for Adults", "Coloring Books"],
     ["Colouring", "Coloring Books"],
     ["Psychology", "Social Science"],
+    ["Alternate History", "Sci-fi"],
+    ["Romantic Suspense", "Romance"],
     ["Sociology", "Social Science"],
   ])("%s -> %s", (label, category) => {
     expect(suggestCategory(label)).toBe(category);
@@ -120,6 +122,13 @@ describe("suggestions from a genre or theme's words", () => {
   it("leaves an umbrella label that names both sci-fi and fantasy to the book's other labels", () => {
     expect(suggestCategory("Science Fiction & Fantasy")).toBeNull();
     expect(suggestCategory("Sci-Fi & Fantasy")).toBeNull();
+  });
+
+  it("ranks a path's parts like a book's genre and themes, a format first", () => {
+    expect(suggestCategory("Juvenile Fiction / Comics & Graphic Novels / Fantasy")).toBe("Graphic Novels");
+    expect(suggestCategory("Comics & Graphic Novels / Manga / Fantasy")).toBe("Manga");
+    expect(suggestCategory("Fiction / Fantasy / Epic")).toBe("Fantasy");
+    expect(suggestCategory("Nonfiction / History / Psychology")).toBe("Social Science");
   });
 
   it("goes by the most specific part of a path", () => {
@@ -145,6 +154,12 @@ describe("a genre or theme with the owner's pick", () => {
   it("uses her pick for part of a path when the whole path has none", () => {
     const rules = new Map<string, Category | null>([["action & adventure", "Sci-fi"]]);
     expect(categoryForLabel("Fiction / Action & Adventure", rules)).toBe("Sci-fi");
+  });
+
+  it("lets a part she set to no category count for nothing in a path", () => {
+    const rules = new Map<string, Category | null>([["paranormal", null]]);
+    expect(categoryForLabel("Fiction / Paranormal", rules)).toBe("Literary Fiction");
+    expect(categoryForLabel("Paranormal", rules)).toBeNull();
   });
 });
 

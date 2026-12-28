@@ -93,6 +93,23 @@ describe("working out and storing categories", () => {
     expect(await categoryOf(result.bookId)).toBe("Manga");
   });
 
+  it("gives a book its category when a copy added to it fills in its genre", async () => {
+    const existing = await book("Copy Target", null, [], { isbn: "9780000000019" });
+    const result = await createBookWithCopyData({
+      title: `${PREFIX} Copy Target`,
+      author: "",
+      isbn: "9780000000019",
+      format: "HARDCOVER",
+      publisher: "",
+      publishYear: "",
+      specialNotes: "",
+      genre: `${G} Epic Fantasy`,
+    });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.bookId).toBe(existing.id);
+    expect(await categoryOf(existing.id)).toBe("Fantasy");
+  });
+
   it("works books out again after the tag import changes their genre", async () => {
     const b = await book("Imported", null);
     const parsed = parseTagImportText(`id,genre\n${b.id},${G} Cookbooks`);
@@ -198,6 +215,19 @@ describe("the category upload", () => {
       ],
       ignoredColumns: ["Title"],
     });
+  });
+
+  it("changes nothing when a download comes back as it was", async () => {
+    const a = await book("Round Trip A", `${G} Horror`);
+    const b = await book("Round Trip B", `${G} Young Adult`);
+    await refreshBookCategories([a.id, b.id]);
+    const parsed = parseCategoryImportText(`id,category\n${a.id},Horror\n${b.id},\n`);
+    if ("error" in parsed) throw new Error(parsed.error);
+    const report = await runCategoryImport(parsed, { commit: true });
+    expect(report.changed).toEqual([]);
+    expect(report.unchanged).toBe(1);
+    expect(report.blank).toBe(1);
+    expect(await prisma.book.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ categoryManual: false });
   });
 
   it("previews, then sets categories by hand, hands books back, and reports problems", async () => {

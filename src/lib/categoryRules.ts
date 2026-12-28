@@ -118,6 +118,8 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   [/\bclassics?\b/, "Classics"],
   [/\b(translated|in translation|translations?)\b/, "Translated Fiction"],
   [/\b(romantasy|science fantasy|fantasy)\b/, "Fantasy"],
+  [/\b(alternate|alternative) histor(y|ies)\b/, "Sci-fi"],
+  [/\bromantic suspense\b/, "Romance"],
   [/\b(science fiction|sci-?fi|sf|space opera|cyberpunk|steampunk|dystopian|dystopias?|post-?apocalyptic|apocalyptic|time travel|aliens?|first contact|military science|hard science|warhammer|star wars|star trek|robots?|artificial intelligence)\b/, "Sci-fi"],
   [/\b(fae|faeries?|fairies|dragons?|epic|sword (and|&) sorcery|magic|wizards?|witches|witchcraft|litrpg|gamelit|cultivation|mythology|myths?|fairy tales?|retellings?|portal)\b/, "Fantasy"],
   [/\b(horror|ghosts?|gothic|vampires?|zombies?|haunted|occult|monsters?)\b/, "Horror"],
@@ -163,15 +165,9 @@ export function labelParts(label: string): string[] {
 }
 
 // The category a label's own words suggest, or null when they suggest none
-// (say "Young Adult" or "Audiobook"). For a path, the most specific part
-// that suggests one decides.
+// (say "Young Adult" or "Audiobook"). For a path, see categoryForLabel.
 export function suggestCategory(label: string): Category | null {
-  const parts = labelParts(label);
-  for (const part of parts.length > 1 ? parts : [label]) {
-    const suggested = suggestForWords(normalizeLabel(part));
-    if (suggested) return suggested;
-  }
-  return null;
+  return categoryForLabel(label, NO_RULES);
 }
 
 // ---------- A book's category ----------
@@ -180,26 +176,31 @@ export function suggestCategory(label: string): Category | null {
 // owner said that label decides no category.
 export type CategoryRules = ReadonlyMap<string, Category | null>;
 
+const NO_RULES: CategoryRules = new Map();
+
 // The same key as a genre or theme (see tagKey): case and extra spaces
 // don't matter.
 export const labelKey = tagKey;
 
-// A label's category: the owner's pick for it, or else (for a path) for its
-// most specific part that has one, or else the suggestion.
+// A label's category: the owner's pick for the whole label, or else the
+// suggestion from its words. For a path ("Juvenile Fiction / Comics &
+// Graphic Novels / Fantasy"), each part counts with the owner's pick for
+// it, or else its own words' suggestion (a part she set to no category
+// counts for nothing), and the parts are ranked like a book's genre and
+// themes: a format first, then Classics, and so on, the most specific
+// (last) part first within a step. So that path goes to Graphic Novels.
 export function categoryForLabel(label: string, rules: CategoryRules): Category | null {
   const whole = labelKey(label);
   if (rules.has(whole)) return rules.get(whole) ?? null;
   const parts = labelParts(label);
-  if (parts.length > 1) {
-    for (const part of parts) {
-      const key = labelKey(part);
-      if (rules.has(key)) {
-        const picked = rules.get(key) ?? null;
-        if (picked) return picked;
-      }
-    }
+  if (parts.length <= 1) return suggestForWords(normalizeLabel(label));
+  let best: Category | null = null;
+  for (const part of parts) {
+    const key = labelKey(part);
+    const category = rules.has(key) ? (rules.get(key) ?? null) : suggestForWords(normalizeLabel(part));
+    if (category && (best === null || stepOf(category) < stepOf(best))) best = category;
   }
-  return suggestCategory(label);
+  return best;
 }
 
 const FORMATS: readonly Category[] = ["Coloring Books", "Manga", "Light Novels", "Comics", "Graphic Novels"];
@@ -214,6 +215,11 @@ const STEPS: readonly (readonly Category[])[] = [
   ["Translated Fiction"],
   ["Literary Fiction", ...NON_FICTION],
 ];
+
+// Which step a category belongs to (0 is the highest).
+function stepOf(category: Category): number {
+  return STEPS.findIndex((step) => step.includes(category));
+}
 
 export interface CategoryInput {
   genre: string | null;
