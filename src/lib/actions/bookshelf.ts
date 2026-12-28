@@ -9,6 +9,7 @@ import {
   getBookshelfDecor,
   newSeed,
   parseDecorForm,
+  parseShelfFormat,
   parseShelfPage,
   parseShelfShow,
   parseShelfSort,
@@ -38,6 +39,7 @@ import { removeSpineImage } from "@/lib/spineImages";
 function backToShelf(formData: FormData, saved: string): string {
   return shelfHref({
     show: parseShelfShow(stringField(formData, "show")),
+    format: parseShelfFormat(stringField(formData, "format")),
     sort: parseShelfSort(stringField(formData, "sort")),
     page: parseShelfPage(stringField(formData, "page")),
     saved,

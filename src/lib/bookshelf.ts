@@ -1,5 +1,5 @@
 import { categoryOrder, NO_CATEGORY_LABEL, parseCategory } from "@/lib/categoryRules";
-import type { ReadStatus } from "@prisma/client";
+import type { Format, ReadStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { stringField } from "@/lib/formData";
 import { seriesKey } from "@/lib/seriesProgress";
@@ -310,6 +310,60 @@ export const SHELF_SORT_OPTIONS: { value: ShelfSort; label: string }[] = [
 export function parseShelfShow(value: string | string[] | undefined): ShelfShow {
   const v = Array.isArray(value) ? value[0] : value;
   return SHELF_SHOW_OPTIONS.some((o) => o.value === v) ? (v as ShelfShow) : "all";
+}
+
+// Which kind of copy a book must have to stand on the shelf. A book with
+// several copies shows when any of them matches, so a book owned in
+// hardcover and as an audiobook is on both the Hardcover and the Audiobook
+// shelf. Print covers every print copy (hardcover, paperback, mass market
+// and other print).
+export type ShelfFormat = "any" | "print" | "hardcover" | "paperback" | "mass_market" | "ebook" | "audiobook";
+
+export const SHELF_FORMAT_OPTIONS: { value: ShelfFormat; label: string; phrase: string }[] = [
+  { value: "any", label: "Any format", phrase: "" },
+  { value: "print", label: "Print (any kind)", phrase: "with a print copy" },
+  { value: "hardcover", label: "Hardcover", phrase: "with a hardcover copy" },
+  { value: "paperback", label: "Paperback", phrase: "with a paperback copy" },
+  { value: "mass_market", label: "Mass market paperback", phrase: "with a mass market copy" },
+  { value: "ebook", label: "Ebook", phrase: "with an ebook copy" },
+  { value: "audiobook", label: "Audiobook", phrase: "with an audiobook copy" },
+];
+
+export function parseShelfFormat(value: string | string[] | undefined): ShelfFormat {
+  const v = Array.isArray(value) ? value[0] : value;
+  return SHELF_FORMAT_OPTIONS.some((o) => o.value === v) ? (v as ShelfFormat) : "any";
+}
+
+const PRINT_FORMATS: Partial<Record<ShelfFormat, Format>> = {
+  hardcover: "HARDCOVER",
+  paperback: "PAPERBACK",
+  mass_market: "MASS_MARKET",
+};
+
+// The book filter for a Format choice: the book has at least one copy of
+// that kind.
+export function formatWhere(format: ShelfFormat) {
+  const printFormat = PRINT_FORMATS[format];
+  if (printFormat) return { copies: { some: { format: printFormat } } };
+  switch (format) {
+    case "print":
+      return { copies: { some: {} } };
+    case "ebook":
+      return { ebookCopies: { some: {} } };
+    case "audiobook":
+      return { audiobookCopies: { some: {} } };
+    default:
+      return {};
+  }
+}
+
+// What the shelf is showing, in words: "All books", or "Read, with an
+// audiobook copy".
+export function shelfViewLabel(show: ShelfShow, format: ShelfFormat): string {
+  const showLabel = SHELF_SHOW_OPTIONS.find((o) => o.value === show)?.label ?? "All books";
+  const phrase = SHELF_FORMAT_OPTIONS.find((o) => o.value === format)?.phrase;
+  if (!phrase) return showLabel;
+  return show === "all" ? `All books ${phrase}` : `${showLabel}, ${phrase}`;
 }
 
 export function parseShelfSort(value: string | string[] | undefined): ShelfSort {
@@ -937,6 +991,21 @@ export function bookendRunLength(books: readonly ShelfBook[]): number {
   return MAX_BOOKEND_RUN;
 }
 
+// The book at each end of a standing book or a flat stack.
+function firstBook<T extends ShelfBook>(unit: T | T[]): T {
+  return Array.isArray(unit) ? unit[0] : unit;
+}
+function lastBook<T extends ShelfBook>(unit: T | T[]): T {
+  return Array.isArray(unit) ? unit[unit.length - 1] : unit;
+}
+
+// Whether two books are in the same series by the same author, so nothing
+// is put between them.
+export function sameSeries(a: ShelfBook, b: ShelfBook): boolean {
+  if (!a.seriesName?.trim() || !b.seriesName?.trim()) return false;
+  return seriesKey(a.seriesName) === seriesKey(b.seriesName) && authorSortKey(a.author) === authorSortKey(b.author);
+}
+
 // The page's books in sections, each starting with its label plaque, with
 // some books lying flat and decor scattered into the gaps between books.
 // Everything random comes from the seed, the page and the section, so the
@@ -995,12 +1064,23 @@ export function layOutShelf<T extends ShelfBook>(
       pieces = Math.floor(expected) + (random() < expected - Math.floor(expected) ? 1 : 0);
     }
     // Gaps between books first, so decor sits among the books; the ends
-    // only when a short section has more pieces than gaps. Not right after
-    // a run held up by bookends, so the right bookend has books after it or
-    // the next section.
-    const inner = Array.from({ length: Math.max(0, units.length - 1) }, (_, i) => i + 1);
+    // only when a short section has more pieces than gaps. Never inside a
+    // series, so a series stands together like on a real shelf, and not
+    // right after a run held up by bookends, so the right bookend has books
+    // after it or the next section.
+    const inner = Array.from({ length: Math.max(0, units.length - 1) }, (_, i) => i + 1).filter(
+      (gap) => !sameSeries(lastBook(units[gap - 1]), firstBook(units[gap])),
+    );
+    // The section's ends count too: with some sorts a series runs on into
+    // the next section, and nothing goes between its books there either.
+    const before = sections[index - 1]?.books.at(-1);
+    const after = sections[index + 1]?.books[0];
+    const splitsSeries = (gap: number) =>
+      units.length > 0 &&
+      ((gap === 0 && before !== undefined && sameSeries(before, firstBook(units[0]))) ||
+        (gap === units.length && after !== undefined && sameSeries(lastBook(units[units.length - 1]), after)));
     const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)].filter(
-      (gap) => !(gap === 0 && ends),
+      (gap) => !(gap === 0 && ends) && !splitsSeries(gap),
     );
     const decorAt = new Set(gaps.slice(0, Math.min(pieces, gaps.length)));
     const bookTags = sectionTags(section, options.sort);
@@ -1365,15 +1445,18 @@ export function spineLabel(book: Pick<ShelfBook, "title" | "author" | "readStatu
   return `${book.title}${by}${reading}`;
 }
 
-// The href for a shelf view, keeping show/sort/page and dropping defaults.
+// The href for a shelf view, keeping show/format/sort/page and dropping
+// defaults.
 export function shelfHref(params: {
   show?: ShelfShow;
+  format?: ShelfFormat;
   sort?: ShelfSort;
   page?: number;
   saved?: string;
 }): string {
   const search = new URLSearchParams();
   if (params.show && params.show !== "all") search.set("show", params.show);
+  if (params.format && params.format !== "any") search.set("format", params.format);
   if (params.sort && params.sort !== "author") search.set("sort", params.sort);
   if (params.page && params.page > 1) search.set("page", String(params.page));
   if (params.saved) search.set("saved", params.saved);

@@ -29,6 +29,7 @@ import {
   parseShelfShow,
   parseShelfSort,
   pickDecor,
+  sameSeries,
   saveBookshelfDecor,
   sectionsFor,
   sectionTags,
@@ -51,6 +52,9 @@ import {
   plaqueMaxWidthCss,
   flatTitleLines,
   coverTitleSize,
+  formatWhere,
+  parseShelfFormat,
+  shelfViewLabel,
   SPINE_TONES,
   STACK_MIN_SECTION,
   titleSortKey,
@@ -354,6 +358,62 @@ describe("layOutShelf", () => {
     const books = shelf(BOOKS_PER_PAGE);
     const items = layOutShelf(books, BUILT_IN, OPTIONS);
     expect(booksOf(items).map((b) => b.id)).toEqual(books.map((b) => b.id));
+  });
+
+  it("never puts decor between two books of the same series", () => {
+    // Two series by one author, then books in no series.
+    const books = [
+      ...Array.from({ length: 6 }, (_, i) =>
+        book({ id: `o${i}`, title: `Orisha ${i}`, author: "Tomi Adeyemi", seriesName: "Legacy of Orïsha", seriesPosition: i + 1 }),
+      ),
+      ...Array.from({ length: 6 }, (_, i) =>
+        book({ id: `s${i}`, title: `Siren ${i}`, author: "Tomi Adeyemi", seriesName: "The Siren", seriesPosition: i + 1 }),
+      ),
+      ...Array.from({ length: 6 }, (_, i) => book({ id: `x${i}`, title: `Loose ${i}`, author: "Tomi Adeyemi" })),
+    ];
+    let decorSeen = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const items = layOutShelf(books, BUILT_IN, { ...OPTIONS, density: "lots", seed, stacks: false });
+      expect(booksOf(items).map((b) => b.id)).toEqual(books.map((b) => b.id));
+      items.forEach((item, i) => {
+        if (item.kind !== "decor") return;
+        decorSeen++;
+        const before = items[i - 1];
+        const after = items[i + 1];
+        if (before?.kind === "book" && after?.kind === "book") expect(sameSeries(before.book, after.book)).toBe(false);
+      });
+    }
+    expect(decorSeen).toBeGreaterThan(0);
+    // Same series and author, whatever the case; a different author or no
+    // series is not the same series.
+    const a = book({ id: "a", title: "A", author: "Tomi Adeyemi", seriesName: "Legacy of Orïsha" });
+    expect(sameSeries(a, book({ id: "b", title: "B", author: "Tomi Adeyemi", seriesName: " legacy of orïsha" }))).toBe(true);
+    expect(sameSeries(a, book({ id: "c", title: "C", author: "Someone Else", seriesName: "Legacy of Orïsha" }))).toBe(false);
+    expect(sameSeries(a, book({ id: "d", title: "D", author: "Tomi Adeyemi" }))).toBe(false);
+  });
+
+  it("keeps decor out of a series that runs on into the next section", () => {
+    // Arranged by when they were added, one series spans two months.
+    const books = Array.from({ length: 8 }, (_, i) =>
+      book({
+        id: `m${i}`,
+        title: `Moon ${i}`,
+        author: "Ann Able",
+        seriesName: "Moon Saga",
+        seriesPosition: i + 1,
+        createdAt: new Date(Date.UTC(2026, i < 4 ? 0 : 1, 10 + i)),
+      }),
+    );
+    for (let seed = 1; seed <= 40; seed++) {
+      const items = layOutShelf(books, BUILT_IN, { ...OPTIONS, sort: "added", density: "lots", seed, stacks: false });
+      const things = items.filter((item) => item.kind !== "label");
+      things.forEach((item, i) => {
+        if (item.kind !== "decor") return;
+        const before = things[i - 1];
+        const after = things[i + 1];
+        if (before?.kind === "book" && after?.kind === "book") expect(sameSeries(before.book, after.book)).toBe(false);
+      });
+    }
   });
 
   it("is the same for the same seed and changes with a new one", () => {
@@ -1023,10 +1083,28 @@ describe("shelf view params", () => {
     expect(parseShelfPage("abc")).toBe(1);
   });
 
+  it("parses the format with Any format as the default", () => {
+    expect(parseShelfFormat("audiobook")).toBe("audiobook");
+    expect(parseShelfFormat(["mass_market", "ebook"])).toBe("mass_market");
+    expect(parseShelfFormat("vinyl")).toBe("any");
+    expect(parseShelfFormat(undefined)).toBe("any");
+  });
+
+  it("names the view with its format", () => {
+    expect(shelfViewLabel("all", "any")).toBe("All books");
+    expect(shelfViewLabel("read", "any")).toBe("Read");
+    expect(shelfViewLabel("all", "hardcover")).toBe("All books with a hardcover copy");
+    expect(shelfViewLabel("read", "audiobook")).toBe("Read, with an audiobook copy");
+  });
+
   it("builds links that drop defaults", () => {
     expect(shelfHref({ show: "all", sort: "author", page: 1 })).toBe("/bookshelf");
     expect(shelfHref({ show: "reading", sort: "title", page: 2, saved: "bookshelf-decor" })).toBe(
       "/bookshelf?show=reading&sort=title&page=2&saved=bookshelf-decor",
+    );
+    expect(shelfHref({ show: "all", format: "any", sort: "author", page: 1 })).toBe("/bookshelf");
+    expect(shelfHref({ show: "read", format: "ebook", sort: "genre", page: 3 })).toBe(
+      "/bookshelf?show=read&format=ebook&sort=genre&page=3",
     );
   });
 });
@@ -1093,5 +1171,52 @@ describe("saving decor and filtering books (database)", () => {
     expect(await titles("read")).toEqual(["Read fine", "Read loved"]);
     expect(await titles("unread")).toEqual(["No status", "To read"]);
     expect(await titles("favorites")).toEqual(["Read loved"]);
+  });
+
+  it("filters books for each Format choice, showing a book when any copy matches", async () => {
+    const make = (title: string) => prisma.book.create({ data: { title: `${PREFIX}${title}` } });
+    const hardcover = await make("Hardcover");
+    const paperbackAudio = await make("Paperback and audio");
+    const massMarket = await make("Mass market");
+    const otherPrint = await make("Other print");
+    const ebook = await make("Ebook");
+    await make("No copies");
+    await prisma.physicalCopy.createMany({
+      data: [
+        { bookId: hardcover.id, format: "HARDCOVER" },
+        { bookId: paperbackAudio.id, format: "PAPERBACK" },
+        { bookId: massMarket.id, format: "MASS_MARKET" },
+        { bookId: otherPrint.id, format: "OTHER" },
+      ],
+    });
+    await prisma.audiobookCopy.create({ data: { bookId: paperbackAudio.id, absItemId: `${PREFIX}abs-audio` } });
+    await prisma.ebookCopy.create({ data: { bookId: ebook.id, absItemId: `${PREFIX}abs-ebook` } });
+
+    const titles = async (format: Parameters<typeof formatWhere>[0], show: Parameters<typeof showWhere>[0] = "all") =>
+      (
+        await prisma.book.findMany({
+          where: { AND: [showWhere(show), formatWhere(format), { title: { startsWith: PREFIX } }] },
+          orderBy: { title: "asc" },
+        })
+      ).map((b) => b.title.slice(PREFIX.length));
+
+    try {
+      expect(await titles("any")).toHaveLength(6);
+      expect(await titles("print")).toEqual(["Hardcover", "Mass market", "Other print", "Paperback and audio"]);
+      expect(await titles("hardcover")).toEqual(["Hardcover"]);
+      expect(await titles("paperback")).toEqual(["Paperback and audio"]);
+      expect(await titles("mass_market")).toEqual(["Mass market"]);
+      expect(await titles("ebook")).toEqual(["Ebook"]);
+      expect(await titles("audiobook")).toEqual(["Paperback and audio"]);
+
+      await prisma.book.update({ where: { id: paperbackAudio.id }, data: { readStatus: "READ" } });
+      expect(await titles("audiobook", "read")).toEqual(["Paperback and audio"]);
+      expect(await titles("hardcover", "read")).toEqual([]);
+    } finally {
+      const bookIds = { bookId: { in: [hardcover.id, paperbackAudio.id, massMarket.id, otherPrint.id, ebook.id] } };
+      await prisma.physicalCopy.deleteMany({ where: bookIds });
+      await prisma.audiobookCopy.deleteMany({ where: bookIds });
+      await prisma.ebookCopy.deleteMany({ where: bookIds });
+    }
   });
 });
