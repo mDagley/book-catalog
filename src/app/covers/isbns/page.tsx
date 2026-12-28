@@ -37,6 +37,13 @@ export default function IsbnFillPage() {
           </li>
         ))}
       </ul>
+      <p className="mb-2 text-sm text-foreground-muted">
+        To correct an ISBN that belongs to another format or edition, use{" "}
+        <Link href="/isbns" className="text-link underline">
+          Copy ISBNs
+        </Link>
+        .
+      </p>
       <p className="mb-4 text-sm text-foreground-muted">
         Press Preview first to see what would be saved. Books with no ISBN can also be{" "}
         <Link href="/covers/backfill" className="text-link underline">

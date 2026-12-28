@@ -207,7 +207,14 @@ export default function HelpPage() {
             <strong>+ Add a copy</strong> on the book&apos;s page adds another physical copy, using
             the same Format, Publisher, Publish Year and Special Notes fields as above, plus an ISBN
             field (name=&quot;isbn&quot;) for that copy&apos;s own edition. Each edition keeps its own
-            ISBN, so a book can list several, and a search by any of them finds the book.
+            ISBN, so a book can list several, and a search by any of them finds the book. A print
+            copy can&apos;t take the book&apos;s ebook or audiobook ISBN. The{" "}
+            <Link href="/isbns" className="text-link underline">Copy ISBNs</Link> page lists books
+            whose ISBNs need a look (a book-level ISBN on none of its copies, or a print copy with the
+            audiobook&apos;s or ebook&apos;s ISBN), offers every print copy as a spreadsheet
+            (id, title, author, format, publisher, publish_year, isbn, plus the book&apos;s other
+            ISBNs), and takes the file back with each copy&apos;s own ISBN in the isbn column. Only the
+            id and isbn columns are read.
           </li>
           <li>
             Ebook and audiobook copies show what Audiobookshelf has for them: the edition&apos;s ISBN,

@@ -19,9 +19,9 @@ describe("labelledBookIsbns", () => {
     ]);
   });
 
-  it("marks a main ISBN that no copy carries", () => {
+  it("marks a book-level ISBN that no copy carries", () => {
     const [only] = labelledBookIsbns({ isbn: "9780000000009", copies: [{ isbn: null, format: "OTHER" }] });
-    expect(describeLabelledIsbn(only)).toBe("9780000000009 (main ISBN)");
+    expect(describeLabelledIsbn(only)).toBe("9780000000009 (book-level, on no copy)");
   });
 
   it("does not repeat a format for two copies of the same edition", () => {
@@ -33,5 +33,14 @@ describe("labelledBookIsbns", () => {
       ],
     });
     expect(describeLabelledIsbn(only)).toBe("9780000000004 (Paperback)");
+  });
+
+  it("labels a book-level ISBN-10 with the formats of the copy carrying its ISBN-13 (issue #137)", () => {
+    const [main] = labelledBookIsbns({
+      isbn: "1508211450",
+      copies: [{ isbn: null, format: "HARDCOVER" }],
+      audiobookCopies: [{ isbn: "9781508211457" }],
+    });
+    expect(describeLabelledIsbn(main)).toBe("1508211450 (Audiobook)");
   });
 });

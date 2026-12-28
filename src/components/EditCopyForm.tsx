@@ -19,7 +19,8 @@ interface EditCopyFormProps {
   defaultIsbn: string;
   currentCoverPath: string | null;
   // The ISBN the cover lookup uses: this edition's own ISBN when it has
-  // one, else the book's main ISBN.
+  // one, else the book-level ISBN, never an ebook or audiobook ISBN (see
+  // printCopyLookupIsbn).
   bookIsbn: string | null;
   // Names the copy for screen readers and AI agents (e.g. "ebook #2"), so
   // the several "Save" buttons on the edit page are told apart. Rendered

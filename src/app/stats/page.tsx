@@ -44,6 +44,9 @@ export default async function StatsPage() {
           <Link href="/covers" className="text-link underline">
             Missing covers
           </Link>
+          <Link href="/isbns" className="text-link underline">
+            Copy ISBNs
+          </Link>
           <Link href="/" className="text-link underline">
             Back to search
           </Link>

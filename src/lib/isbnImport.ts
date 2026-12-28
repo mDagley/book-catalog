@@ -15,11 +15,12 @@
 
 import { prisma } from "@/lib/prisma";
 import { parseCsv } from "@/lib/readingImport";
-import { catalogLookupIsbn } from "@/lib/catalogCovers";
+import { catalogLookupIsbn, OTHER_FORMAT_ISBNS_SELECT } from "@/lib/catalogCovers";
 import { bookHasIsbnWhere } from "@/lib/editions";
 import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import { toCsv } from "@/lib/csvExport";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
+import { printIsbnClash, printIsbnProblem } from "@/lib/isbnReview";
 import type { BackfillList } from "@/lib/coverBackfill";
 
 export const MAX_ISBN_IMPORT_ROWS = 5000;
@@ -101,21 +102,50 @@ interface Target {
   bookId: string | null;
   title: string;
   isbn: string | null;
+  // Catalog rows only: the book's ebook and audiobook ISBNs, which a print
+  // copy can't take (issue #137).
+  ebookIsbns: (string | null)[];
+  audiobookIsbns: (string | null)[];
 }
 
 async function loadTargets(list: BackfillList, ids: string[]): Promise<Map<string, Target>> {
   if (list === "catalog") {
     const copies = await prisma.physicalCopy.findMany({
       where: { id: { in: ids } },
-      select: { id: true, isbn: true, book: { select: { id: true, title: true } } },
+      select: {
+        id: true,
+        isbn: true,
+        book: {
+          select: {
+            id: true,
+            title: true,
+            ebookCopies: { select: { isbn: true } },
+            audiobookCopies: { select: { isbn: true } },
+          },
+        },
+      },
     });
-    return new Map(copies.map((c) => [c.id, { id: c.id, bookId: c.book.id, title: c.book.title, isbn: c.isbn }]));
+    return new Map(
+      copies.map((c) => [
+        c.id,
+        {
+          id: c.id,
+          bookId: c.book.id,
+          title: c.book.title,
+          isbn: c.isbn,
+          ebookIsbns: c.book.ebookCopies.map((e) => e.isbn),
+          audiobookIsbns: c.book.audiobookCopies.map((a) => a.isbn),
+        },
+      ]),
+    );
   }
   const items = await prisma.goodreadsTbrItem.findMany({
     where: { id: { in: ids }, owned: false },
     select: { id: true, title: true, isbn: true },
   });
-  return new Map(items.map((i) => [i.id, { id: i.id, bookId: null, title: i.title, isbn: i.isbn }]));
+  return new Map(
+    items.map((i) => [i.id, { id: i.id, bookId: null, title: i.title, isbn: i.isbn, ebookIsbns: [], audiobookIsbns: [] }]),
+  );
 }
 
 // The catalog book (other than this row's own) that already has this ISBN.
@@ -131,7 +161,7 @@ async function isbnOwner(
   return book?.title ?? null;
 }
 
-type SaveResult = "saved" | "gone" | "conflict" | { owner: string };
+type SaveResult = "saved" | "gone" | "conflict" | { owner: string } | { clash: string };
 
 // The ownership check and the write happen together under a lock on the
 // ISBN, so two imports running at once can't both give it to different
@@ -141,6 +171,10 @@ async function saveIsbn(list: BackfillList, target: Target, isbn: string): Promi
     await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`isbn:${isbn}`}))) AS lock`;
     const owner = await isbnOwner(tx, isbn, target.bookId);
     if (owner) return { owner };
+    if (list === "catalog" && target.bookId) {
+      const clash = await printIsbnProblem(target.bookId, isbn, tx);
+      if (clash) return { clash };
+    }
     const where = { id: target.id, isbn: target.isbn };
     const { count } =
       list === "catalog"
@@ -236,6 +270,11 @@ export async function runIsbnImport(
       report.errors.push({ line: row.line, id: row.id, error: ownerError(list, owner) });
       continue;
     }
+    const clash = list === "catalog" ? printIsbnClash(isbn, target) : null;
+    if (clash) {
+      report.errors.push({ line: row.line, id: row.id, error: clash });
+      continue;
+    }
     takenInFile.set(isbn, { line: row.line, key });
     const change = { line: row.line, id: row.id, title: target.title, before: target.isbn, isbn };
     if (options.commit) {
@@ -249,7 +288,8 @@ export async function runIsbnImport(
         continue;
       }
       if (typeof result === "object") {
-        report.errors.push({ line: row.line, id: row.id, error: ownerError(list, result.owner) });
+        const error = "owner" in result ? ownerError(list, result.owner) : result.clash;
+        report.errors.push({ line: row.line, id: row.id, error });
         continue;
       }
     }
@@ -295,6 +335,7 @@ export async function buildIsbnFillCsv(list: BackfillList): Promise<{ csv: strin
           select: { id: true, isbn: true, format: true, publisher: true, publishYear: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         },
+        ...OTHER_FORMAT_ISBNS_SELECT,
       },
       orderBy: [{ title: "asc" }, { id: "asc" }],
     });

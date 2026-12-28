@@ -129,6 +129,14 @@ export default async function BookDetailPage({
                 {isbns.length === 1 ? "ISBN" : "ISBNs"}: {isbns.map(describeLabelledIsbn).join(", ")}
               </p>
             )}
+            {book.isbnReview.length > 0 && (
+              <p className="text-sm text-foreground-muted">
+                These ISBNs need a look:{" "}
+                <Link href={`/isbns#book-${book.id}`} className="text-link underline">
+                  see Copy ISBNs
+                </Link>
+              </p>
+            )}
             {/* Read status and rating as words as well as stars, so people
                 and agents can read them without opening the edit page. */}
             <p className="mt-1 text-sm text-foreground">

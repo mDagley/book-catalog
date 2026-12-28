@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { deleteCoverImage, listStoredCoverFiles } from "@/lib/coverStorage";
 import { lookupIsbn } from "@/lib/isbnLookup";
 import { saveCoverFromUrl } from "@/lib/books";
-import { fetchMissingCatalogCovers } from "@/lib/catalogCovers";
+import { catalogLookupIsbn, fetchMissingCatalogCovers } from "@/lib/catalogCovers";
 
 vi.mock("@/lib/isbnLookup", () => ({ lookupIsbn: vi.fn() }));
 // The real download, wrapped so a test can see which file it saved.
@@ -42,6 +42,7 @@ async function cleanUp() {
   }
   await prisma.physicalCopy.deleteMany({ where: { book: { title: { startsWith: PREFIX } } } });
   await prisma.ebookCopy.deleteMany({ where: { book: { title: { startsWith: PREFIX } } } });
+  await prisma.audiobookCopy.deleteMany({ where: { book: { title: { startsWith: PREFIX } } } });
   await prisma.book.deleteMany({ where: { title: { startsWith: PREFIX } } });
 }
 
@@ -164,6 +165,33 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     expect((await copiesOf(onlyBad.id))[0].coverCheckedAt).toBeNull();
   });
 
+  it("never looks a print cover up by the book's audiobook or ebook ISBN (issue #137)", async () => {
+    // The book-level ISBN is the audiobook's: no print ISBN to look up.
+    const audioOnly = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Audio Isbn Only`,
+        isbn: "9781508211457",
+        copies: { create: { format: "HARDCOVER" } },
+        audiobookCopies: { create: { absItemId: "test-catalog-covers-audio-1", isbn: "9781508211457" } },
+      },
+    });
+    // The print copy carries the ebook's ISBN; the book-level one is used.
+    await prisma.book.create({
+      data: {
+        title: `${PREFIX} Print Has Ebook Isbn`,
+        isbn: "9780000000103",
+        copies: { create: { format: "PAPERBACK", isbn: "9780000000110" } },
+        ebookCopies: { create: { absItemId: "test-catalog-covers-ebook-1", isbn: "9780000000110" } },
+      },
+    });
+    vi.mocked(lookupIsbn).mockResolvedValue(empty);
+
+    await fetchMissingCatalogCovers();
+
+    expect(vi.mocked(lookupIsbn).mock.calls.map(([isbn]) => isbn)).toEqual(["9780000000103"]);
+    expect((await copiesOf(audioOnly.id))[0].coverCheckedAt).toBeNull();
+  });
+
   it("looks a book up again after its ISBN is corrected", async () => {
     const book = await prisma.book.create({
       data: { title: `${PREFIX} Corrected`, copies: { create: { format: "PAPERBACK", isbn: "9780000000080" } } },
@@ -232,5 +260,29 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     await fetchMissingCatalogCovers(Date.now() + 30_000);
 
     expect(lookupIsbn).not.toHaveBeenCalled();
+  });
+});
+
+describe("catalogLookupIsbn", () => {
+  const copy = (id: string, isbn: string | null) => ({ id, isbn });
+
+  it("takes the oldest print copy's ISBN, then another print copy's, then the book-level one", () => {
+    expect(catalogLookupIsbn({ isbn: "9780000000127", copies: [copy("a", "9780000000134")] })).toBe("9780000000134");
+    expect(
+      catalogLookupIsbn({ isbn: "9780000000127", copies: [copy("a", null), copy("b", "9780000000141")] }),
+    ).toBe("9780000000141");
+    expect(catalogLookupIsbn({ isbn: "978-0-00-000012-7", copies: [copy("a", null)] })).toBe("9780000000127");
+    expect(catalogLookupIsbn({ isbn: "9780000000127", copies: [] })).toBeNull();
+  });
+
+  it("skips any ISBN that is also an ebook's or audiobook's", () => {
+    const book = {
+      isbn: "9780000000127",
+      copies: [copy("a", "9780000000134"), copy("b", null)],
+      ebookCopies: [{ isbn: null }],
+      audiobookCopies: [{ isbn: "9780000000134" }],
+    };
+    expect(catalogLookupIsbn(book)).toBe("9780000000127");
+    expect(catalogLookupIsbn({ ...book, ebookCopies: [{ isbn: "9780000000127" }] })).toBeNull();
   });
 });

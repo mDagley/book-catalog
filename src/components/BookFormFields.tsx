@@ -2,6 +2,10 @@ interface BookFormFieldsProps {
   defaultTitle?: string;
   defaultAuthor?: string;
   defaultIsbn?: string;
+  // Replaces the ISBN label and hint, as on the edit page, where this is
+  // the book-level ISBN rather than the one for the copy being added.
+  isbnLabel?: string;
+  isbnHint?: string;
 }
 
 // Each field carries a short hint tied to its input with aria-describedby, so
@@ -14,10 +18,17 @@ export const BOOK_FIELD_HINTS = {
   isbn: "Optional. The 10- or 13-digit number on the back cover or copyright page. Hyphens and spaces are fine.",
 } as const;
 
+// The edit page's ISBN field is the book-level ISBN (issue #137): each copy
+// has its own ISBN, edited on that copy.
+export const BOOK_LEVEL_ISBN_HINT =
+  "Optional. Kept from before each copy had its own ISBN, and never used as a print copy's ISBN when it's the ebook's or audiobook's. Change a copy's ISBN on that copy below.";
+
 export function BookFormFields({
   defaultTitle = "",
   defaultAuthor = "",
   defaultIsbn = "",
+  isbnLabel = "ISBN",
+  isbnHint = BOOK_FIELD_HINTS.isbn,
 }: BookFormFieldsProps) {
   const fieldClass =
     "mt-1 w-full rounded-2xl border-2 border-perforation bg-surface px-3 py-2 text-foreground focus:border-accent-strong focus:outline-none focus:ring-2 focus:ring-link";
@@ -58,7 +69,7 @@ export function BookFormFields({
       </div>
       <div>
         <label htmlFor="isbn" className="block text-sm font-medium text-foreground">
-          ISBN
+          {isbnLabel}
         </label>
         <input
           id="isbn"
@@ -68,7 +79,7 @@ export function BookFormFields({
           className={`${fieldClass} font-mono`}
         />
         <p id="isbn-hint" className={hintClass}>
-          {BOOK_FIELD_HINTS.isbn}
+          {isbnHint}
         </p>
       </div>
     </>

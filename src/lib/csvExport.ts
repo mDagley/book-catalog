@@ -58,7 +58,15 @@ export interface CatalogExportBook {
   id: string;
   title: string;
   author: string | null;
+  // The book-level ISBN, kept for existing spreadsheets. Each copy's own
+  // ISBN is in the per-format columns below (issue #137).
   isbn: string | null;
+  // Each format's own ISBNs, from the copies (issue #137); left out = none.
+  printIsbns?: string[];
+  ebookIsbns?: string[];
+  audiobookIsbns?: string[];
+  // Why the book's ISBNs need a look (Book.isbnReview); left out = nothing.
+  isbnReview?: string[];
   readStatus: string | null;
   rating: number | null;
   finishedOn: Date | null;
@@ -98,10 +106,19 @@ export const CATALOG_HEADER = [
   "audiobook_copies",
   "total_copies",
   "isbn",
+  "print_isbns",
+  "ebook_isbns",
+  "audiobook_isbns",
+  "isbn_review",
   "genre",
   "themes",
   "tags",
 ] as const;
+
+// Several ISBNs in one cell, each once, separated by "; ".
+function isbnsCell(isbns: readonly string[] | undefined): string {
+  return Array.from(new Set(isbns ?? [])).join("; ");
+}
 
 // The formats a book is owned in, print first (in the copy form's order),
 // then Ebook and Audiobook, each named once, separated by "; ".
@@ -134,6 +151,10 @@ export function catalogCsv(books: readonly CatalogExportBook[]): string {
         b.audiobookCopies,
         print + b.ebookCopies + b.audiobookCopies,
         b.isbn,
+        isbnsCell(b.printIsbns),
+        isbnsCell(b.ebookIsbns),
+        isbnsCell(b.audiobookIsbns),
+        (b.isbnReview ?? []).join("; "),
         tagCell(b.genre),
         themesCell(b.themes),
         themesCell(b.shelfTags),

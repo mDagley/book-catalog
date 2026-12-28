@@ -75,10 +75,10 @@ describe("catalogCsv", () => {
   it("writes status labels, copy counts and dates", () => {
     const [header, row] = lines(catalogCsv([base]));
     expect(header).toBe(
-      "id,title,author,status,rating,finished_date,formats,print_copies,ebook_copies,audiobook_copies,total_copies,isbn,genre,themes,tags",
+      "id,title,author,status,rating,finished_date,formats,print_copies,ebook_copies,audiobook_copies,total_copies,isbn,print_isbns,ebook_isbns,audiobook_isbns,isbn_review,genre,themes,tags",
     );
     expect(row).toBe(
-      `b1,The Fifth Season,"Jemisin, N. K.",Read,4.5,2026-03-04,Hardcover; Paperback; Ebook,3,1,0,4,9780316229296,Fantasy,found family; Climate,Jonathan's; Shared`,
+      `b1,The Fifth Season,"Jemisin, N. K.",Read,4.5,2026-03-04,Hardcover; Paperback; Ebook,3,1,0,4,9780316229296,,,,,Fantasy,found family; Climate,Jonathan's; Shared`,
     );
   });
 
@@ -88,7 +88,23 @@ describe("catalogCsv", () => {
         { ...base, author: null, isbn: null, readStatus: null, rating: null, finishedOn: null, genre: null, themes: [], shelfTags: [] },
       ]),
     );
-    expect(row).toBe("b1,The Fifth Season,,,,,Hardcover; Paperback; Ebook,3,1,0,4,,,,");
+    expect(row).toBe("b1,The Fifth Season,,,,,Hardcover; Paperback; Ebook,3,1,0,4,,,,,,,,");
+  });
+
+  it("writes each format's own ISBNs and the review reasons (issue #137)", () => {
+    const [, row] = lines(
+      catalogCsv([
+        {
+          ...base,
+          isbn: "9781508211457",
+          printIsbns: ["9781501160769", "9781501160769"],
+          ebookIsbns: [],
+          audiobookIsbns: ["9781508211457"],
+          isbnReview: ["unplaced", "print_has_audiobook_isbn"],
+        },
+      ]),
+    );
+    expect(row).toContain(",9781508211457,9781501160769,,9781508211457,unplaced; print_has_audiobook_isbn,Fantasy,");
   });
 
   it("writes On Hold and Did Not Finish in the site's words", () => {

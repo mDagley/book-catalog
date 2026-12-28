@@ -3,6 +3,7 @@ import { formatShelfTags, listAllShelfTags, shelfTagChoices } from "@/lib/shelfT
 import { updateBookShelfTags } from "@/lib/actions/shelfTags";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { printCopyLookupIsbn } from "@/lib/isbnReview";
 import { EditBookForm } from "./EditBookForm";
 import { EditCopyForm } from "@/components/EditCopyForm";
 import { EditEbookCopyCoverForm } from "@/components/EditEbookCopyCoverForm";
@@ -241,7 +242,7 @@ export default async function EditBookPage({
                   defaultSpecialNotes={copy.specialNotes ?? ""}
                   defaultIsbn={copy.isbn ?? ""}
                   currentCoverPath={copy.coverImagePath}
-                  bookIsbn={copy.isbn ?? book.isbn}
+                  bookIsbn={printCopyLookupIsbn(copy.isbn, book)}
                   label={`physical copy #${index + 1}`}
                 />
               </TicketCard>

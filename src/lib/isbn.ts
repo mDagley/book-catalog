@@ -27,3 +27,31 @@ export function normalizeIsbn(raw: string): string {
 export function isValidIsbn(raw: string): boolean {
   return /^(\d{13}|\d{9}[\dX])$/.test(normalizeIsbn(raw));
 }
+
+// The ISBN-13 form of an ISBN, so an ISBN-10 and the ISBN-13 it stands for
+// (1508211450 and 9781508211457) compare as the same ISBN. Anything that
+// isn't a valid-looking ISBN-10 comes back normalized but otherwise as is.
+// The ISBN-10's own check digit isn't verified: the ISBN-13 gets its own.
+export function isbnKey(raw: string): string {
+  const isbn = normalizeIsbn(raw);
+  if (!/^\d{9}[\dX]$/.test(isbn)) return isbn;
+  const core = `978${isbn.slice(0, 9)}`;
+  const sum = core.split("").reduce((total, digit, i) => total + Number(digit) * (i % 2 === 0 ? 1 : 3), 0);
+  return `${core}${(10 - (sum % 10)) % 10}`;
+}
+
+// Every stored spelling an ISBN can have here: as given (normalized), its
+// ISBN-13, and the ISBN-10 that ISBN-13 stands for when it starts with 978.
+// For database lookups that must find an ISBN whichever form was stored.
+export function isbnForms(raw: string): string[] {
+  const isbn = normalizeIsbn(raw);
+  const key = isbnKey(isbn);
+  const forms = [isbn, key];
+  if (/^978\d{10}$/.test(key)) {
+    const core = key.slice(3, 12);
+    const sum = core.split("").reduce((total, digit, i) => total + Number(digit) * (10 - i), 0);
+    const check = (11 - (sum % 11)) % 11;
+    forms.push(`${core}${check === 10 ? "X" : check}`);
+  }
+  return Array.from(new Set(forms));
+}
