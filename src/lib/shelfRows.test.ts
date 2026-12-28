@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { shouldSplitRun, SPLIT_GAP_SHARE } from "@/lib/shelfRows";
+import { loneBookends, MIN_FILL_GAP, pickFiller, shouldSplitRun, SPLIT_GAP_SHARE } from "@/lib/shelfRows";
 
 describe("shouldSplitRun", () => {
   // A phone shelf about 300px wide, as in Melissa's Dec 28 screenshot: the
@@ -31,5 +31,60 @@ describe("shouldSplitRun", () => {
 
   it("does nothing before the shelf has a width", () => {
     expect(shouldSplitRun({ rowWidth: 0, firstPieceWidth: 0, startsNewRow: true, roomBefore: 0 })).toBe(false);
+  });
+});
+
+describe("loneBookends", () => {
+  it("marks a bookend whose partner is on another row, or has none", () => {
+    // Row 1: a whole run; row 2: a run's left bookend whose books carry on;
+    // row 3: that run's right bookend; row 4: a left-only set.
+    expect(
+      loneBookends([
+        { side: "left", row: 1 },
+        { side: "right", row: 1 },
+        { side: "left", row: 2 },
+        { side: "right", row: 3 },
+        { side: "left", row: 4 },
+      ]),
+    ).toEqual([false, false, true, true, true]);
+  });
+});
+
+describe("pickFiller", () => {
+  const general = { look: "plant", width: 60, sections: null, books: null };
+  const themed = { look: "rocket", width: 70, sections: [2], books: null };
+  const tied = { look: "ship", width: 80, sections: null, books: ["skyward-1"] };
+  const row = (gap: number, extra: Partial<{ sections: number[]; books: string[]; looks: string[] }> = {}) => ({
+    gap,
+    sections: new Set(extra.sections ?? [1]),
+    books: new Set(extra.books ?? ["other"]),
+    nearbyLooks: new Set(extra.looks ?? []),
+  });
+
+  it("leaves a gap smaller than MIN_FILL_GAP alone", () => {
+    expect(pickFiller([general], new Set(), row(MIN_FILL_GAP - 1))).toBe(-1);
+  });
+
+  it("puts a piece tied to the row's books first, then a themed one, then a general one", () => {
+    const fillers = [general, themed, tied];
+    expect(pickFiller(fillers, new Set(), row(100, { sections: [2], books: ["skyward-1"] }))).toBe(2);
+    expect(pickFiller(fillers, new Set(), row(100, { sections: [2] }))).toBe(1);
+    expect(pickFiller(fillers, new Set(), row(100))).toBe(0);
+  });
+
+  it("never uses a piece tied to other books or themed for another section", () => {
+    expect(pickFiller([themed, tied], new Set(), row(100))).toBe(-1);
+  });
+
+  it("never stretches: a piece wider than the gap isn't used", () => {
+    expect(pickFiller([tied, general], new Set(), row(70, { books: ["skyward-1"] }))).toBe(1);
+    expect(pickFiller([tied], new Set(), row(70, { books: ["skyward-1"] }))).toBe(-1);
+  });
+
+  it("skips a piece already used or standing on a nearby row", () => {
+    const other = { look: "lamp", width: 50, sections: null, books: null };
+    expect(pickFiller([general, other], new Set([0]), row(100))).toBe(1);
+    expect(pickFiller([general, other], new Set(), row(100, { looks: ["plant"] }))).toBe(1);
+    expect(pickFiller([general], new Set(), row(100, { looks: ["plant"] }))).toBe(-1);
   });
 });

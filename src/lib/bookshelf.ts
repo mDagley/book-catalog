@@ -1071,7 +1071,8 @@ export function seededRandom(seed: number): () => number {
 export type ShelfItem<T> =
   | { kind: "label"; key: string; name: string }
   // run is set for a book in a run held up by bookends: the bookends and
-  // their books share it, so the page keeps them together.
+  // their books share it, so the page keeps them together, and such a book
+  // always stands spine out.
   | { kind: "book"; book: T; run?: string }
   | { kind: "stack"; key: string; books: T[] }
   // bookend is set for a piece holding up the start ("left") or end
@@ -1306,6 +1307,80 @@ export function layOutShelf<T extends ShelfBook>(
   return items;
 }
 
+// ---------- Gap fillers ----------
+
+// Wrapping can leave a row ending well short of the shelf's side (Melissa,
+// Dec 28). The browser fills such a gap with a spare piece of decor that
+// fits it (see ShelfPlaqueFit). These are the pieces it may use, at most
+// MAX_FILLERS of them, each once: regular pieces (no bookends), each with
+// the sections it suits (null for a general piece that suits any) and,
+// for a piece tied to books (Goes with), the books on this page it may
+// stand beside. Pieces not yet on the page come first. With decor off
+// there are none.
+export const MAX_FILLERS = 8;
+
+export interface FillerDecor {
+  decor: ShelfDecor;
+  // The piece's look, so the browser keeps it off rows near another copy.
+  look: string;
+  sections: number[] | null;
+  books: string[] | null;
+}
+
+export function fillerDecor<T extends ShelfBook>(
+  books: readonly T[],
+  pool: readonly ShelfDecor[],
+  items: readonly ShelfItem<T>[],
+  options: Pick<ShelfLayoutOptions, "sort" | "density">,
+): FillerDecor[] {
+  if (booksPerPiece(options.density) === 0) return [];
+  const sections = sectionsFor(books, options.sort);
+  const tagsOf = sections.map((section) => sectionTags(section, options.sort));
+  const shown = new Set(items.flatMap((item) => (item.kind === "decor" ? [decorLook(item.decor)] : [])));
+  const looks = new Set<string>();
+  const fillers: FillerDecor[] = [];
+  const pieces = [...pool]
+    .filter((decor) => bookendSide(decor) === null)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const decor of pieces) {
+    const look = decorLook(decor);
+    if (looks.has(look)) continue;
+    const ties = decorTies(decor.tags);
+    let filler: FillerDecor | null = null;
+    if (ties) {
+      const tiedBooks = books.filter((book) => tiedToBook(ties, book)).map((book) => book.id);
+      if (tiedBooks.length > 0) filler = { decor, look, sections: null, books: tiedBooks };
+    } else if (suitsAnySection(decor)) {
+      filler = { decor, look, sections: null, books: null };
+    } else {
+      const fits = tagsOf.flatMap((tags, index) => (fitsSection(decor, tags) ? [index] : []));
+      if (fits.length > 0) filler = { decor, look, sections: fits, books: null };
+    }
+    if (!filler) continue;
+    looks.add(look);
+    fillers.push(filler);
+  }
+  // Pieces not on the page yet first, then the rest, each in a fixed order.
+  const fresh = fillers.filter((filler) => !shown.has(filler.look));
+  const again = fillers.filter((filler) => shown.has(filler.look));
+  return [...fresh, ...again].slice(0, MAX_FILLERS);
+}
+
+// Which section each book on the page is in, by book id, so the browser
+// knows which pieces suit a row.
+export function sectionOfBooks<T extends ShelfBook>(books: readonly T[], sort: ShelfSort): Map<string, number> {
+  const map = new Map<string, number>();
+  sectionsFor(books, sort).forEach((section, index) => {
+    for (const book of section.books) map.set(book.id, index);
+  });
+  return map;
+}
+
+// The look of a piece, as the page marks it for the browser.
+export function decorLookOf(decor: ShelfDecor): string {
+  return decorLook(decor);
+}
+
 // The shelf as the page draws it: a run held up by bookends kept together
 // as one group, so a row break can never part a bookend from its books (the
 // shelf rows wrap). Everything else stands on its own. A label plaque isn't
@@ -1429,7 +1504,7 @@ const ITEM_GAP = 2;
 export function itemWidth<T extends { id: string; title: string }>(item: ShelfItem<T>): number {
   switch (item.kind) {
     case "book":
-      return standingWidth(item.book);
+      return standingWidth(item.book, item.run !== undefined);
     case "stack":
       return Math.max(0, ...item.books.map((b) => flatLength(b))) + 7;
     case "decor":
@@ -1587,11 +1662,14 @@ function spineTitleFit(title: string): { size: "m" | "s"; columns: number } {
   return { size: "s", columns: Math.min(4, Math.ceil(length / 22)) };
 }
 
-export function bookShape(book: ShapeBook): BookShape {
+// spineOut: the book stands in a run held up by bookends, so it always
+// stands spine out: a bookend holds spines, and one beside a face-out cover
+// makes no sense (Melissa, Dec 28).
+export function bookShape(book: ShapeBook, spineOut = false): BookShape {
   const fit = spineTitleFit(book.title);
   const hash = hashString(book.id);
   const photo = book.spineImagePath && book.spineAspect ? book.spineAspect : null;
-  const faceOut = !photo && !!book.coverImagePath && (hash >>> 20) % FACE_OUT_EVERY === 0;
+  const faceOut = !spineOut && !photo && !!book.coverImagePath && (hash >>> 20) % FACE_OUT_EVERY === 0;
   const spineWidth = photo
     ? Math.min(MAX_SPINE_ASPECT, Math.max(MIN_SPINE_ASPECT, photo))
     : fit.size === "m"
@@ -1607,8 +1685,8 @@ export function bookShape(book: ShapeBook): BookShape {
 }
 
 // How wide a book stands on a desktop shelf, in pixels.
-export function standingWidth(book: ShapeBook): number {
-  return Math.round((SHELF_COVER_ROOM * spineLook(book).heightPercent * bookShape(book).widthRatio) / 100);
+export function standingWidth(book: ShapeBook, spineOut = false): number {
+  return Math.round((SHELF_COVER_ROOM * spineLook(book).heightPercent * bookShape(book, spineOut).widthRatio) / 100);
 }
 
 // How long a book lying flat in a stack is, in pixels on a desktop shelf

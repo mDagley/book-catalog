@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { shouldSplitRun } from "@/lib/shelfRows";
+import { FILL_NEARBY_ROWS, loneBookends, pickFiller, shouldSplitRun, type FillerChoice } from "@/lib/shelfRows";
 
 // Fits every section plaque on /bookshelf to its row (issue #140). A plaque
 // hangs under its section's first thing, and the server caps it at its
@@ -74,12 +74,181 @@ function fitRuns(rows: HTMLElement) {
   }
 }
 
+// Pushes the row's empty space to the outer side of a bookend that has no
+// partner on its row (see loneBookends): a margin of auto on the piece the
+// row lays out, which is the whole run when it stands on one row, or else
+// the bookend and the book it holds.
+const LONE = "data-lone-bookend";
+
+function alignLoneBookends(rows: HTMLElement) {
+  for (const el of rows.querySelectorAll<HTMLElement>(`[${LONE}]`)) {
+    el.style.marginLeft = "";
+    el.style.marginRight = "";
+    el.removeAttribute(LONE);
+  }
+  const ends = [...rows.querySelectorAll<HTMLElement>(".shelf-bookend-left, .shelf-bookend-right")];
+  if (ends.length === 0) return;
+  const placed = ends.map((el) => ({
+    side: el.classList.contains("shelf-bookend-left") ? ("left" as const) : ("right" as const),
+    // Its row, by where its bottom stands (rows are the same height).
+    row: Math.round(el.getBoundingClientRect().bottom),
+  }));
+  const pieces = ends.map((el) => {
+    const run = el.closest<HTMLElement>(".shelf-bookend-group");
+    const hold = el.closest<HTMLElement>(".shelf-bookend-hold");
+    // A whole run on one row is laid out as one piece; a split run, or a
+    // whole one wrapping inside itself, lays out its holds.
+    if (run && !run.classList.contains(SPLIT)) {
+      const inner = run.querySelector(":scope > ul");
+      const oneRow = inner && Math.abs(inner.getBoundingClientRect().height - el.getBoundingClientRect().height) < 2;
+      if (oneRow || !hold) return run;
+    }
+    return hold ?? el;
+  });
+  // Measure everything before moving anything.
+  const lone = loneBookends(placed);
+  lone.forEach((alone, i) => {
+    if (!alone) return;
+    const piece = pieces[i];
+    if (placed[i].side === "left") piece.style.marginLeft = "auto";
+    else piece.style.marginRight = "auto";
+    piece.setAttribute(LONE, "");
+  });
+}
+
+// A row that wrapping leaves well short of the shelf's side gets a copy of
+// a spare piece that fits its gap and suits its books (see pickFiller),
+// put after the row's last thing. Never inside a run held up by bookends,
+// so nothing comes between a bookend and its books; never on the shelf's
+// last row, which simply ends. The spares wait out of sight in the
+// .shelf-fillers list, which the page fills.
+const FILLER = "data-filler";
+
+function marginRight(el: Element): number {
+  return parseFloat(getComputedStyle(el).marginRight) || 0;
+}
+
+// The things the rows lay out, in order: a split run's pieces stand in the
+// rows themselves.
+function rowItems(rows: HTMLElement): Element[] {
+  const items: Element[] = [];
+  for (const child of rows.children) {
+    if (child.classList.contains(SPLIT)) {
+      items.push(...(child.querySelector(":scope > ul")?.children ?? []));
+    } else {
+      items.push(child);
+    }
+  }
+  return items;
+}
+
+function topLevel(rows: HTMLElement, el: Element): Element {
+  let node = el;
+  while (node.parentElement && node.parentElement !== rows) node = node.parentElement;
+  return node;
+}
+
+function readList<T>(value: string | undefined): T[] | null {
+  if (!value) return null;
+  try {
+    const list: unknown = JSON.parse(value);
+    return Array.isArray(list) ? (list as T[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function fillGaps(rows: HTMLElement, spares: HTMLElement | null) {
+  if (!spares) return;
+  const choices: { slot: Element; choice: FillerChoice }[] = [];
+  for (const li of spares.querySelectorAll<HTMLElement>(":scope > li[data-filler-index]")) {
+    const slot = li.querySelector(".shelf-decor");
+    if (!slot) continue;
+    const style = getComputedStyle(slot);
+    const width = slot.getBoundingClientRect().width + (parseFloat(style.marginLeft) || 0) + (parseFloat(style.marginRight) || 0);
+    if (width <= 0) continue;
+    choices.push({
+      slot,
+      choice: {
+        look: li.dataset.fillerLook ?? "",
+        width,
+        sections: readList<number>(li.dataset.fillerSections),
+        books: readList<string>(li.dataset.fillerBooks),
+      },
+    });
+  }
+  if (choices.length === 0) return;
+  const style = getComputedStyle(rows);
+  const right = rows.getBoundingClientRect().right - (parseFloat(style.paddingRight) || 0);
+  const gap = parseFloat(style.columnGap) || 0;
+  // The rows, by where their things stand.
+  const lines: { el: Element; box: DOMRect }[][] = [];
+  for (const el of rowItems(rows)) {
+    const box = el.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) continue;
+    const line = lines[lines.length - 1];
+    if (line && Math.abs(line[0].box.bottom - box.bottom) <= 2) line.push({ el, box });
+    else lines.push([{ el, box }]);
+  }
+  const looksOf = lines.map((line) => {
+    const looks = new Set<string>();
+    for (const { el } of line) {
+      for (const node of [el, ...el.querySelectorAll("[data-decor-look]")]) {
+        const look = (node as HTMLElement).dataset?.decorLook;
+        if (look) looks.add(look);
+      }
+    }
+    return looks;
+  });
+  const used = new Set<number>();
+  for (let r = 0; r < lines.length - 1; r++) {
+    const last = lines[r][lines[r].length - 1];
+    const next = lines[r + 1][0];
+    // Inside a run held up by bookends: the run carries on to the next row.
+    const run = last.el.closest(".shelf-bookend-group");
+    if (run && run === next.el.closest(".shelf-bookend-group")) continue;
+    const sections = new Set<number>();
+    const books = new Set<string>();
+    for (const { el } of lines[r]) {
+      for (const node of [el, ...el.querySelectorAll("[data-section], [data-book-id]")]) {
+        const data = (node as HTMLElement).dataset;
+        if (data?.section) sections.add(Number(data.section));
+        if (data?.bookId) books.add(data.bookId);
+      }
+    }
+    const nearbyLooks = new Set<string>();
+    for (let n = Math.max(0, r - FILL_NEARBY_ROWS); n <= Math.min(lines.length - 1, r + FILL_NEARBY_ROWS); n++) {
+      for (const look of looksOf[n]) nearbyLooks.add(look);
+    }
+    const pick = pickFiller(
+      choices.map((c) => c.choice),
+      used,
+      { gap: right - (last.box.right + marginRight(last.el)) - gap - 1, sections, books, nearbyLooks },
+    );
+    if (pick < 0) continue;
+    const copy = choices[pick].slot.cloneNode(true) as HTMLElement;
+    copy.setAttribute(FILLER, "");
+    const after = topLevel(rows, last.el);
+    rows.insertBefore(copy, after.nextSibling);
+    used.add(pick);
+    looksOf[r].add(choices[pick].choice.look);
+  }
+}
+
 export function ShelfPlaqueFit() {
   useEffect(() => {
-    const rows = document.querySelector<HTMLElement>(".bookshelf-rows");
+    const rows = document.querySelector<HTMLElement>(".bookshelf-rows:not(.shelf-fillers)");
     if (!rows) return;
+    const spares = document.querySelector<HTMLElement>(".shelf-fillers");
     const fit = () => {
+      for (const el of rows.querySelectorAll<HTMLElement>(`[${LONE}]`)) {
+        el.style.marginLeft = "";
+        el.style.marginRight = "";
+      }
+      for (const el of rows.querySelectorAll(`[${FILLER}]`)) el.remove();
       fitRuns(rows);
+      fillGaps(rows, spares);
+      alignLoneBookends(rows);
       const edge = rows.getBoundingClientRect();
       const plaques = [...rows.querySelectorAll<HTMLElement>(".shelf-plaque")];
       for (const plaque of plaques) {
@@ -131,15 +300,23 @@ export function ShelfPlaqueFit() {
     fit();
     const resized = new ResizeObserver(refit);
     resized.observe(rows);
-    const changed = new MutationObserver(refit);
+    // Putting in or taking out a gap filler is this script's own change.
+    const own = (node: Node) => node instanceof Element && node.hasAttribute(FILLER);
+    const changed = new MutationObserver((records) => {
+      if (records.every((record) => [...record.addedNodes, ...record.removedNodes].every(own))) return;
+      refit();
+    });
     changed.observe(rows, { childList: true, subtree: true });
     rows.addEventListener("load", refit, true);
+    spares?.addEventListener("load", refit, true);
     void document.fonts?.ready.then(refit);
     return () => {
       cancelAnimationFrame(frame);
       resized.disconnect();
       changed.disconnect();
       rows.removeEventListener("load", refit, true);
+      spares?.removeEventListener("load", refit, true);
+      for (const el of rows.querySelectorAll(`[${FILLER}]`)) el.remove();
     };
   }, []);
   return null;

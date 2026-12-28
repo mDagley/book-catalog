@@ -20,7 +20,11 @@ import {
   genreShelfName,
   getBookshelfDecor,
   groupBookends,
+  itemWidth,
   layOutShelf,
+  fillerDecor,
+  MAX_FILLERS,
+  sectionOfBooks,
   MAX_BOOKEND_RUN,
   MAX_PLAQUE_WIDTH,
   MIN_BOOKEND_SECTION,
@@ -862,6 +866,30 @@ describe("bookends", () => {
     const stack: ShelfItem<ShelfBook> = { kind: "stack", key: "s", books: books.slice(0, 2) };
     expect(check([run[0], stack, run[6]]).map((part) => part.hold)).toEqual(["both"]);
   });
+  it("never turns a book held up by bookends face out (Melissa, Dec 28)", () => {
+    // Books with covers, so some would face out on their own.
+    const books = Array.from({ length: 120 }, (_, i) =>
+      book({ id: `f${String(i).padStart(3, "0")}`, title: `Face ${i}`, author: "Joe Abercrombie", coverImagePath: `c${i}.jpg` }),
+    );
+    expect(books.some((b) => bookShape(b).stance === "face")).toBe(true);
+    let held = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const items = layOutShelf(books, [handLeft, handRight], { ...OPTIONS, seed });
+      for (const item of items) {
+        if (item.kind !== "book" || item.run === undefined) continue;
+        held++;
+        expect(bookShape(item.book, true).stance).toBe("spine");
+        expect(itemWidth(item)).toBe(standingWidth(item.book, true));
+      }
+    }
+    expect(held).toBeGreaterThan(0);
+    // A book that faces out on its own stands spine out when held, at its
+    // spine's width.
+    const faceOut = books.find((b) => bookShape(b).stance === "face");
+    if (!faceOut) throw new Error("no face-out book");
+    expect(bookShape(faceOut, true).stance).toBe("spine");
+    expect(standingWidth(faceOut, true)).toBeLessThan(standingWidth(faceOut));
+  });
   it("leaves a shelf with no bookends as it was", () => {
     const pool = DECOR_PIECES.map(builtInDecor);
     const items = layOutShelf(shelf(60), pool, OPTIONS);
@@ -1346,5 +1374,50 @@ describe("decor tied to books (Goes with)", () => {
         last = books;
       }
     }
+  });
+});
+
+describe("spare decor for gaps (Melissa, Dec 28)", () => {
+  const books = [
+    ...Array.from({ length: 6 }, (_, i) =>
+      book({ id: `s${i}`, title: `Skyward ${i}`, author: "Brandon Sanderson", seriesName: "Skyward", genre: "Science Fiction" }),
+    ),
+    ...Array.from({ length: 6 }, (_, i) => book({ id: `d${i}`, title: `Dino ${i}`, author: "Cy Cole", genre: "Dinosaurs" })),
+  ];
+  const ship = custom("ship", ["series: Skyward"], "Ship");
+  const kraken = custom("kraken", ["series: Kraken Tales"], "Kraken");
+  const plant = custom("plant", [], "Plant");
+  const rex = custom("rex", ["dinosaurs"], "Rex skull");
+  const hearts = custom("hearts", ["romance"], "Hearts");
+  const hand = custom("hand-l", ["bookend"], "Hand bookend left");
+  const layout = (pool: ShelfDecor[]) => layOutShelf(books, pool, { ...OPTIONS, density: "none" });
+
+  it("offers regular pieces that suit the page, each once, never a bookend", () => {
+    const pool = [ship, kraken, plant, rex, hearts, hand, custom("plant2", [], "plant")];
+    const fillers = fillerDecor(books, pool, [], { sort: "author", density: "some" });
+    const ids = fillers.map((f) => f.decor.id);
+    expect(ids).toContain("custom:ship");
+    expect(ids).toContain("custom:plant");
+    expect(ids).toContain("custom:rex");
+    // Tied to books not on the page, themed for books not on the page, a
+    // bookend, and a second copy of the plant.
+    expect(ids).not.toContain("custom:kraken");
+    expect(ids).not.toContain("custom:hearts");
+    expect(ids).not.toContain("custom:hand-l");
+    expect(ids.filter((id) => id.startsWith("custom:plant"))).toHaveLength(1);
+    const shipFiller = fillers.find((f) => f.decor.id === "custom:ship");
+    expect(shipFiller?.books).toEqual(books.slice(0, 6).map((b) => b.id));
+    expect(fillers.find((f) => f.decor.id === "custom:plant")?.sections).toBeNull();
+    const sectionOf = sectionOfBooks(books, "author");
+    expect(fillers.find((f) => f.decor.id === "custom:rex")?.sections).toEqual([sectionOf.get("d0")]);
+  });
+
+  it("puts pieces not on the page first, offers at most MAX_FILLERS, and none with decor off", () => {
+    const many = Array.from({ length: MAX_FILLERS + 4 }, (_, i) => custom(`p${String(i).padStart(2, "0")}`, [], `Piece ${i}`));
+    const shownItems = layout([]).concat([{ kind: "decor", key: "x", decor: many[0] }]);
+    const fillers = fillerDecor(books, many, shownItems, { sort: "author", density: "some" });
+    expect(fillers).toHaveLength(MAX_FILLERS);
+    expect(fillers[0].decor.id).not.toBe(many[0].id);
+    expect(fillerDecor(books, many, [], { sort: "author", density: "none" })).toEqual([]);
   });
 });

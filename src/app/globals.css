@@ -449,6 +449,23 @@
 .shelf-bookend-group-split > ul {
   display: contents;
 }
+/* Spare decor for gaps that wrapping leaves (ShelfPlaqueFit copies one
+   into a row): sized like the shelf, out of sight and out of the way. */
+.bookshelf {
+  position: relative;
+}
+.shelf-fillers {
+  position: absolute;
+  inset: 0 0.75rem auto;
+  visibility: hidden;
+  pointer-events: none;
+  background: none;
+  overflow: hidden;
+  height: var(--shelf-row);
+}
+.shelf-fillers > li > ul {
+  display: flex;
+}
 /* On a phone every bit of row counts: just enough space to set the run
    apart. */
 @container (max-width: 46rem) {

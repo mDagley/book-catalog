@@ -350,7 +350,8 @@ export default function HelpPage() {
           between the books. A book with a spine photo shows it; others get a spine colored from their
           cover picture (or a soft color when they have none), with the whole title written along it,
           the spine as wide as the title needs. About one book in twelve with a cover picture faces out
-          as a display copy, showing its cover.{" "}
+          as a display copy, showing its cover, but never one held up by bookends: those always stand
+          spine out.{" "}
           <Link href="/bookshelf/spines" className="text-link underline">/bookshelf/spines</Link> takes
           spine photos in a batch: download the spines list, name each photo with its book&apos;s id
           (anything after the id and a space, dash, underscore or dot is ignored), and upload up to 40
@@ -393,7 +394,7 @@ export default function HelpPage() {
           only after about half a page, even when it was uploaded twice under one name. Bookends are the exception: a piece tagged bookend (or with bookend in its
           name) never goes into a gap. It holds up a short run of 3 to 5 books at the start of a
           section of 3 or more books, right against the books, and the run and its bookends stay
-          together on one row when they fit; if moving the whole run to the next row would leave a big gap, the run carries on across the rows instead. Either way a left bookend always has books to its right and a right bookend books to its left, never alone at a row&apos;s end. Decor never goes between two books of the same series. A piece with left or right in its name or tags (&quot;Hand bookend
+          together on one row when they fit; if moving the whole run to the next row would leave a big gap, the run carries on across the rows instead. Either way a left bookend always has books to its right and a right bookend books to its left, never alone at a row&apos;s end. When a left bookend has no right bookend on its row, it and the books after it stand at the far right of the row, so the empty space is beside the bookend; a right bookend with no left one on its row keeps its books at the far left, with the space after it. When wrapping leaves a row at least 48 pixels short of the shelf&apos;s side, a spare decor piece that fits the gap fills it: one tied to that row&apos;s books first, then one themed for them, then a general one, never stretched, never a bookend, never inside a run held up by bookends and never near another copy of itself. If nothing fits, the gap stays. Decor never goes between two books of the same series. A piece with left or right in its name or tags (&quot;Hand bookend
           left&quot; and &quot;Hand bookend right&quot;, or the tags bookend-left and bookend-right)
           stands at that end, and a left and right piece with the same name pair up around one
           run. A bookend with no side stands alone at one end. Each set of bookends holds up one
