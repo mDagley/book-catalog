@@ -80,6 +80,9 @@ export interface CatalogExportBook {
   // The book's category (see src/lib/categoryRules.ts); left out = none.
   // The category upload on /categories reads this column back.
   category?: string | null;
+  // For a Young Adult book, the category inside Young Adult. The upload
+  // doesn't read this column.
+  subcategory?: string | null;
 }
 
 // A genre or themes cell (issue #112). The tag import takes one apostrophe
@@ -117,6 +120,7 @@ export const CATALOG_HEADER = [
   "themes",
   "tags",
   "category",
+  "young_adult_category",
 ] as const;
 
 // Several ISBNs in one cell, each once, separated by "; ".
@@ -163,6 +167,7 @@ export function catalogCsv(books: readonly CatalogExportBook[]): string {
         themesCell(b.themes),
         themesCell(b.shelfTags),
         b.category ?? "",
+        b.subcategory ?? "",
       ];
     }),
   );

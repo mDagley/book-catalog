@@ -41,6 +41,7 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
       themes: true,
       shelfTags: true,
       category: true,
+      subcategory: true,
       isbnReview: true,
       copies: { select: { format: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       ebookCopies: { select: { absFinishedAt: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
@@ -67,6 +68,7 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
     themes: b.themes,
     shelfTags: b.shelfTags,
     category: b.category,
+    subcategory: b.subcategory,
   }));
 }
 
