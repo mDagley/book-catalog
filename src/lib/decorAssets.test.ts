@@ -150,7 +150,11 @@ describe("decor pictures and the upload route (files and database)", () => {
       ],
       "Spring, cozy",
     );
-    expect(result).toEqual({ added: 1, skipped: [{ name: "evil.png", reason: "not a PNG, JPEG or WebP picture" }] });
+    expect(result).toEqual({
+      added: 1,
+      replaced: 0,
+      skipped: [{ name: "evil.png", reason: "not a PNG, JPEG or WebP picture" }],
+    });
     const [saved] = await listDecorAssets();
     expect(saved.label).toBe("Lotus candle");
     expect(saved.tags).toEqual(["spring", "cozy", "botanical"]);
@@ -185,6 +189,72 @@ describe("decor pictures and the upload route (files and database)", () => {
     expect(served.status).toBe(200);
     expect(served.headers.get("content-type")).toBe("image/png");
     expect(Buffer.from(await served.arrayBuffer()).equals(PNG)).toBe(true);
+  });
+
+  it("replaces the picture of a piece with the same name instead of adding a copy (issue #148)", async () => {
+    await importDecorFiles([new File([PNG], "Amethyst [crystal].png", { type: "image/png" })], "");
+    const [before] = await listDecorAssets();
+    // Tagged by hand and taken off the shelf since it was uploaded.
+    await prisma.decorAsset.update({
+      where: { id: before.id },
+      data: { tags: ["crystal", "fantasy", "mistborn"], onShelf: false },
+    });
+
+    const newPicture = await picture("png", { width: 40, height: 40 }, { left: 0, top: 0, width: 40, height: 40 });
+    const result = await importDecorFiles(
+      [new File([new Uint8Array(newPicture)], "amethyst [witchy].png", { type: "image/png" })],
+      "cozy",
+    );
+    expect(result).toEqual({ added: 0, replaced: 1, skipped: [] });
+
+    const pieces = await listDecorAssets();
+    expect(pieces).toHaveLength(1);
+    const [after] = pieces;
+    expect(after.id).toBe(before.id);
+    expect(after.label).toBe("Amethyst");
+    expect(after.onShelf).toBe(false);
+    expect(after.tags).toEqual(["crystal", "fantasy", "mistborn", "cozy", "witchy"]);
+    expect(after.filename).not.toBe(before.filename);
+    // The old picture's file is gone and the new one is served.
+    expect(await readdir(decorDir())).toEqual([after.filename]);
+    const meta = await sharp(await readFile(path.join(decorDir(), after.filename))).metadata();
+    expect([meta.width, meta.height]).toEqual([40, 40]);
+  });
+
+  it("replaces the most-tagged copy when the collection already has copies of a name", async () => {
+    await mkdir(decorDir(), { recursive: true });
+    const first = "44444444-4444-4444-8444-444444444444.png";
+    const second = "55555555-5555-4555-8555-555555555555.png";
+    await writeFile(path.join(decorDir(), first), PNG);
+    await writeFile(path.join(decorDir(), second), PNG);
+    const plain = await prisma.decorAsset.create({
+      data: { label: "Fern", filename: first, createdAt: new Date("2026-12-01T00:00:00Z") },
+    });
+    const tagged = await prisma.decorAsset.create({
+      data: { label: "Fern", filename: second, tags: ["botanical"], createdAt: new Date("2026-12-02T00:00:00Z") },
+    });
+
+    const result = await importDecorFiles([new File([PNG], "Fern.png", { type: "image/png" })], "");
+    expect(result.replaced).toBe(1);
+    expect((await prisma.decorAsset.findUniqueOrThrow({ where: { id: plain.id } })).filename).toBe(first);
+    expect((await prisma.decorAsset.findUniqueOrThrow({ where: { id: tagged.id } })).filename).not.toBe(second);
+    expect(await prisma.decorAsset.count()).toBe(2);
+  });
+
+  it("never replaces a piece for a file with no name of its own", async () => {
+    await importDecorFiles([new File([PNG], "[spooky].png", { type: "image/png" })], "");
+    const result = await importDecorFiles([new File([PNG], "[cozy].png", { type: "image/png" })], "");
+    expect(result).toEqual({ added: 1, replaced: 0, skipped: [] });
+    expect(await prisma.decorAsset.count()).toBe(2);
+  });
+
+  it("sends an upload that only replaced pictures back saying so", async () => {
+    await importDecorFiles([new File([PNG], "Candle.png", { type: "image/png" })], "");
+    const form = new FormData();
+    form.append("pictures", new File([PNG], "candle.png", { type: "image/png" }));
+    const response = await POST(new Request("http://localhost/api/decor", { method: "POST", body: form }));
+    expect(response.headers.get("location")).toBe("/bookshelf/decor?saved=decor-replaced&added=0&replaced=1&skipped=0");
+    expect(await prisma.decorAsset.count()).toBe(1);
   });
 
   it("sends an upload with no pictures back with nothing added", async () => {
@@ -230,6 +300,49 @@ describe("cutting see-through edges off decor pictures (issue #130)", () => {
     const alpha = new Uint8Array([0, 0, 0, 5, 0, 255, 0, 0, 0, 0, 120, 0]);
     expect(visibleBox(alpha, 4, 3)).toEqual({ left: 1, top: 1, width: 2, height: 2 });
     expect(visibleBox(new Uint8Array(12), 4, 3)).toBeNull();
+  });
+
+  it("treats a faint haze as see-through, and a stray speck on a big picture too (issue #148)", () => {
+    // 4x3: a haze pixel (alpha 20) at the corner doesn't hold the margin.
+    const hazy = new Uint8Array([20, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0]);
+    expect(visibleBox(hazy, 4, 3)).toEqual({ left: 1, top: 1, width: 2, height: 2 });
+
+    // 600x600: a solid block plus one stray visible pixel in the far corner.
+    const size = 600;
+    const alpha = new Uint8Array(size * size);
+    for (let y = 100; y < 300; y++) for (let x = 200; x < 400; x++) alpha[y * size + x] = 255;
+    alpha[590 * size + 590] = 255;
+    expect(visibleBox(alpha, size, size)).toEqual({ left: 200, top: 100, width: 200, height: 200 });
+  });
+
+  it("gives a padded picture and the same picture cropped tight the same size", async () => {
+    // The issue's case: about 40% see-through padding under the thing, with
+    // a faint haze around it, against the same thing cropped tight.
+    const thing = { width: 60, height: 90 };
+    const solid = await sharp({
+      create: { ...thing, channels: 4, background: { r: 150, g: 90, b: 200, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+    const haze = await sharp({
+      create: { width: 120, height: 170, channels: 4, background: { r: 150, g: 90, b: 200, alpha: 0.06 } },
+    })
+      .png()
+      .toBuffer();
+    const padded = await sharp({
+      create: { width: 120, height: 170, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([{ input: haze }, { input: solid, left: 30, top: 10 }])
+      .png()
+      .toBuffer();
+    const tight = await picture("png", thing, { left: 0, top: 0, ...thing });
+
+    const cut = await trimSeeThroughEdges(padded);
+    expect(cut).not.toBeNull();
+    const cutMeta = await sharp(cut!).metadata();
+    expect([cutMeta.width, cutMeta.height]).toEqual([thing.width, thing.height]);
+    // Already tight: nothing to cut, so it's shown as it came, the same size.
+    expect(await trimSeeThroughEdges(tight)).toBeNull();
   });
 
   it("cuts the margin off a PNG or WebP, keeping its format", async () => {

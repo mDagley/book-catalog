@@ -164,7 +164,7 @@ function countParam(value: string | undefined): number | null {
 export default async function DecorCollectionPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<"tag" | "source" | "sort" | "saved" | "added" | "skipped", string | string[] | undefined>>;
+  searchParams: Promise<Record<"tag" | "source" | "sort" | "saved" | "added" | "replaced" | "skipped", string | string[] | undefined>>;
 }) {
   const params = await searchParams;
   const tag = firstParam(params.tag)?.trim().toLowerCase() ?? "";
@@ -178,6 +178,7 @@ export default async function DecorCollectionPage({
   const shown = browseDecor(entries, view);
   const onShelf = entries.filter((entry) => entry.onShelf).length;
   const added = countParam(firstParam(params.added));
+  const replaced = countParam(firstParam(params.replaced));
   const skipped = countParam(firstParam(params.skipped));
 
   return (
@@ -193,6 +194,7 @@ export default async function DecorCollectionPage({
       {(added !== null || skipped !== null) && (
         <p role="status" className="mb-3 text-sm text-foreground">
           {added ?? 0} {added === 1 ? "picture was" : "pictures were"} added.
+          {replaced ? ` ${replaced} ${replaced === 1 ? "piece got its" : "pieces got their"} new picture, keeping ${replaced === 1 ? "its" : "their"} tags.` : ""}
           {skipped ? ` ${skipped} ${skipped === 1 ? "file was" : "files were"} skipped: only PNG, JPEG or WebP pictures of 5 MB or less, up to ${MAX_DECOR_FILES} at a time, can be added.` : ""}
         </p>
       )}
@@ -218,7 +220,10 @@ export default async function DecorCollectionPage({
           cozy and botanical. For bookends, upload the left and right pieces as two pictures, like{" "}
           <strong>Hand bookend left [bookend].png</strong> and{" "}
           <strong>Hand bookend right [bookend].png</strong>. Tags typed below go on every picture in this upload. A piece can have up
-          to {MAX_DECOR_TAGS} tags.
+          to {MAX_DECOR_TAGS} tags. A picture named like a piece you already have replaces that
+          piece&apos;s picture and keeps its tags, so a re-cropped picture never makes a second copy.
+          Any see-through margin around the thing is cut off, so every piece sits on the shelf at the
+          same size however it was cropped.
         </p>
         <form action="/api/decor" method="post" encType="multipart/form-data" className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">

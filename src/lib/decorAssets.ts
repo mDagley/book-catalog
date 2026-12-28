@@ -72,6 +72,9 @@ export function cleanDecorLabel(raw: string): string {
   return raw.replace(/\s+/g, " ").trim().slice(0, MAX_DECOR_LABEL).trim();
 }
 
+// The name a picture gets when its file name has none.
+export const FALLBACK_DECOR_LABEL = "My decor";
+
 // "lotus_candle [cozy, botanical].png" -> label "Lotus candle", tags
 // cozy and botanical. Dashes and underscores become spaces and the first
 // letter is capitalized. A name with nothing left becomes "My decor".
@@ -80,7 +83,7 @@ export function labelFromFilename(filename: string): { label: string; tags: stri
   const bracket = /^(.*?)\s*\[([^\]]*)\]\s*$/.exec(base);
   const words = (bracket ? bracket[1] : base).replace(/[_-]+/g, " ");
   const cleaned = cleanDecorLabel(words);
-  const label = cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : "My decor";
+  const label = cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : FALLBACK_DECOR_LABEL;
   return { label, tags: bracket ? parseDecorTags(bracket[2]) : [] };
 }
 
@@ -113,32 +116,55 @@ export async function saveDecorImage(bytes: Uint8Array): Promise<string> {
 // when the picture is saved (and at startup for pictures saved before
 // this), so the shelf just draws the picture.
 
-// A pixel this see-through or more counts as empty (alpha 0 to 255).
-const EMPTY_ALPHA = 8;
+// A pixel this see-through or more counts as empty (alpha 0 to 255). Cut-out
+// tools often leave a faint haze around the thing (issue #148): pixels a
+// few percent opaque that nobody sees but that kept the margin, so the
+// piece still floated above the board and looked smaller than the same
+// picture cropped tight. About 10% opaque is the line.
+export const EMPTY_ALPHA = 24;
 
 // The box around a picture's visible pixels, from its alpha channel (one
-// byte per pixel), or null when every pixel is see-through.
+// byte per pixel), or null when every pixel is see-through. On a picture of
+// 600 pixels or more, a row or column at the edge with only a lone visible
+// pixel (left-over dust from cutting out) doesn't
+// count either, so a stray speck far from the thing can't hold the margin.
 export function visibleBox(
   alpha: Uint8Array,
   width: number,
   height: number,
 ): { left: number; top: number; width: number; height: number } | null {
-  let left = width;
-  let right = -1;
-  let top = height;
-  let bottom = -1;
+  const rows = new Uint32Array(height);
+  const columns = new Uint32Array(width);
   for (let y = 0; y < height; y++) {
     const row = y * width;
     for (let x = 0; x < width; x++) {
       if (alpha[row + x] <= EMPTY_ALPHA) continue;
-      if (x < left) left = x;
-      if (x > right) right = x;
-      if (y < top) top = y;
-      if (y > bottom) bottom = y;
+      rows[y]++;
+      columns[x]++;
     }
   }
-  if (right < 0) return null;
+  // 0 under 600 pixels (every visible pixel counts), 1 for a 1024 picture,
+  // so only a lone pixel is dust and a thin wick or stem still counts.
+  const speck = Math.floor(Math.min(width, height) / 600);
+  let top = 0;
+  let bottom = height - 1;
+  let left = 0;
+  let right = width - 1;
+  while (top <= bottom && rows[top] <= speck) top++;
+  while (bottom >= top && rows[bottom] <= speck) bottom--;
+  while (left <= right && columns[left] <= speck) left++;
+  while (right >= left && columns[right] <= speck) right--;
+  if (top > bottom || left > right) return null;
   return { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+// Said once in the server log, so a server without the image library
+// (pictures then keep their margins) shows up there.
+let warnedNoImageLibrary = false;
+function warnNoImageLibrary(error: unknown) {
+  if (warnedNoImageLibrary) return;
+  warnedNoImageLibrary = true;
+  console.warn("Decor pictures can't be trimmed: the sharp image library didn't load.", error);
 }
 
 // The picture with its see-through margin cut off, in the same format, or
@@ -150,7 +176,8 @@ export async function trimSeeThroughEdges(bytes: Uint8Array): Promise<Uint8Array
   let sharp: typeof import("sharp");
   try {
     sharp = (await import("sharp")).default;
-  } catch {
+  } catch (error) {
+    warnNoImageLibrary(error);
     return null;
   }
   try {
@@ -215,16 +242,37 @@ export async function deleteDecorImage(filename: string): Promise<void> {
 
 export interface DecorImportResult {
   added: number;
+  // Pieces whose picture was replaced, because an uploaded file had the
+  // same name as a piece already in the collection (issue #148).
+  replaced: number;
   // Each refused file's name and why, for the page to sum up.
   skipped: { name: string; reason: string }[];
 }
 
+// The piece an uploaded picture replaces: one of the owner's pieces with the
+// same name, ignoring case. When there are several (copies from before
+// uploads replaced), the one with the most tags, then the oldest, since
+// that's the one most likely tagged by hand.
+async function pieceNamed(label: string): Promise<{ id: string; filename: string; tags: string[] } | null> {
+  const matches = await prisma.decorAsset.findMany({
+    where: { label: { equals: label, mode: "insensitive" } },
+    select: { id: true, filename: true, tags: true, createdAt: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  if (matches.length === 0) return null;
+  return matches.reduce((best, piece) => (piece.tags.length > best.tags.length ? piece : best));
+}
+
 // Adds each uploaded picture as a piece of decor on the shelf. Its label
 // and tags come from its file name, plus `batchTags` (typed once for the
-// whole upload). A file that can't be saved is skipped, not fatal.
+// whole upload). A file named like a piece already in the collection
+// replaces that piece's picture instead of adding a second piece: the
+// piece keeps its name, its tags (any new ones from the file name or the
+// upload are added) and whether it is on the shelf. A file that can't be
+// saved is skipped, not fatal.
 export async function importDecorFiles(files: readonly File[], batchTags: string): Promise<DecorImportResult> {
   const extra = parseDecorTags(batchTags);
-  const result: DecorImportResult = { added: 0, skipped: [] };
+  const result: DecorImportResult = { added: 0, replaced: 0, skipped: [] };
   for (const [index, file] of files.entries()) {
     if (index >= MAX_DECOR_FILES) {
       result.skipped.push({ name: file.name, reason: `more than ${MAX_DECOR_FILES} files at once` });
@@ -246,6 +294,21 @@ export async function importDecorFiles(files: readonly File[], batchTags: string
     }
     const { label, tags } = labelFromFilename(file.name);
     try {
+      // A file with no name of its own never replaces anything: its
+      // stand-in name says nothing about which piece it is.
+      const existing = label === FALLBACK_DECOR_LABEL ? null : await pieceNamed(label);
+      if (existing) {
+        // Its own tags first, so they always fit under the limit.
+        const { count } = await prisma.decorAsset.updateMany({
+          where: { id: existing.id, filename: existing.filename },
+          data: { filename, tags: mergeDecorTags(existing.tags, extra, tags) },
+        });
+        if (count > 0) {
+          await deleteDecorImage(existing.filename);
+          result.replaced++;
+          continue;
+        }
+      }
       // The typed tags first, so they always fit under the limit.
       await prisma.decorAsset.create({ data: { label, filename, tags: mergeDecorTags(extra, tags) } });
     } catch (e) {
@@ -382,6 +445,7 @@ export function decorCollectionHref(params: {
   sort?: DecorSort;
   saved?: string;
   added?: number;
+  replaced?: number;
   skipped?: number;
 }): string {
   const search = new URLSearchParams();
@@ -390,6 +454,7 @@ export function decorCollectionHref(params: {
   if (params.sort && params.sort !== "name") search.set("sort", params.sort);
   if (params.saved) search.set("saved", params.saved);
   if (params.added !== undefined) search.set("added", String(params.added));
+  if (params.replaced) search.set("replaced", String(params.replaced));
   if (params.skipped !== undefined) search.set("skipped", String(params.skipped));
   const query = search.toString();
   return query ? `/bookshelf/decor?${query}` : "/bookshelf/decor";
