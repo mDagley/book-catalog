@@ -1,5 +1,6 @@
 // Loads every row for the CSV downloads (issue #101). No limit: the point of
 // the export is a complete copy, unlike the Books list, which pages.
+import { ensureBookCategories } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
 import { bookReadDate } from "@/lib/readDate";
 import {
@@ -24,6 +25,8 @@ function finishedDay(book: Parameters<typeof bookReadDate>[0]): Date | null {
 }
 
 export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
+  // The category column needs every book's category worked out.
+  await ensureBookCategories();
   const books = await prisma.book.findMany({
     orderBy: [{ title: "asc" }, { id: "asc" }],
     select: {
@@ -37,6 +40,7 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
       genre: true,
       themes: true,
       shelfTags: true,
+      category: true,
       isbnReview: true,
       copies: { select: { format: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       ebookCopies: { select: { absFinishedAt: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
@@ -62,6 +66,7 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
     genre: b.genre,
     themes: b.themes,
     shelfTags: b.shelfTags,
+    category: b.category,
   }));
 }
 
