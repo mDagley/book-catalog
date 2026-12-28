@@ -1186,7 +1186,7 @@ export function layOutShelf<T extends ShelfBook>(
   const every = booksPerPiece(options.density);
   // A fixed order, so the same seed picks the same pieces however the pool
   // was listed. Bookends hold up the ends of sections instead of going
-  // into gaps (issue #128). Pieces tied to a series or an author go only
+  // into gaps (issue #128). Pieces tied to books (Goes with) go only
   // beside those books, so they are kept out of the general pool.
   const gapPieces = [...pool]
     .filter((decor) => bookendSide(decor) === null)
@@ -1255,7 +1255,7 @@ export function layOutShelf<T extends ShelfBook>(
     const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)].filter(
       (gap) => !(gap === 0 && ends) && !splitsSeries(gap),
     );
-    // A piece tied to a series or an author first takes a gap right beside
+    // A piece tied to books (Goes with) first takes a gap right beside
     // its books, once a page, and counts toward the section's pieces.
     const tiedAt = new Map<number, ShelfDecor>();
     if (every > 0) {
