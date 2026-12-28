@@ -969,6 +969,21 @@ export function bookendRunLength(books: readonly ShelfBook[]): number {
   return MAX_BOOKEND_RUN;
 }
 
+// The book at each end of a standing book or a flat stack.
+function firstBook<T extends ShelfBook>(unit: T | T[]): T {
+  return Array.isArray(unit) ? unit[0] : unit;
+}
+function lastBook<T extends ShelfBook>(unit: T | T[]): T {
+  return Array.isArray(unit) ? unit[unit.length - 1] : unit;
+}
+
+// Whether two books are in the same series by the same author, so nothing
+// is put between them.
+export function sameSeries(a: ShelfBook, b: ShelfBook): boolean {
+  if (!a.seriesName?.trim() || !b.seriesName?.trim()) return false;
+  return seriesKey(a.seriesName) === seriesKey(b.seriesName) && authorSortKey(a.author) === authorSortKey(b.author);
+}
+
 // The page's books in sections, each starting with its label plaque, with
 // some books lying flat and decor scattered into the gaps between books.
 // Everything random comes from the seed, the page and the section, so the
@@ -1027,12 +1042,23 @@ export function layOutShelf<T extends ShelfBook>(
       pieces = Math.floor(expected) + (random() < expected - Math.floor(expected) ? 1 : 0);
     }
     // Gaps between books first, so decor sits among the books; the ends
-    // only when a short section has more pieces than gaps. Not right after
-    // a run held up by bookends, so the right bookend has books after it or
-    // the next section.
-    const inner = Array.from({ length: Math.max(0, units.length - 1) }, (_, i) => i + 1);
+    // only when a short section has more pieces than gaps. Never inside a
+    // series, so a series stands together like on a real shelf, and not
+    // right after a run held up by bookends, so the right bookend has books
+    // after it or the next section.
+    const inner = Array.from({ length: Math.max(0, units.length - 1) }, (_, i) => i + 1).filter(
+      (gap) => !sameSeries(lastBook(units[gap - 1]), firstBook(units[gap])),
+    );
+    // The section's ends count too: with some sorts a series runs on into
+    // the next section, and nothing goes between its books there either.
+    const before = sections[index - 1]?.books.at(-1);
+    const after = sections[index + 1]?.books[0];
+    const splitsSeries = (gap: number) =>
+      units.length > 0 &&
+      ((gap === 0 && before !== undefined && sameSeries(before, firstBook(units[0]))) ||
+        (gap === units.length && after !== undefined && sameSeries(lastBook(units[units.length - 1]), after)));
     const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)].filter(
-      (gap) => !(gap === 0 && ends),
+      (gap) => !(gap === 0 && ends) && !splitsSeries(gap),
     );
     const decorAt = new Set(gaps.slice(0, Math.min(pieces, gaps.length)));
     const bookTags = sectionTags(section, options.sort);
