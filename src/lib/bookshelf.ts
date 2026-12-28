@@ -995,8 +995,16 @@ export function layOutShelf<T extends ShelfBook>(
     const inner = Array.from({ length: Math.max(0, units.length - 1) }, (_, i) => i + 1).filter(
       (gap) => !sameSeries(lastBook(units[gap - 1]), firstBook(units[gap])),
     );
+    // The section's ends count too: with some sorts a series runs on into
+    // the next section, and nothing goes between its books there either.
+    const before = sections[index - 1]?.books.at(-1);
+    const after = sections[index + 1]?.books[0];
+    const splitsSeries = (gap: number) =>
+      units.length > 0 &&
+      ((gap === 0 && before !== undefined && sameSeries(before, firstBook(units[0]))) ||
+        (gap === units.length && after !== undefined && sameSeries(lastBook(units[units.length - 1]), after)));
     const gaps = [...shuffleInPlace(inner, random), ...shuffleInPlace([0, units.length], random)].filter(
-      (gap) => !(gap === 0 && ends),
+      (gap) => !(gap === 0 && ends) && !splitsSeries(gap),
     );
     const decorAt = new Set(gaps.slice(0, Math.min(pieces, gaps.length)));
     const bookTags = sectionTags(section, options.sort);

@@ -365,6 +365,30 @@ describe("layOutShelf", () => {
     expect(sameSeries(a, book({ id: "d", title: "D", author: "Tomi Adeyemi" }))).toBe(false);
   });
 
+  it("keeps decor out of a series that runs on into the next section", () => {
+    // Arranged by when they were added, one series spans two months.
+    const books = Array.from({ length: 8 }, (_, i) =>
+      book({
+        id: `m${i}`,
+        title: `Moon ${i}`,
+        author: "Ann Able",
+        seriesName: "Moon Saga",
+        seriesPosition: i + 1,
+        createdAt: new Date(Date.UTC(2026, i < 4 ? 0 : 1, 10 + i)),
+      }),
+    );
+    for (let seed = 1; seed <= 40; seed++) {
+      const items = layOutShelf(books, BUILT_IN, { ...OPTIONS, sort: "added", density: "lots", seed, stacks: false });
+      const things = items.filter((item) => item.kind !== "label");
+      things.forEach((item, i) => {
+        if (item.kind !== "decor") return;
+        const before = things[i - 1];
+        const after = things[i + 1];
+        if (before?.kind === "book" && after?.kind === "book") expect(sameSeries(before.book, after.book)).toBe(false);
+      });
+    }
+  });
+
   it("is the same for the same seed and changes with a new one", () => {
     const books = shelf(60);
     const a = layOutShelf(books, BUILT_IN, OPTIONS);
