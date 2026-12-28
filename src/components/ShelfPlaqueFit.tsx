@@ -13,8 +13,11 @@ import { useEffect } from "react";
 // whenever the shelf changes size. Without scripts plaques keep the
 // server's cap, with their whole names in their tooltips.
 const MAX_WIDTH = 176;
-const MIN_WIDTH = 16;
 const GAP = 4;
+// A plaque with less room than this can't show even a letter, so it's
+// hidden from sight (screen readers still read it) rather than drawn over
+// its neighbor.
+const MIN_VISIBLE = 14;
 
 export function ShelfPlaqueFit() {
   useEffect(() => {
@@ -26,6 +29,7 @@ export function ShelfPlaqueFit() {
       for (const plaque of plaques) {
         plaque.style.transform = "";
         plaque.style.maxWidth = `${MAX_WIDTH}px`;
+        plaque.style.opacity = "";
       }
       // Where each plaque starts and how wide its whole name is.
       const boxes = plaques.map((plaque) => plaque.getBoundingClientRect());
@@ -50,18 +54,35 @@ export function ShelfPlaqueFit() {
           if (over > 0) left -= Math.min(over, Math.max(0, left - previousRight - GAP));
           width = Math.min(width, Math.floor(edge.right - left));
         }
-        width = Math.max(MIN_WIDTH, width);
+        // Never wider than the room, so it never overlaps the next plaque.
+        width = Math.max(0, width);
         plaque.style.maxWidth = `${width}px`;
+        if (width < MIN_VISIBLE) plaque.style.opacity = "0";
         if (left < box.left) plaque.style.transform = `translateX(-${Math.ceil(box.left - left)}px)`;
         previousRight = left + width;
         previousTop = box.top;
       });
     };
+    // Fit again whenever the shelf's size or contents change, or a picture
+    // loads (which can move the books beside it), at most once a frame.
+    let frame = 0;
+    const refit = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    };
     fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(rows);
-    void document.fonts?.ready.then(fit);
-    return () => observer.disconnect();
+    const resized = new ResizeObserver(refit);
+    resized.observe(rows);
+    const changed = new MutationObserver(refit);
+    changed.observe(rows, { childList: true, subtree: true });
+    rows.addEventListener("load", refit, true);
+    void document.fonts?.ready.then(refit);
+    return () => {
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+      changed.disconnect();
+      rows.removeEventListener("load", refit, true);
+    };
   }, []);
   return null;
 }

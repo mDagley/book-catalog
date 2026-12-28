@@ -17,6 +17,7 @@ import { mergeShelfTagsInto } from "@/lib/shelfTags";
 import { authorKey, authorKeyId, authorKeysCompatible, type AuthorKey } from "@/lib/nameMatch";
 import { placeBookIsbn, refreshIsbnReview } from "@/lib/isbnReview";
 import { isbnKey } from "@/lib/isbn";
+import { deleteSpineFile } from "@/lib/spineImages";
 
 export interface DuplicateCandidate {
   id: string;
@@ -783,6 +784,15 @@ export async function mergeBooksData(
               )`,
         ];
 
+  // A spine photo (issue #140) is the book's own, so the kept book takes a
+  // merged-away book's photo when it has none; any other merged-away photo
+  // has nothing left pointing at it, so its file is deleted once the merge
+  // commits.
+  const spineDonor = keep.spineImagePath ? null : (toMerge.find((book) => book.spineImagePath) ?? null);
+  const discardedSpines = toMerge.flatMap((book) =>
+    book.spineImagePath && book !== spineDonor ? [book.spineImagePath] : [],
+  );
+
   await prisma.$transaction([
     ...carryIsbns,
     ...shelfPlaceMerge,
@@ -819,10 +829,12 @@ export async function mergeBooksData(
         hasEbook,
         hasAudiobook,
         ...(keepIsbn ? { isbn: keepIsbn } : {}),
+        ...(spineDonor ? { spineImagePath: spineDonor.spineImagePath, spineAspect: spineDonor.spineAspect } : {}),
       },
     }),
     prisma.book.deleteMany({ where: { id: { in: mergeIds } } }),
   ]);
+  for (const path of discardedSpines) await deleteSpineFile(path);
 
   // The merged-away titles are now gone from the Book table -- one of them
   // may have been the only thing keeping a TBR item marked owned. Runs
