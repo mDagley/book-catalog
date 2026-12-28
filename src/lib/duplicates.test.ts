@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { access, mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import {
   findDuplicateBookGroups,
@@ -757,6 +759,59 @@ describe("findDuplicateBookGroups", () => {
 });
 
 describe("mergeBooksData", () => {
+  it("does nothing, without failing, when there's nothing to merge", async () => {
+    const keep = await prisma.book.create({ data: { title: "Test Duplicates Nothing To Merge" } });
+    expect(await mergeBooksData(keep.id, [])).toEqual({ ok: true });
+    expect(await prisma.book.findUnique({ where: { id: keep.id } })).not.toBeNull();
+  });
+
+  it("keeps a merged-away book's spine photo when the kept book has none, and deletes the rest", async () => {
+    const dir = process.env.UPLOADS_DIR ?? "./uploads";
+    await mkdir(dir, { recursive: true });
+    const [first, second] = ["5a1e0000-0000-4000-8000-000000000001.webp", "5a1e0000-0000-4000-8000-000000000002.webp"];
+    await writeFile(path.join(dir, first), "a");
+    await writeFile(path.join(dir, second), "b");
+    const keep = await prisma.book.create({ data: { title: "Test Duplicates Spine Book" } });
+    const donor = await prisma.book.create({
+      data: { title: "Test Duplicates Spine Book", spineImagePath: first, spineAspect: 0.12 },
+    });
+    const other = await prisma.book.create({
+      data: { title: "Test Duplicates Spine Book", spineImagePath: second, spineAspect: 0.2 },
+    });
+
+    expect(await mergeBooksData(keep.id, [donor.id, other.id])).toEqual({ ok: true });
+
+    const kept = await prisma.book.findUniqueOrThrow({ where: { id: keep.id } });
+    expect(kept.spineImagePath).toBe(first);
+    expect(kept.spineAspect).toBe(0.12);
+    await expect(access(path.join(dir, first))).resolves.toBeUndefined();
+    await expect(access(path.join(dir, second))).rejects.toThrow();
+    await rm(path.join(dir, first), { force: true });
+  });
+
+  it("keeps the kept book's own spine photo and deletes the merged-away one's", async () => {
+    const dir = process.env.UPLOADS_DIR ?? "./uploads";
+    await mkdir(dir, { recursive: true });
+    const [own, theirs] = ["5a1e0000-0000-4000-8000-000000000003.webp", "5a1e0000-0000-4000-8000-000000000004.webp"];
+    await writeFile(path.join(dir, own), "a");
+    await writeFile(path.join(dir, theirs), "b");
+    const keep = await prisma.book.create({
+      data: { title: "Test Duplicates Own Spine", spineImagePath: own, spineAspect: 0.15 },
+    });
+    const merge = await prisma.book.create({
+      data: { title: "Test Duplicates Own Spine", spineImagePath: theirs, spineAspect: 0.3 },
+    });
+
+    expect(await mergeBooksData(keep.id, [merge.id])).toEqual({ ok: true });
+
+    const kept = await prisma.book.findUniqueOrThrow({ where: { id: keep.id } });
+    expect(kept.spineImagePath).toBe(own);
+    expect(kept.spineAspect).toBe(0.15);
+    await expect(access(path.join(dir, own))).resolves.toBeUndefined();
+    await expect(access(path.join(dir, theirs))).rejects.toThrow();
+    await rm(path.join(dir, own), { force: true });
+  });
+
   it("moves physical copies from the merged book onto the kept book", async () => {
     const keep = await prisma.book.create({ data: { title: "Test Duplicates Keep Book" } });
     const merge = await prisma.book.create({

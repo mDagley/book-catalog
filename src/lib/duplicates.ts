@@ -17,6 +17,7 @@ import { mergeShelfTagsInto } from "@/lib/shelfTags";
 import { authorKey, authorKeyId, authorKeysCompatible, type AuthorKey } from "@/lib/nameMatch";
 import { placeBookIsbn, refreshIsbnReview } from "@/lib/isbnReview";
 import { isbnKey } from "@/lib/isbn";
+import { deleteSpineFile } from "@/lib/spineImages";
 
 export interface DuplicateCandidate {
   id: string;
@@ -783,7 +784,7 @@ export async function mergeBooksData(
               )`,
         ];
 
-  await prisma.$transaction([
+  const results = await prisma.$transaction([
     ...carryIsbns,
     ...shelfPlaceMerge,
     prisma.curatedShelfItem.updateMany({
@@ -821,8 +822,45 @@ export async function mergeBooksData(
         ...(keepIsbn ? { isbn: keepIsbn } : {}),
       },
     }),
-    prisma.book.deleteMany({ where: { id: { in: mergeIds } } }),
+    // Deletes the merged-away books in one statement that also settles
+    // their spine photos (issue #140), so it works from the photos they
+    // have at that moment, even if an upload changed one since they were
+    // read: the kept book takes the first merged-away book's photo when it
+    // has none, and gives back every merged-away photo, kept or not.
+    // Nothing to delete when the merge list is empty (Prisma.join needs at
+    // least one id).
+    ...(mergeIds.length === 0
+      ? []
+      : [
+          prisma.$queryRaw<{ deletedPaths: string[] | null; keptPath: string | null }[]>`
+      WITH deleted AS (
+        DELETE FROM "Book" WHERE "id" IN (${Prisma.join(mergeIds)})
+        RETURNING "id", "spineImagePath", "spineAspect"
+      ),
+      donor AS (
+        SELECT "spineImagePath", "spineAspect" FROM deleted
+        WHERE "spineImagePath" IS NOT NULL
+        ORDER BY array_position(ARRAY[${Prisma.join(mergeIds)}]::text[], "id")
+        LIMIT 1
+      ),
+      kept AS (
+        UPDATE "Book" SET "spineImagePath" = donor."spineImagePath", "spineAspect" = donor."spineAspect"
+        FROM donor
+        WHERE "Book"."id" = ${keepId} AND "Book"."spineImagePath" IS NULL
+        RETURNING donor."spineImagePath" AS "path"
+      )
+      SELECT
+        (SELECT array_agg("spineImagePath") FROM deleted WHERE "spineImagePath" IS NOT NULL) AS "deletedPaths",
+        (SELECT "path" FROM kept) AS "keptPath"`,
+        ]),
   ]);
+  // The merged-away photos the kept book didn't take have nothing left
+  // pointing at them, so their files go.
+  const spines =
+    mergeIds.length === 0 ? [] : (results[results.length - 1] as { deletedPaths: string[] | null; keptPath: string | null }[]);
+  for (const path of spines[0]?.deletedPaths ?? []) {
+    if (path !== spines[0]?.keptPath) await deleteSpineFile(path);
+  }
 
   // The merged-away titles are now gone from the Book table -- one of them
   // may have been the only thing keeping a TBR item marked owned. Runs

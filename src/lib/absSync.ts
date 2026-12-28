@@ -11,6 +11,7 @@ import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { BOOK_ISBNS_SELECT, bookIsbns } from "@/lib/editions";
 import { refreshIsbnReview } from "@/lib/isbnReview";
 import { applyAbsHistory, fetchAbsHistory, type AbsHistory } from "@/lib/absHistory";
+import { deleteSpineFile } from "@/lib/spineImages";
 
 // Per-request limit for calls to the Audiobookshelf server. Generous for a
 // single page of 100 items on a self-hosted box, but short enough that an
@@ -350,7 +351,8 @@ async function removeStaleAbsLinks(
     const physicalCount = physicalCounts.get(bookId) ?? 0;
 
     if (ebookCount === 0 && audiobookCount === 0 && physicalCount === 0) {
-      await prisma.book.delete({ where: { id: bookId } });
+      const deleted = await prisma.book.delete({ where: { id: bookId }, select: { spineImagePath: true } });
+      await deleteSpineFile(deleted.spineImagePath);
       anyBookDeleted = true;
       continue;
     }

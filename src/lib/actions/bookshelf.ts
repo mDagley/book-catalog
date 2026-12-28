@@ -28,6 +28,7 @@ import {
 } from "@/lib/decorAssets";
 import { stringField } from "@/lib/formData";
 import { prisma } from "@/lib/prisma";
+import { removeSpineImage } from "@/lib/spineImages";
 
 // The bookshelf's Decorate form (/bookshelf) and the decor collection
 // (/bookshelf/decor), issue #107 and its follow-up. Every action saves and
@@ -128,4 +129,13 @@ export async function setAllOnShelf(formData: FormData): Promise<void> {
   await prisma.decorAsset.updateMany({ data: { onShelf } });
   revalidateShelf();
   redirect(backToCollection(formData, onShelf ? "decor-all-on" : "decor-all-off"));
+}
+
+// Takes a book's spine photo off (issue #140): the shelf draws its colored
+// spine with its title again, and the photo's file is deleted.
+export async function removeSpinePhoto(formData: FormData): Promise<void> {
+  const removed = await removeSpineImage(stringField(formData, "bookId"));
+  revalidatePath("/bookshelf");
+  revalidatePath("/bookshelf/spines");
+  redirect(removed ? "/bookshelf/spines?removed=1" : "/bookshelf/spines");
 }

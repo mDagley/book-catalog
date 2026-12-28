@@ -6,6 +6,7 @@ import { recheckOwnedTbrItems } from "@/lib/tbrGap";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import { printIsbnProblem } from "@/lib/isbnReview";
+import { deleteSpineFile } from "@/lib/spineImages";
 
 export interface CopyFormState {
   error?: string;
@@ -134,7 +135,8 @@ export async function deleteCopyData(
     // last physical copy gone -- only delete when nothing (physical, ebook,
     // or audiobook) backs this row anymore.
     if (!book.hasEbook && !book.hasAudiobook) {
-      await prisma.book.delete({ where: { id: copy.bookId } });
+      const deleted = await prisma.book.delete({ where: { id: copy.bookId }, select: { spineImagePath: true } });
+      await deleteSpineFile(deleted.spineImagePath);
       // This title no longer exists -- it may have been the only thing
       // keeping a TBR item marked owned. Runs after the delete commits, and
       // only in this branch: a Book that survives hasn't changed which
