@@ -12,6 +12,10 @@ import {
   DENSITY_OPTIONS,
   getBookshelfDecor,
   layOutShelf,
+  fillerDecor,
+  sectionOfBooks,
+  decorLookOf,
+  seriesMark,
   parseShelfPage,
   plaqueMaxWidthCss,
   SHELF_FINISHES,
@@ -69,9 +73,9 @@ function coverSrc(path: string): string {
 // it. About one book in twelve with a cover picture stands face out as a
 // display copy instead, showing its cover. Lying flat in a stack it shows
 // its spine on its side the same way.
-function Spine({ book, flat = false }: { book: ShelfBook; flat?: boolean }) {
+function Spine({ book, flat = false, spineOut = false }: { book: ShelfBook; flat?: boolean; spineOut?: boolean }) {
   const look = spineLook(book);
-  const shape = bookShape(book);
+  const shape = bookShape(book, spineOut);
   const label = spineLabel(book);
   const cover = book.coverImagePath ? coverSrc(book.coverImagePath) : null;
   const photo = book.spineImagePath ? coverSrc(book.spineImagePath) : null;
@@ -187,23 +191,49 @@ function Plaque({ label }: { label: ShelfPlaque }) {
 
 // One thing on the shelf: a standing book, a flat stack or a piece of
 // decor, with its section's plaque when it comes first.
-function ShelfItemView({ item, label }: { item: ShelfItem<ShelfBook>; label?: ShelfPlaque }) {
+// The data attributes tell the browser which books and sections stand on
+// each row and which piece each decor slot shows, so it can fill a gap
+// that wrapping leaves with a spare piece that suits the row.
+function ShelfItemView({
+  item,
+  label,
+  sectionOf,
+  eager = false,
+}: {
+  item: ShelfItem<ShelfBook>;
+  label?: ShelfPlaque;
+  sectionOf?: ReadonlyMap<string, number>;
+  eager?: boolean;
+}) {
   const plaque = label ? <Plaque label={label} /> : null;
   const labeled = label ? " shelf-labeled" : "";
   switch (item.kind) {
     case "book":
       return (
-        <li role="listitem" className={`shelf-slot${labeled}`}>
-          <Spine book={item.book} />
+        <li
+          role="listitem"
+          className={`shelf-slot${labeled}`}
+          data-book-id={item.book.id}
+          data-section={sectionOf?.get(item.book.id)}
+          data-series-first={seriesMark(item.book)}
+          data-series-last={seriesMark(item.book)}
+        >
+          <Spine book={item.book} spineOut={item.run !== undefined} />
           {plaque}
         </li>
       );
     case "stack":
       return (
-        <li role="listitem" className={`shelf-slot shelf-stack${labeled}`}>
+        <li
+          role="listitem"
+          className={`shelf-slot shelf-stack${labeled}`}
+          data-section={item.books[0] ? sectionOf?.get(item.books[0].id) : undefined}
+          data-series-first={item.books[0] ? seriesMark(item.books[0]) : undefined}
+          data-series-last={item.books.length > 0 ? seriesMark(item.books[item.books.length - 1]) : undefined}
+        >
           <ul aria-label="Books lying flat" className="shelf-stack-books">
             {item.books.map((book) => (
-              <li key={book.id}>
+              <li key={book.id} data-book-id={book.id}>
                 <Spine book={book} flat />
               </li>
             ))}
@@ -223,9 +253,11 @@ function ShelfItemView({ item, label }: { item: ShelfItem<ShelfBook>; label?: Sh
           role={label ? "listitem" : undefined}
           title={item.decor.label}
           className={`shelf-slot shelf-decor${item.bookend ? ` shelf-bookend shelf-bookend-${item.bookend}` : ""}${labeled}`}
+          data-decor-look={decorLookOf(item.decor)}
+          data-run={item.bookend ? item.run : undefined}
         >
           <span aria-hidden="true" className="shelf-decor-art">
-            <DecorPicture decor={item.decor} />
+            <DecorPicture decor={item.decor} eager={eager} />
           </span>
           {plaque}
         </li>
@@ -303,6 +335,8 @@ export default async function BookshelfPage({
     labels: decor.labels,
     stacks: decor.stacks,
   });
+  const sectionOf = sectionOfBooks(pageBooks, sort);
+  const fillers = fillerDecor(pageBooks, pool, items, { sort, density: decor.density });
   const viewLabel = shelfViewLabel(show, format);
 
   return (
@@ -431,6 +465,7 @@ export default async function BookshelfPage({
                               key={shelfItemKey(item)}
                               item={item}
                               label={item === unit.items[0] ? unit.label : undefined}
+                              sectionOf={sectionOf}
                             />
                           ));
                           return part.hold ? (
@@ -448,10 +483,36 @@ export default async function BookshelfPage({
                       </ul>
                     </li>
                   ) : (
-                    <ShelfItemView key={shelfItemKey(unit.item)} item={unit.item} label={unit.label} />
+                    <ShelfItemView
+                      key={shelfItemKey(unit.item)}
+                      item={unit.item}
+                      label={unit.label}
+                      sectionOf={sectionOf}
+                    />
                   ),
                 )}
               </ul>
+              {fillers.length > 0 && (
+                // Spare pieces, out of sight: the browser measures them and
+                // copies one into a gap that wrapping leaves on a row.
+                <ul aria-hidden="true" className="bookshelf-rows shelf-fillers">
+                  {fillers.map((filler, index) => (
+                    <li
+                      key={filler.decor.id}
+                      role="none"
+                      data-filler-index={index}
+                      data-filler-look={filler.look}
+                      data-filler-sections={JSON.stringify(filler.sections)}
+                      data-filler-general={filler.general ? "true" : "false"}
+                      data-filler-books={filler.books ? JSON.stringify(filler.books) : undefined}
+                    >
+                      <ul role="none">
+                        <ShelfItemView item={{ kind: "decor", key: `filler-${index}`, decor: filler.decor }} eager />
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <ShelfPlaqueFit />
             </section>
           </div>

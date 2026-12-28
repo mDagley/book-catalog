@@ -348,9 +348,12 @@ export function DecorArt({ id, className }: { id: string; className?: string }) 
 export function DecorPicture({
   decor,
   className,
+  eager = false,
 }: {
   decor: { id: string; image: string | null; size?: string };
   className?: string;
+  // Load right away: a spare piece the bookshelf measures before it shows.
+  eager?: boolean;
 }) {
   if (decor.image) {
     const size = decor.size ? ` decor-size-${decor.size}` : "";
@@ -360,7 +363,7 @@ export function DecorPicture({
         src={`/api/decor/${decor.image}`}
         alt=""
         aria-hidden="true"
-        loading="lazy"
+        loading={eager ? "eager" : "lazy"}
         decoding="async"
         className={`decor-picture${size} ${className ?? ""}`}
       />
