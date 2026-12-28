@@ -11,8 +11,9 @@ import {
   labelKey,
   NO_CATEGORY,
   parseCategory,
-  resolveCategory,
+  resolveCategories,
   suggestCategory,
+  youngAdultInner,
   type Category,
 } from "@/lib/categoryRules";
 
@@ -20,7 +21,7 @@ export * from "@/lib/categoryRules";
 
 // Bump when the suggestions or the rules in categoryRules.ts change, so
 // every book's stored category is worked out again once with the new ones.
-export const CATEGORY_RULES_VERSION = 1;
+export const CATEGORY_RULES_VERSION = 2;
 const STATE_ID = "main";
 
 export async function loadCategoryRules(): Promise<Map<string, Category | null>> {
@@ -37,54 +38,56 @@ export async function loadCategoryRules(): Promise<Map<string, Category | null>>
   return rules;
 }
 
-// Works out and stores the category of the given books (every book when ids
-// is left out), leaving books set by hand alone. Writes only what changed,
-// and only where the book still has the genre and themes it was read with,
+// The Young Adult switch on the Categories page (on unless turned off).
+export async function getYoungAdultSplit(): Promise<boolean> {
+  const state = await prisma.categoryState.findUnique({ where: { id: STATE_ID } });
+  return state?.youngAdult ?? true;
+}
+
+// Works out and stores the category (and, for a Young Adult book, the
+// category inside it) of the given books (every book when ids is left
+// out). A book set by hand keeps its category; only the category inside
+// Young Adult is worked out for it. Writes only what changed, and only
+// where the book still has the genre, themes and category it was read with,
 // so an edit landing meanwhile is never undone (that edit refreshes the book
 // itself). Returns how many books changed.
 export async function refreshBookCategories(ids?: readonly string[]): Promise<number> {
   if (ids && ids.length === 0) return 0;
-  const [rules, books] = await Promise.all([
+  const [rules, youngAdult, books] = await Promise.all([
     loadCategoryRules(),
+    getYoungAdultSplit(),
     prisma.book.findMany({
-      where: { categoryManual: false, ...(ids ? { id: { in: [...ids] } } : {}) },
-      select: { id: true, genre: true, themes: true, category: true },
+      where: ids ? { id: { in: [...ids] } } : {},
+      select: { id: true, genre: true, themes: true, category: true, categoryManual: true, subcategory: true },
     }),
   ]);
-  // Books that change, grouped by their new category: one write per group.
-  const groups = new Map<string, { category: Category | null; books: typeof books }>();
+  // Books that change, grouped by what they had and what they get: one
+  // write per group.
+  const groups = new Map<string, { data: { category?: Category | null; subcategory: Category | null }; books: typeof books }>();
   for (const book of books) {
-    const category = resolveCategory(book, rules);
-    if (category === book.category) continue;
-    const key = category ?? "";
-    const group = groups.get(key) ?? { category, books: [] };
+    let data: { category?: Category | null; subcategory: Category | null };
+    if (book.categoryManual) {
+      const subcategory = book.category === "Young Adult" ? youngAdultInner(book, rules) : null;
+      if (subcategory === book.subcategory) continue;
+      data = { subcategory };
+    } else {
+      const { category, subcategory } = resolveCategories(book, rules, { youngAdult });
+      if (category === book.category && subcategory === book.subcategory) continue;
+      data = { category, subcategory };
+    }
+    const key = JSON.stringify([data, book.genre, book.themes, book.category, book.categoryManual]);
+    const group = groups.get(key) ?? { data, books: [] };
     group.books.push(book);
     groups.set(key, group);
   }
   let changed = 0;
-  for (const { category, books: groupBooks } of groups.values()) {
-    // Books with the same genre and themes can go in one statement; the
-    // genre and themes in the WHERE keep a book edited meanwhile out.
-    const bySignature = new Map<string, typeof books>();
-    for (const book of groupBooks) {
-      const signature = JSON.stringify([book.genre, book.themes]);
-      const list = bySignature.get(signature) ?? [];
-      list.push(book);
-      bySignature.set(signature, list);
-    }
-    for (const sameTags of bySignature.values()) {
-      const { genre, themes } = sameTags[0];
-      const result = await prisma.book.updateMany({
-        where: {
-          id: { in: sameTags.map((b) => b.id) },
-          categoryManual: false,
-          genre,
-          themes: { equals: themes },
-        },
-        data: { category },
-      });
-      changed += result.count;
-    }
+  for (const { data, books: same } of groups.values()) {
+    const { genre, themes, category, categoryManual } = same[0];
+    const result = await prisma.book.updateMany({
+      where: { id: { in: same.map((b) => b.id) }, genre, themes: { equals: themes }, category, categoryManual },
+      data,
+    });
+    changed += result.count;
   }
   return changed;
 }
@@ -101,6 +104,19 @@ export async function ensureBookCategories(): Promise<void> {
     create: { id: STATE_ID, rulesVersion: CATEGORY_RULES_VERSION },
     update: { rulesVersion: CATEGORY_RULES_VERSION },
   });
+}
+
+// Turns the Young Adult switch on or off, then works out every book's
+// category again.
+export async function setYoungAdultSplit(on: boolean): Promise<void> {
+  await prisma.categoryState.upsert({
+    where: { id: STATE_ID },
+    // A new row isn't marked up to date, so ensureBookCategories still runs
+    // once; the refresh below covers it anyway.
+    create: { id: STATE_ID, rulesVersion: 0, youngAdult: on },
+    update: { youngAdult: on },
+  });
+  await refreshBookCategories();
 }
 
 // ---------- The Categories page ----------
@@ -226,6 +242,8 @@ export async function setBookCategory(bookId: string, choice: CategoryChoice): P
       where: { id: bookId },
       data: { category: choice === "none" ? null : choice, categoryManual: true },
     });
+    // The category inside Young Adult, or none.
+    await refreshBookCategories([bookId]);
   }
   return { ok: true };
 }

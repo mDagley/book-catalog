@@ -775,9 +775,10 @@ export default function HelpPage() {
         </h2>
         <p>
           Every catalog book can have one of your own broad categories (Fantasy, Sci-fi, Romance,
-          Mystery, Horror, Translated Fiction, Literary Fiction, Manga, Light Novels, Graphic Novels,
-          Comics, Classics, Business, Philosophy, Non Fiction, Art, Cooking, Coloring Books, Social
-          Science), on top of its genre and themes.
+          Mystery, Horror, Translated Fiction, Literary Fiction, Historical Fiction, Manga, Light
+          Novels, Young Adult, Children&apos;s, Graphic Novels, Comics, Classics, Business, Philosophy,
+          Non Fiction, Art, Cooking, Coloring Books, Social Science, Humor, Poetry, Religion &amp;
+          Spirituality), on top of its genre and themes.
         </p>
         <ul className={listClass}>
           <li>
@@ -788,8 +789,14 @@ export default function HelpPage() {
           </li>
           <li>
             When a book fits two: formats (Coloring Books, Manga, Light Novels, Comics, Graphic Novels)
-            win, then Classics, then Fantasy, Sci-fi, Romance, Mystery and Horror, then Translated
-            Fiction, then the rest. The Categories page lists the details.
+            win, then Children&apos;s and Young Adult, then Classics, then Fantasy, Sci-fi, Romance,
+            Mystery, Horror and Historical Fiction, then Translated Fiction, then the rest. The
+            Categories page lists the details.
+          </li>
+          <li>
+            Young Adult can be switched on or off on the Categories page. On, a YA book is Young Adult
+            with its own category inside (Young Adult · Fantasy), and the bookshelf gives each its own
+            plaque. Off, YA books go to their own categories.
           </li>
           <li>
             Set one book by hand with the Category box on its edit page. A book set by hand keeps its

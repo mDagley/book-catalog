@@ -1,4 +1,4 @@
-import { ensureBookCategories } from "@/lib/categories";
+import { categoryLabel, ensureBookCategories } from "@/lib/categories";
 import Link from "next/link";
 import { PREORDER_STATUS_TONE, READING_STATUS_TONE } from "@/components/Kawaii";
 import {
@@ -156,7 +156,7 @@ export default async function BookDetailPage({
             {(book.category || book.genre || book.themes.length > 0 || book.language || readDate) && (
               <p className="text-sm text-foreground-muted">
                 {[
-                  book.category ? `Category: ${book.category}` : null,
+                  book.category ? `Category: ${categoryLabel(book.category, book.subcategory)}` : null,
                   book.genre ? `Genre: ${book.genre}` : null,
                   book.themes.length > 0 ? `Themes: ${book.themes.join(", ")}` : null,
                   book.language ? `Language: ${book.language}` : null,

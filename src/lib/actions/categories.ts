@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { stringField } from "@/lib/formData";
-import { parseCategoryChoice, setBookCategory, setLabelCategory } from "@/lib/categories";
+import { parseCategoryChoice, setBookCategory, setLabelCategory, setYoungAdultSplit } from "@/lib/categories";
 import { parseCategoryImportText, runCategoryImport, type CategoryImportReport } from "@/lib/categoryImport";
 
 // The Category box on a catalog book's edit page: a category by hand, or
@@ -24,6 +24,13 @@ export async function updateLabelCategory(formData: FormData): Promise<void> {
   revalidatePath("/", "layout");
   const anchor = stringField(formData, "anchor").replace(/[^a-z0-9-]/gi, "");
   redirect(`/categories?saved=${"error" in result ? "category-invalid" : "category-rule"}${anchor ? `#${anchor}` : ""}`);
+}
+
+// The Young Adult switch on the Categories page.
+export async function updateYoungAdultSplit(formData: FormData): Promise<void> {
+  await setYoungAdultSplit(stringField(formData, "youngAdult") === "on");
+  revalidatePath("/", "layout");
+  redirect("/categories?saved=young-adult");
 }
 
 export interface CategoryImportState {

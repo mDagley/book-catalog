@@ -48,6 +48,7 @@ export const SAVED_MESSAGES = {
   "shelf-tags": "Saved. The book's tags were updated.",
   category: "Saved. The book's category was updated.",
   "category-rule": "Saved. Every book's category was worked out again.",
+  "young-adult": "Saved. Every book's category was worked out again for the Young Adult switch.",
   "category-invalid": "Nothing was saved. Pick one of the categories in the list.",
   "shelf-tags-invalid": "Nothing was saved. Use 20 tags or fewer, each 50 characters or fewer.",
   "tbr-shelf-tags": "Saved. The tags were updated.",

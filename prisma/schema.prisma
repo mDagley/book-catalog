@@ -99,6 +99,10 @@ model Book {
   // categoryManual. Null when nothing points to one yet.
   category         String?
   categoryManual   Boolean     @default(false)
+  // For a Young Adult book, the category inside Young Adult that its other
+  // genre and theme words point to (a YA fantasy: Fantasy), worked out with
+  // category, even when category was set by hand. Null otherwise.
+  subcategory      String?
   // Tags set by hand, any number, for sorting books into the owner's own
   // groups, first of all whose book it is ("Mine", "Jonathan's", "Shared")
   // (issue #116). Shown as "Tags" in the app; kept apart from genre and
@@ -740,6 +744,10 @@ model CategoryRule {
 // worked out with. When the code's rules change, every book's category is
 // worked out again once (ensureBookCategories).
 model CategoryState {
-  id           String @id
+  id           String  @id
   rulesVersion Int
+  // The Young Adult switch on the Categories page: on, Young Adult is a
+  // category of its own with the owner's categories inside it; off, YA books
+  // go to their own categories (issue #152).
+  youngAdult   Boolean @default(true)
 }

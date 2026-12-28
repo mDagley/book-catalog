@@ -247,8 +247,9 @@ export default async function BookshelfPage({
   const sort = parseShelfSort(params.sort);
   const requestedPage = parseShelfPage(params.page);
   // Works out every book's category the first time (or after the rules
-  // change); a single small read otherwise.
-  if (sort === "category") await ensureBookCategories();
+  // change); a single small read otherwise. Every arrangement needs them:
+  // decor tagged with a category finds its books by them.
+  await ensureBookCategories();
 
   const [rows, decor, assets] = await Promise.all([
     prisma.book.findMany({
@@ -264,6 +265,7 @@ export default async function BookshelfPage({
         genre: true,
         themes: true,
         category: true,
+        subcategory: true,
         createdAt: true,
         spineImagePath: true,
         spineAspect: true,

@@ -170,7 +170,7 @@ export function shelfTagChoices(inUse: readonly string[]): string[] {
 // The params the bulk-tag pages carry back to their list (and the list
 // passes to them), so the person returns to the view they were on.
 export const BULK_TAG_PARAM_NAMES = {
-  catalog: ["q", "types", "format", "status", "statusMode", "genre", "theme", "tag", "notTag", "sort", "startsWith", "limit"],
+  catalog: ["q", "types", "format", "status", "statusMode", "genre", "theme", "tag", "notTag", "category", "sort", "startsWith", "limit"],
   tbr: ["q", "pending", "genre", "theme", "tag", "notTag", "group"],
 } as const satisfies Record<ShelfTagList, readonly string[]>;
 

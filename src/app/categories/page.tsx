@@ -3,12 +3,13 @@ import {
   CATEGORIES,
   countBooksByCategory,
   ensureBookCategories,
+  getYoungAdultSplit,
   listCategoryLabels,
   NO_CATEGORY,
   NO_CATEGORY_LABEL,
   type CategoryLabelRow,
 } from "@/lib/categories";
-import { importCategories, updateLabelCategory } from "@/lib/actions/categories";
+import { importCategories, updateLabelCategory, updateYoungAdultSplit } from "@/lib/actions/categories";
 import { CategoryImportForm } from "@/components/CategoryImportForm";
 import { SavedNotice } from "@/components/SavedNotice";
 import { TicketCard } from "@/components/ui/TicketCard";
@@ -87,7 +88,11 @@ export default async function CategoriesPage({
 }) {
   const { saved } = await searchParams;
   await ensureBookCategories();
-  const [{ genres, themes }, counts] = await Promise.all([listCategoryLabels(), countBooksByCategory()]);
+  const [{ genres, themes }, counts, youngAdult] = await Promise.all([
+    listCategoryLabels(),
+    countBooksByCategory(),
+    getYoungAdultSplit(),
+  ]);
   const genresWithout = genres.filter((row) => row.category === null);
   const genresWith = genres.filter((row) => row.category !== null);
   const themesWith = themes.filter((row) => row.category !== null);
@@ -136,20 +141,39 @@ export default async function CategoriesPage({
       </TicketCard>
 
       <TicketCard as="div" className="p-4">
+        <h2 className="section-title font-display text-lg font-medium text-foreground-strong">Young Adult</h2>
+        <p className="mt-1 text-sm text-foreground">
+          {youngAdult
+            ? "On: Young Adult is a category of its own, with your categories inside it (a YA fantasy is Young Adult · Fantasy, and the bookshelf gives each its own plaque)."
+            : "Off: YA books go to their own categories, so a YA fantasy goes to Fantasy. YA books with no other category have none."}
+        </p>
+        <form action={updateYoungAdultSplit} className="mt-2">
+          <input type="hidden" name="youngAdult" value={youngAdult ? "off" : "on"} />
+          <Button type="submit" variant="secondary">
+            {youngAdult ? "Turn the Young Adult split off" : "Turn the Young Adult split on"}
+          </Button>
+        </form>
+        <p className="mt-2 text-xs text-foreground-muted">
+          Books set to Young Adult by hand stay there either way.
+        </p>
+      </TicketCard>
+
+      <TicketCard as="div" className="p-4">
         <h2 className="section-title font-display text-lg font-medium text-foreground-strong">When a book fits two</h2>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-foreground">
           <li>Coloring Books, Manga, Light Novels, Comics and Graphic Novels win over everything.</li>
+          <li>Then Children&apos;s, then Young Adult (when the switch above is on).</li>
           <li>Then Classics, so Dracula goes to Classics, not Horror.</li>
           <li>
-            Then Fantasy, Sci-fi, Romance, Mystery and Horror, in the book&apos;s genre first. A romance with a
-            fantasy theme goes to Fantasy.
+            Then Fantasy, Sci-fi, Romance, Mystery, Horror and Historical Fiction, in the book&apos;s genre
+            first. A romance with a fantasy theme goes to Fantasy.
           </li>
           <li>Then Translated Fiction, for translated books with none of those.</li>
           <li>Then the rest, the book&apos;s genre first.</li>
         </ol>
         <p className="mt-2 text-xs text-foreground-muted">
-          A book whose genre is Business, Philosophy, Non Fiction, Art, Cooking or Social Science keeps
-          it unless a theme names one of the formats in step 1. A plain Non Fiction genre gives way to
+          A book whose genre is Business, Philosophy, Non Fiction, Art, Cooking, Social Science or
+          Religion &amp; Spirituality keeps it unless a theme names a format or an age (steps 1 and 2). A plain Non Fiction genre gives way to
           a more specific theme, so a cookbook filed as Nonfiction goes to Cooking.
         </p>
       </TicketCard>
