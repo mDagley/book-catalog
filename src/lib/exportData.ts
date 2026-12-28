@@ -1,13 +1,17 @@
 // Loads every row for the CSV downloads (issue #101). No limit: the point of
 // the export is a complete copy, unlike the Books list, which pages.
+import type { Prisma } from "@prisma/client";
 import { ensureBookCategories } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
 import { bookReadDate } from "@/lib/readDate";
+import { splitDecorTags } from "@/lib/decorAssets";
 import {
   catalogCsv,
+  decorCsv,
   readingCsv,
   tbrCsv,
   type CatalogExportBook,
+  type DecorExportPiece,
   type ExportList,
 } from "@/lib/csvExport";
 
@@ -24,32 +28,36 @@ function finishedDay(book: Parameters<typeof bookReadDate>[0]): Date | null {
   return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
 }
 
-export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
-  // The category column needs every book's category worked out.
-  await ensureBookCategories();
-  const books = await prisma.book.findMany({
-    orderBy: [{ title: "asc" }, { id: "asc" }],
-    select: {
-      id: true,
-      title: true,
-      author: true,
-      isbn: true,
-      readStatus: true,
-      rating: true,
-      finishedOn: true,
-      genre: true,
-      themes: true,
-      shelfTags: true,
-      category: true,
-      subcategory: true,
-      isbnReview: true,
-      copies: { select: { format: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
-      ebookCopies: { select: { absFinishedAt: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
-      audiobookCopies: { select: { absFinishedAt: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
-    },
-  });
+// What the catalog download reads of each book. The bulk edit
+// (src/lib/bulkEdit.ts) reads the same, so it compares an uploaded row with
+// exactly what the download showed.
+export const CATALOG_EXPORT_SELECT = {
+  id: true,
+  title: true,
+  author: true,
+  isbn: true,
+  readStatus: true,
+  rating: true,
+  finishedOn: true,
+  genre: true,
+  themes: true,
+  shelfTags: true,
+  category: true,
+  subcategory: true,
+  seriesName: true,
+  seriesPosition: true,
+  language: true,
+  isbnReview: true,
+  copies: { select: { format: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+  ebookCopies: { select: { absFinishedAt: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+  audiobookCopies: { select: { absFinishedAt: true, isbn: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+} as const satisfies Prisma.BookSelect;
+
+export type CatalogExportSource = Prisma.BookGetPayload<{ select: typeof CATALOG_EXPORT_SELECT }>;
+
+export function toCatalogExportBook(b: CatalogExportSource): CatalogExportBook {
   const isbnsOf = (copies: { isbn: string | null }[]) => copies.flatMap((c) => (c.isbn ? [c.isbn] : []));
-  return books.map((b) => ({
+  return {
     id: b.id,
     title: b.title,
     author: b.author,
@@ -69,7 +77,20 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
     shelfTags: b.shelfTags,
     category: b.category,
     subcategory: b.subcategory,
-  }));
+    seriesName: b.seriesName,
+    seriesPosition: b.seriesPosition,
+    language: b.language,
+  };
+}
+
+export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
+  // The category column needs every book's category worked out.
+  await ensureBookCategories();
+  const books = await prisma.book.findMany({
+    orderBy: [{ title: "asc" }, { id: "asc" }],
+    select: CATALOG_EXPORT_SELECT,
+  });
+  return books.map(toCatalogExportBook);
 }
 
 // The TBR list as the /tbr page shows it: books not owned yet.
@@ -110,6 +131,30 @@ export async function loadReadingExport() {
   });
 }
 
+export const DECOR_EXPORT_SELECT = {
+  id: true,
+  label: true,
+  filename: true,
+  tags: true,
+  size: true,
+  onShelf: true,
+} as const satisfies Prisma.DecorAssetSelect;
+
+export function toDecorExportPiece(
+  d: Prisma.DecorAssetGetPayload<{ select: typeof DECOR_EXPORT_SELECT }>,
+): DecorExportPiece {
+  const { plain, ties } = splitDecorTags(d.tags);
+  return { id: d.id, label: d.label, filename: d.filename, size: d.size, onShelf: d.onShelf, plainTags: plain, ties };
+}
+
+export async function loadDecorExport(): Promise<DecorExportPiece[]> {
+  const pieces = await prisma.decorAsset.findMany({
+    orderBy: [{ label: "asc" }, { id: "asc" }],
+    select: DECOR_EXPORT_SELECT,
+  });
+  return pieces.map(toDecorExportPiece);
+}
+
 export async function buildExportCsv(list: ExportList): Promise<string> {
   switch (list) {
     case "catalog":
@@ -118,5 +163,7 @@ export async function buildExportCsv(list: ExportList): Promise<string> {
       return tbrCsv(await loadTbrExport());
     case "reading":
       return readingCsv(await loadReadingExport());
+    case "decor":
+      return decorCsv(await loadDecorExport());
   }
 }

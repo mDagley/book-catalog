@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   catalogCsv,
+  decorCsv,
   catalogFormats,
   csvCell,
   exportFilename,
@@ -75,10 +76,10 @@ describe("catalogCsv", () => {
   it("writes status labels, copy counts and dates", () => {
     const [header, row] = lines(catalogCsv([base]));
     expect(header).toBe(
-      "id,title,author,status,rating,finished_date,formats,print_copies,ebook_copies,audiobook_copies,total_copies,isbn,print_isbns,ebook_isbns,audiobook_isbns,isbn_review,genre,themes,tags,category,young_adult_category",
+      "id,title,author,status,rating,finished_date,formats,print_copies,ebook_copies,audiobook_copies,total_copies,isbn,print_isbns,ebook_isbns,audiobook_isbns,isbn_review,genre,themes,tags,category,young_adult_category,series,series_position,language",
     );
     expect(row).toBe(
-      `b1,The Fifth Season,"Jemisin, N. K.",Read,4.5,2026-03-04,Hardcover; Paperback; Ebook,3,1,0,4,9780316229296,,,,,Fantasy,found family; Climate,Jonathan's; Shared,,`,
+      `b1,The Fifth Season,"Jemisin, N. K.",Read,4.5,2026-03-04,Hardcover; Paperback; Ebook,3,1,0,4,9780316229296,,,,,Fantasy,found family; Climate,Jonathan's; Shared,,,,,`,
     );
   });
 
@@ -88,7 +89,14 @@ describe("catalogCsv", () => {
         { ...base, author: null, isbn: null, readStatus: null, rating: null, finishedOn: null, genre: null, themes: [], shelfTags: [] },
       ]),
     );
-    expect(row).toBe("b1,The Fifth Season,,,,,Hardcover; Paperback; Ebook,3,1,0,4,,,,,,,,,,");
+    expect(row).toBe("b1,The Fifth Season,,,,,Hardcover; Paperback; Ebook,3,1,0,4,,,,,,,,,,,,,");
+  });
+
+  it("writes the category, series and language last", () => {
+    const [, row] = lines(
+      catalogCsv([{ ...base, category: "Fantasy", seriesName: "The Broken Earth", seriesPosition: 1.5, language: "English" }]),
+    );
+    expect(row.endsWith(",Jonathan's; Shared,Fantasy,,The Broken Earth,1.5,English")).toBe(true);
   });
 
   it("writes each format's own ISBNs and the review reasons (issue #137)", () => {
@@ -114,6 +122,28 @@ describe("catalogCsv", () => {
     ]);
     expect(csv).toContain(",On Hold,");
     expect(csv).toContain(",Did Not Finish,");
+  });
+});
+
+describe("decorCsv", () => {
+  it("writes tags and each kind of Goes with apart", () => {
+    const [header, row] = lines(
+      decorCsv([
+        {
+          id: "d1",
+          label: "Ship",
+          filename: "abc.png",
+          size: "small",
+          onShelf: true,
+          plainTags: ["sci-fi", "bookend"],
+          ties: { category: ["Sci-fi"], author: ["Sanderson, Brandon"], series: ["Skyward"], book: [] },
+        },
+      ]),
+    );
+    expect(header).toBe(
+      "id,name,picture,tags,size,on_shelf,goes_with_categories,goes_with_authors,goes_with_series,goes_with_books",
+    );
+    expect(row).toBe('d1,Ship,abc.png,sci-fi; bookend,small,yes,Sci-fi,"Sanderson, Brandon",Skyward,');
   });
 });
 

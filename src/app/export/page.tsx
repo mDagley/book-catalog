@@ -12,12 +12,13 @@ export const dynamic = "force-dynamic";
 // Links to the CSV downloads (issue #101), with how many rows each holds
 // right now. The files themselves come from src/app/export/[list]/route.ts.
 export default async function ExportPage() {
-  const [catalog, tbr, reading] = await Promise.all([
+  const [catalog, tbr, reading, decor] = await Promise.all([
     prisma.book.count(),
     prisma.goodreadsTbrItem.count({ where: { owned: false } }),
     prisma.readingEntry.count(),
+    prisma.decorAsset.count(),
   ]);
-  const counts: Record<ExportList, number> = { catalog, tbr, reading };
+  const counts: Record<ExportList, number> = { catalog, tbr, reading, decor };
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-4 text-sm">
@@ -50,6 +51,14 @@ export default async function ExportPage() {
           );
         })}
       </ul>
+      <p>
+        To change many books or decor pictures at once, edit the Catalog or Decor download in a
+        spreadsheet and bring it back on the{" "}
+        <Link href="/export/bulk-edit" className="text-link underline">
+          Bulk edit
+        </Link>{" "}
+        page. You&apos;ll see every change before it&apos;s saved.
+      </p>
       <p>
         To give many books a genre and themes at once, fill in a download&apos;s genre and themes
         columns and bring it back on the{" "}
