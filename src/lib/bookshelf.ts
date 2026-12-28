@@ -458,12 +458,12 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
     // The owner's categories stand in the order she listed them; books with
     // no category go last.
     category: sort === "category" ? categoryOrder(book.category ?? null) : 0,
-    // Books with no genre go last. The top level of a genre path
-    // ("Action & Adventure" in "Action & Adventure / Epic / Dragons") comes
-    // first, so every path under one top level stands together, each path's
-    // books together within it.
+    // Books with no genre go last. Only the top level of a genre path
+    // ("Action & Adventure" in "Action & Adventure / Epic / Dragons")
+    // counts, so every path under one top level stands together, and within
+    // it the books go by author and series like everywhere else (Melissa,
+    // Dec 28).
     genreTop: sort === "genre" ? (book.genre?.trim() ? tagKey(genreShelfName(book.genre)) : "\uffff") : "",
-    genre: sort === "genre" ? (book.genre?.trim() ? tagKey(book.genre) : "\uffff") : "",
   }));
   type Keyed = (typeof keyed)[number];
   const byTitle = (a: Keyed, b: Keyed) => collator.compare(a.title, b.title) || a.book.id.localeCompare(b.book.id);
@@ -477,8 +477,6 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
       const byTop =
         collator.compare(a.genreTop, b.genreTop) || (a.genreTop < b.genreTop ? -1 : a.genreTop > b.genreTop ? 1 : 0);
       if (byTop) return byTop;
-      const byGenre = collator.compare(a.genre, b.genre) || (a.genre < b.genre ? -1 : a.genre > b.genre ? 1 : 0);
-      if (byGenre) return byGenre;
     }
     // Author, then each series in order, then title: a series stands
     // together on the shelf like it would at home.

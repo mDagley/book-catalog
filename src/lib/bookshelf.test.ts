@@ -262,6 +262,19 @@ describe("shelf sections", () => {
     expect(sectionTags(section, "genre")).toEqual(new Set(["epic fantasy", "found family", "dragons"]));
   });
 
+  it("arranges each genre by author, then each series in order", () => {
+    const sorted = sortShelfBooks(
+      [
+        book({ id: "s2", title: "Two", genre: "Fantasy / Epic", author: "Brandon Sanderson", seriesName: "Mistborn", seriesPosition: 2 }),
+        book({ id: "x", title: "Standalone", genre: "Fantasy / Urban", author: "Brandon Sanderson" }),
+        book({ id: "s1", title: "One", genre: "Fantasy", author: "Sanderson, Brandon", seriesName: "Mistborn", seriesPosition: 1 }),
+        book({ id: "a", title: "A", genre: "Fantasy / Urban", author: "Ann Able" }),
+      ],
+      "genre",
+    );
+    expect(sorted.map((b) => b.id)).toEqual(["a", "x", "s1", "s2"]);
+  });
+
   it("arranges by genre with books that have none last", () => {
     const sorted = sortShelfBooks(
       [
@@ -287,14 +300,15 @@ describe("shelf sections", () => {
         book({ id: "r", title: "R", genre: "Action & Adventure Romance", author: "Bo Bell" }),
         book({ id: "d", title: "D", genre: "Action & Adventure / Death & Dying", author: "Cy Cole" }),
         book({ id: "f", title: "F", genre: "Fantasy", author: "Mo Moss" }),
-        book({ id: "e2", title: "E2", genre: "action & adventure / epic / dragons", author: "Ann Able" }),
+        book({ id: "e2", title: "E2", genre: "Action & Adventure / epic / dragons", author: "Ann Able" }),
       ],
       "genre",
     );
-    // Paths under one top level stand together, each path's books together.
-    expect(books.map((b) => b.id)).toEqual(["a", "d", "e2", "e", "r", "f"]);
+    // Paths under one top level stand together, and within it the books go
+    // by author (last name first), not by path.
+    expect(books.map((b) => b.id)).toEqual(["e2", "e", "d", "a", "r", "f"]);
     expect(sectionsFor(books, "genre").map((s) => [s.name, s.books.map((b) => b.id)])).toEqual([
-      ["Action & Adventure", ["a", "d", "e2", "e"]],
+      ["Action & Adventure", ["e2", "e", "d", "a"]],
       ["Action & Adventure Romance", ["r"]],
       ["Fantasy", ["f"]],
     ]);
