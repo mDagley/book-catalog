@@ -251,6 +251,7 @@ function ShelfItemView({
           title={item.decor.label}
           className={`shelf-slot shelf-decor${item.bookend ? ` shelf-bookend shelf-bookend-${item.bookend}` : ""}${labeled}`}
           data-decor-look={decorLookOf(item.decor)}
+          data-run={item.bookend ? item.run : undefined}
         >
           <span aria-hidden="true" className="shelf-decor-art">
             <DecorPicture decor={item.decor} eager={eager} />

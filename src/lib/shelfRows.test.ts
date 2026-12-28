@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { loneBookends, MIN_FILL_GAP, pickFiller, shouldSplitRun, SPLIT_GAP_SHARE } from "@/lib/shelfRows";
+import { centeredRunEnd, loneBookends, MIN_FILL_GAP, pickFiller, shouldSplitRun, SPLIT_GAP_SHARE } from "@/lib/shelfRows";
 
 describe("shouldSplitRun", () => {
   // A phone shelf about 300px wide, as in Melissa's Dec 28 screenshot: the
@@ -86,5 +86,30 @@ describe("pickFiller", () => {
     expect(pickFiller([general, other], new Set([0]), row(100))).toBe(1);
     expect(pickFiller([general, other], new Set(), row(100, { looks: ["plant"] }))).toBe(1);
     expect(pickFiller([general], new Set(), row(100, { looks: ["plant"] }))).toBe(-1);
+  });
+});
+
+describe("centeredRunEnd", () => {
+  const set = [
+    { kind: "left" as const, run: "a" },
+    { kind: "book" as const },
+    { kind: "book" as const },
+    { kind: "right" as const, run: "a" },
+  ];
+
+  it("finds a set that starts its row with one book after it", () => {
+    expect(centeredRunEnd([...set, { kind: "book" }])).toBe(3);
+  });
+
+  it("leaves other rows alone", () => {
+    // Two books after the set, a piece of decor after it, nothing after it.
+    expect(centeredRunEnd([...set, { kind: "book" }, { kind: "book" }])).toBe(-1);
+    expect(centeredRunEnd([...set, { kind: "other" }])).toBe(-1);
+    expect(centeredRunEnd(set)).toBe(-1);
+    // The set doesn't start the row, or its right bookend is on the next row.
+    expect(centeredRunEnd([{ kind: "book" }, ...set, { kind: "book" }])).toBe(-1);
+    expect(centeredRunEnd([set[0], set[1], set[2], { kind: "book" }])).toBe(-1);
+    // Another run's right bookend.
+    expect(centeredRunEnd([set[0], set[1], { kind: "right", run: "b" }, { kind: "book" }])).toBe(-1);
   });
 });

@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
-import { FILL_NEARBY_ROWS, loneBookends, pickFiller, shouldSplitRun, type FillerChoice } from "@/lib/shelfRows";
+import {
+  centeredRunEnd,
+  FILL_NEARBY_ROWS,
+  loneBookends,
+  pickFiller,
+  shouldSplitRun,
+  type FillerChoice,
+  type RowThing,
+} from "@/lib/shelfRows";
 
 // Fits every section plaque on /bookshelf to its row (issue #140). A plaque
 // hangs under its section's first thing, and the server caps it at its
@@ -128,11 +136,15 @@ function marginRight(el: Element): number {
   return parseFloat(getComputedStyle(el).marginRight) || 0;
 }
 
+const BREAK = "data-shelf-break";
+const CENTERED = "data-centered";
+
 // The things the rows lay out, in order: a split run's pieces stand in the
-// rows themselves.
+// rows themselves. Row breaks take no room and aren't things.
 function rowItems(rows: HTMLElement): Element[] {
   const items: Element[] = [];
   for (const child of rows.children) {
+    if (child.hasAttribute(BREAK)) continue;
     if (child.classList.contains(SPLIT)) {
       items.push(...(child.querySelector(":scope > ul")?.children ?? []));
     } else {
@@ -140,6 +152,65 @@ function rowItems(rows: HTMLElement): Element[] {
     }
   }
   return items;
+}
+
+// The rows as they stand, each its things in order with their boxes.
+function measureLines(rows: HTMLElement): { el: Element; box: DOMRect }[][] {
+  const lines: { el: Element; box: DOMRect }[][] = [];
+  for (const el of rowItems(rows)) {
+    const box = el.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) continue;
+    const line = lines[lines.length - 1];
+    if (line && Math.abs(line[0].box.bottom - box.bottom) <= 2) line.push({ el, box });
+    else lines.push([{ el, box }]);
+  }
+  return lines;
+}
+
+// The shelf slots inside a thing the rows lay out (a run or a hold holds
+// several), in order.
+function slotsOf(el: Element): HTMLElement[] {
+  return el.matches(".shelf-slot") ? [el as HTMLElement] : [...el.querySelectorAll<HTMLElement>(".shelf-slot")];
+}
+
+function thingOf(slot: HTMLElement): RowThing {
+  if (slot.classList.contains("shelf-bookend-left")) return { kind: "left", run: slot.dataset.run };
+  if (slot.classList.contains("shelf-bookend-right")) return { kind: "right", run: slot.dataset.run };
+  return slot.classList.contains("shelf-decor") ? { kind: "other" } : { kind: "book" };
+}
+
+// A whole bookend set that starts its row with only one book after it
+// (see centeredRunEnd): a row break goes in before the lone book, and the
+// set's pieces take the row's space on both sides. Rows are checked again
+// after each change, since the book moves the rows after it.
+function centerRuns(rows: HTMLElement) {
+  const done = new Set<Element>();
+  for (let pass = 0; pass < 50; pass++) {
+    let moved = false;
+    for (const line of measureLines(rows)) {
+      const slots = line.flatMap(({ el }) => slotsOf(el).map((slot) => ({ slot, item: el as HTMLElement })));
+      if (slots.length === 0 || done.has(slots[0].slot)) continue;
+      const end = centeredRunEnd(slots.map(({ slot }) => thingOf(slot)));
+      if (end < 0) continue;
+      done.add(slots[0].slot);
+      const left = slots[0].item;
+      const right = slots[end].item;
+      const lone = slots[end + 1].item;
+      const brk = document.createElement("li");
+      brk.setAttribute(BREAK, "");
+      brk.setAttribute("role", "none");
+      brk.setAttribute("aria-hidden", "true");
+      brk.className = "shelf-break";
+      rows.insertBefore(brk, topLevel(rows, lone));
+      left.style.marginLeft = "auto";
+      right.style.marginRight = "auto";
+      left.setAttribute(CENTERED, "");
+      right.setAttribute(CENTERED, "");
+      moved = true;
+      break;
+    }
+    if (!moved) return;
+  }
 }
 
 function topLevel(rows: HTMLElement, el: Element): Element {
@@ -181,15 +252,7 @@ function fillGaps(rows: HTMLElement, spares: HTMLElement | null) {
   const style = getComputedStyle(rows);
   const right = rows.getBoundingClientRect().right - (parseFloat(style.paddingRight) || 0);
   const gap = parseFloat(style.columnGap) || 0;
-  // The rows, by where their things stand.
-  const lines: { el: Element; box: DOMRect }[][] = [];
-  for (const el of rowItems(rows)) {
-    const box = el.getBoundingClientRect();
-    if (box.width === 0 && box.height === 0) continue;
-    const line = lines[lines.length - 1];
-    if (line && Math.abs(line[0].box.bottom - box.bottom) <= 2) line.push({ el, box });
-    else lines.push([{ el, box }]);
-  }
+  const lines = measureLines(rows);
   const looksOf = lines.map((line) => {
     const looks = new Set<string>();
     for (const { el } of line) {
@@ -204,12 +267,17 @@ function fillGaps(rows: HTMLElement, spares: HTMLElement | null) {
   for (let r = 0; r < lines.length - 1; r++) {
     const last = lines[r][lines[r].length - 1];
     const next = lines[r + 1][0];
+    // A centered bookend set keeps its space on both sides.
+    if (lines[r].some(({ el }) => el.hasAttribute(CENTERED))) continue;
     // Inside a run held up by bookends: the run carries on to the next row.
     const run = last.el.closest(".shelf-bookend-group");
     if (run && run === next.el.closest(".shelf-bookend-group")) continue;
-    // Between two books of one series, which stays together.
-    const seriesBefore = (last.el as HTMLElement).dataset?.seriesLast;
-    if (seriesBefore && seriesBefore === (next.el as HTMLElement).dataset?.seriesFirst) continue;
+    // Between two books of one series, which stays together: the slots on
+    // either side of the gap, inside a run or hold too.
+    const slotBefore = slotsOf(last.el).at(-1);
+    const slotAfter = slotsOf(next.el)[0];
+    const seriesBefore = slotBefore?.dataset.seriesLast;
+    if (seriesBefore && seriesBefore === slotAfter?.dataset.seriesFirst) continue;
     const sections = new Set<number>();
     for (const { el } of lines[r]) {
       for (const node of [el, ...el.querySelectorAll("[data-section]")]) {
@@ -217,11 +285,14 @@ function fillGaps(rows: HTMLElement, spares: HTMLElement | null) {
         if (section) sections.add(Number(section));
       }
     }
-    // The books right before the gap, for a piece tied to books.
+    // The books right before the gap (the last slot's, none after a piece
+    // of decor), for a piece tied to books.
     const books = new Set<string>();
-    for (const node of [last.el, ...last.el.querySelectorAll("[data-book-id]")]) {
-      const id = (node as HTMLElement).dataset?.bookId;
-      if (id) books.add(id);
+    if (slotBefore) {
+      for (const node of [slotBefore, ...slotBefore.querySelectorAll<HTMLElement>("[data-book-id]")]) {
+        const id = node.dataset.bookId;
+        if (id) books.add(id);
+      }
     }
     const nearbyLooks = new Set<string>();
     for (let n = Math.max(0, r - FILL_NEARBY_ROWS); n <= Math.min(lines.length - 1, r + FILL_NEARBY_ROWS); n++) {
@@ -255,8 +326,14 @@ export function ShelfPlaqueFit() {
         el.style.marginLeft = "";
         el.style.marginRight = "";
       }
-      for (const el of rows.querySelectorAll(`[${FILLER}]`)) el.remove();
+      for (const el of rows.querySelectorAll(`[${FILLER}], [${BREAK}]`)) el.remove();
+      for (const el of rows.querySelectorAll<HTMLElement>(`[${CENTERED}]`)) {
+        el.style.marginLeft = "";
+        el.style.marginRight = "";
+        el.removeAttribute(CENTERED);
+      }
       fitRuns(rows);
+      centerRuns(rows);
       fillGaps(rows, spares);
       alignLoneBookends(rows);
       const edge = rows.getBoundingClientRect();
@@ -311,21 +388,26 @@ export function ShelfPlaqueFit() {
     const resized = new ResizeObserver(refit);
     resized.observe(rows);
     // Putting in or taking out a gap filler is this script's own change.
-    const own = (node: Node) => node instanceof Element && node.hasAttribute(FILLER);
+    const own = (node: Node) => node instanceof Element && (node.hasAttribute(FILLER) || node.hasAttribute(BREAK));
     const changed = new MutationObserver((records) => {
       if (records.every((record) => [...record.addedNodes, ...record.removedNodes].every(own))) return;
       refit();
     });
     changed.observe(shelf, { childList: true, subtree: true });
-    // Pictures loading in the rows or in the spare list.
-    shelf.addEventListener("load", refit, true);
+    // Pictures loading in the rows or in the spare list; a copied filler's
+    // picture loading is this script's own doing.
+    const loaded = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(`[${FILLER}]`)) return;
+      refit();
+    };
+    shelf.addEventListener("load", loaded, true);
     void document.fonts?.ready.then(refit);
     return () => {
       cancelAnimationFrame(frame);
       resized.disconnect();
       changed.disconnect();
-      shelf.removeEventListener("load", refit, true);
-      for (const el of rows.querySelectorAll(`[${FILLER}]`)) el.remove();
+      shelf.removeEventListener("load", loaded, true);
+      for (const el of rows.querySelectorAll(`[${FILLER}], [${BREAK}]`)) el.remove();
     };
   }, []);
   return null;

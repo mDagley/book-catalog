@@ -91,3 +91,20 @@ export function pickFiller(fillers: readonly FillerChoice[], used: ReadonlySet<n
   const general = open.find(({ filler }) => !filler.books && filler.sections === null);
   return general ? general.index : -1;
 }
+
+// A whole bookend set that starts its row with only one book after it on
+// that row (Melissa, Dec 28): the lone book moves on to the next row and
+// the set stands centered. Given the row's things in order, says where the
+// set's right bookend stands, or -1 when the rule doesn't apply. Each thing
+// is its kind and, for a bookend, its run.
+export interface RowThing {
+  kind: "left" | "right" | "book" | "other";
+  run?: string;
+}
+
+export function centeredRunEnd(row: readonly RowThing[]): number {
+  if (row.length < 3 || row[0].kind !== "left" || !row[0].run) return -1;
+  const end = row.findIndex((thing) => thing.kind === "right" && thing.run === row[0].run);
+  if (end < 0 || end !== row.length - 2) return -1;
+  return row[end + 1].kind === "book" ? end : -1;
+}
