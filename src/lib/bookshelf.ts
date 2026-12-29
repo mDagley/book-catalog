@@ -1690,10 +1690,15 @@ export function hashString(value: string): number {
   return hash >>> 0;
 }
 
-// A volume number at the end of a title ("Steel Ball Run, Vol. 3", "Book 2",
-// "#4"), with everything before it as the series' name. The last such number
-// counts, so "Part 7: Steel Ball Run, Vol. 3" keeps "Part 7" in the name.
-const TITLE_VOLUME = /^(.*\S)[\s,:;.(\-\u2013\u2014]*(?:\b(?:vol(?:ume)?|book|bk)\.?\s*#?\s*|#\s*)\d+(?:\.\d+)?\b.*$/i;
+// A volume number in a title ("Steel Ball Run, Vol. 3", "Vol. #3", "Book 2",
+// "#4"). The last one counts, with everything before it as the series'
+// name, so "Part 7: Steel Ball Run, Vol. 3" keeps "Part 7" in the name.
+const TITLE_VOLUME = /(?:\b(?:vol(?:ume)?|book|bk)\.?\s*#?\s*|#\s*)\d+(?:\.\d+)?\b/gi;
+
+function titleBeforeVolume(title: string): string | null {
+  const last = [...title.matchAll(TITLE_VOLUME)].at(-1);
+  return last && last.index > 0 ? title.slice(0, last.index) : null;
+}
 
 // A series name as words only: "Steel Ball Run" and "steel ball run," match.
 function seriesNameWords(name: string): string {
@@ -1712,8 +1717,8 @@ function seriesNameWords(name: string): string {
 export function shelfSeriesKey(book: { title: string; author?: string | null; seriesName?: string | null }): string | null {
   const author = authorSortKey(book.author ?? null);
   const series = book.seriesName?.trim();
-  const match = series ? null : TITLE_VOLUME.exec(book.title.trim());
-  const name = series ? seriesNameWords(series) : match ? seriesNameWords(match[1]) : "";
+  const before = series ? null : titleBeforeVolume(book.title.trim());
+  const name = series ? seriesNameWords(series) : before ? seriesNameWords(before) : "";
   return name ? `${name}|${author}` : null;
 }
 

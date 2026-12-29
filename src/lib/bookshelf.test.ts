@@ -1186,6 +1186,9 @@ describe("spines", () => {
     expect(shelfSeriesKey({ title: "JoJo's Bizarre Adventure: Part 7, Vol. 2", author: "A" })).not.toBe(
       shelfSeriesKey({ title: "JoJo's Bizarre Adventure: Part 5, Vol. 2", author: "A" }),
     );
+    for (const title of ["Steel Ball Run, Vol. #3", "Steel Ball Run Volume #4", "Steel Ball Run Book #5", "Steel Ball Run #6"]) {
+      expect(shelfSeriesKey({ title, author: "A" })).toBe(shelfSeriesKey({ title: "Steel Ball Run, Vol. 3", author: "A" }));
+    }
     // A filled-in series field matches its blank-series siblings.
     expect(shelfSeriesKey({ title: "Steel Ball Run, Vol. 2", author: "A", seriesName: "Steel Ball Run" })).toBe(
       shelfSeriesKey({ title: "Steel Ball Run, Vol. 3", author: "A" }),
