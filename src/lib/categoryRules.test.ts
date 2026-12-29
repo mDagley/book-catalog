@@ -18,7 +18,7 @@ import {
 const none = new Map<string, Category | null>();
 
 describe("the owner's categories", () => {
-  it("are her 19 plus the 6 from issue #152, in her order", () => {
+  it("are her 19 plus the 6 from issue #152 and Memoir from #162, in her order", () => {
     expect(CATEGORIES).toEqual([
       "Fantasy",
       "Sci-fi",
@@ -38,6 +38,7 @@ describe("the owner's categories", () => {
       "Business",
       "Philosophy",
       "Non Fiction",
+      "Memoir",
       "Art",
       "Cooking",
       "Coloring Books",
@@ -47,9 +48,10 @@ describe("the owner's categories", () => {
       "Religion & Spirituality",
     ]);
     expect(categoryOrder("Fantasy")).toBe(0);
-    expect(categoryOrder("Religion & Spirituality")).toBe(24);
-    expect(categoryOrder(null)).toBe(25);
-    expect(categoryOrder("Westerns")).toBe(25);
+    expect(categoryOrder("Memoir")).toBe(18);
+    expect(categoryOrder("Religion & Spirituality")).toBe(25);
+    expect(categoryOrder(null)).toBe(26);
+    expect(categoryOrder("Westerns")).toBe(26);
   });
 
   it("reads a category in any casing and a few other spellings", () => {
@@ -126,7 +128,7 @@ describe("suggestions from a genre or theme's words", () => {
     ["Philosophy", "Philosophy"],
     ["Stoicism", "Philosophy"],
     ["Nonfiction", "Non Fiction"],
-    ["Memoir", "Non Fiction"],
+    ["Memoir", "Memoir"],
     ["History", "Non Fiction"],
     ["Self-Help", "Non Fiction"],
     ["Art", "Art"],
@@ -328,7 +330,7 @@ describe("Children's and Young Adult (issue #152)", () => {
 
   it("lets a bare Historical under another part keep that part", () => {
     expect(suggestCategory("Romance / Historical")).toBe("Romance");
-    expect(suggestCategory("Biographies & Memoirs / Historical")).toBe("Non Fiction");
+    expect(suggestCategory("Biographies & Memoirs / Historical")).toBe("Memoir");
     expect(suggestCategory("Fiction / Historical")).toBe("Historical Fiction");
     expect(suggestCategory("Historical")).toBe("Historical Fiction");
     expect(suggestCategory("Historical Biography")).toBe("Non Fiction");
@@ -371,6 +373,93 @@ describe("Children's and Young Adult (issue #152)", () => {
     expect(parseCategory("constructor")).toBeNull();
     expect(parseCategory("__proto__")).toBeNull();
     expect(parseCategoryFilterParam("toString")).toBeUndefined();
+  });
+});
+
+describe("Memoir (issue #162)", () => {
+  const cat = (genre: string | null, themes: string[] = [], rules = none) => resolveCategory({ genre, themes }, rules);
+
+  it("comes right after Non Fiction on the shelf", () => {
+    expect(CATEGORIES.indexOf("Memoir")).toBe(CATEGORIES.indexOf("Non Fiction") + 1);
+  });
+
+  it("reads back from a spreadsheet in a few spellings", () => {
+    expect(parseCategory("memoir")).toBe("Memoir");
+    expect(parseCategory("Memoirs")).toBe("Memoir");
+    expect(parseCategory("Autobiography")).toBe("Memoir");
+    expect(parseCategory("Biography & Memoir")).toBe("Memoir");
+  });
+
+  it.each([
+    ["Memoir", "Memoir"],
+    ["Memoirs", "Memoir"],
+    ["Biography & Memoir", "Memoir"],
+    ["Biographies & Memoirs", "Memoir"],
+    ["Biography & Autobiography", "Memoir"],
+    ["Autobiography", "Memoir"],
+    ["Autobiographical Essays", "Memoir"],
+    ["Personal Memoirs", "Memoir"],
+    ["Celebrity Memoir", "Memoir"],
+    ["Political Memoir", "Memoir"],
+    ["Humorous Memoir", "Memoir"],
+    ["Historical Memoir", "Memoir"],
+    ["Food Memoir", "Memoir"],
+    ["Biography & Autobiography / Personal Memoirs", "Memoir"],
+    ["Biographies & Memoirs / Politics & Activism", "Memoir"],
+    ["Nonfiction / Memoir", "Memoir"],
+    // Not memoirs: someone else's life, a graphic memoir, a children's one.
+    ["Biography", "Non Fiction"],
+    ["Biographies", "Non Fiction"],
+    ["Historical Biography", "Non Fiction"],
+    ["Graphic Memoir", "Graphic Novels"],
+    ["Juvenile Nonfiction / Biography & Autobiography", "Children's"],
+  ])("suggests %s -> %s", (label, expected) => {
+    expect(suggestCategory(label)).toBe(expected);
+  });
+
+  it("keeps memoirs out of Literary Fiction", () => {
+    expect(cat("Literary Fiction", ["Memoir"])).toBe("Memoir");
+    expect(cat("Fiction", ["Memoir"])).toBe("Memoir");
+    expect(cat("Memoir", ["Literary Fiction"])).toBe("Memoir");
+    expect(cat("Memoir", ["Humor", "Essays"])).toBe("Memoir");
+  });
+
+  it("takes a memoir filed under plain Non Fiction", () => {
+    expect(cat("Nonfiction", ["Memoir"])).toBe("Memoir");
+    expect(cat("Non-Fiction", ["Biography & Memoir", "Food"])).toBe("Memoir");
+    // Only the general Non Fiction gives way; a specific one keeps its place.
+    expect(cat("Social Science", ["Memoir"])).toBe("Social Science");
+    expect(cat("Cooking", ["Memoir"])).toBe("Cooking");
+  });
+
+  it("is a non-fiction genre that a stray fiction theme doesn't move", () => {
+    expect(cat("Memoir", ["Fantasy"])).toBe("Memoir");
+    expect(cat("Memoir", ["Romance", "Horror"])).toBe("Memoir");
+    expect(cat("Memoir", ["Social Science"])).toBe("Memoir");
+  });
+
+  it("still gives way to a format, and genre fiction still wins over a memoir theme", () => {
+    expect(cat("Memoir", ["Graphic Novels"])).toBe("Graphic Novels");
+    expect(cat("Fantasy", ["Memoir"])).toBe("Fantasy");
+    expect(cat("Classics", ["Autobiography"])).toBe("Classics");
+  });
+
+  it("goes inside Young Adult for a YA memoir, and leaves plain biographies in Non Fiction", () => {
+    expect(resolveCategories({ genre: "Young Adult Nonfiction", themes: ["Memoir"] }, none)).toEqual({
+      category: "Young Adult",
+      subcategory: "Memoir",
+    });
+    expect(cat("Young Adult Nonfiction", ["Memoir"], none)).toBe("Young Adult");
+    expect(resolveCategory({ genre: "Young Adult Nonfiction", themes: ["Memoir"] }, none, { youngAdult: false })).toBe(
+      "Memoir",
+    );
+    expect(cat("Biography")).toBe("Non Fiction");
+  });
+
+  it("follows the owner's pick on the Categories page", () => {
+    const rules = new Map<string, Category | null>([["biography", "Memoir"], ["memoir", "Non Fiction"]]);
+    expect(cat("Biography", [], rules)).toBe("Memoir");
+    expect(cat("Memoir", [], rules)).toBe("Non Fiction");
   });
 });
 

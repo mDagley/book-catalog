@@ -806,7 +806,7 @@ export default function HelpPage() {
           Every catalog book can have one of your own broad categories (Fantasy, Sci-fi, Romance,
           Mystery, Horror, Translated Fiction, Literary Fiction, Historical Fiction, Manga, Light
           Novels, Young Adult, Children&apos;s, Graphic Novels, Comics, Classics, Business, Philosophy,
-          Non Fiction, Art, Cooking, Coloring Books, Social Science, Humor, Poetry, Religion &amp;
+          Non Fiction, Memoir, Art, Cooking, Coloring Books, Social Science, Humor, Poetry, Religion &amp;
           Spirituality), on top of its genre and themes.
         </p>
         <ul className={listClass}>
@@ -819,7 +819,7 @@ export default function HelpPage() {
           <li>
             When a book fits two: formats (Coloring Books, Manga, Light Novels, Comics, Graphic Novels)
             win, then Children&apos;s and Young Adult, then Classics, then Fantasy, Sci-fi, Romance,
-            Mystery, Horror and Historical Fiction, then Translated Fiction, then the rest. The
+            Mystery, Horror and Historical Fiction, then Translated Fiction, then Memoir, then the rest. The
             Categories page lists the details.
           </li>
           <li>

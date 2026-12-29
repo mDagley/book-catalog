@@ -22,15 +22,18 @@
 //      Romantasy and science fantasy go to Fantasy (a romance with a fantasy
 //      theme too, whichever of the two is its genre).
 //   4. Translated Fiction, for translated books with none of those.
+//   4b. Memoir (memoirs and autobiographies, issue #162), so a memoir
+//      with a "Literary" or "Humor" label still goes to Memoir.
 //   5. The rest (Literary Fiction, Humor, Poetry, Business, Philosophy, Non
 //      Fiction, Art, Cooking, Social Science, Religion & Spirituality).
 // Within a step the book's genre comes before its themes. A book whose
-// genre is non-fiction (Business, Philosophy, Non Fiction, Art, Cooking,
-// Social Science) keeps that category unless a theme names a format (not an
+// genre is non-fiction (Business, Philosophy, Non Fiction, Memoir, Art,
+// Cooking, Social Science) keeps that category unless a theme names a format (not an
 // age: a parenting book about teens isn't Young Adult): a
 // "Fantasy" theme on a book about writing fantasy doesn't make it a novel.
 // A plain Non Fiction genre does give way to a more specific non-fiction
-// theme, so a cookbook filed as "Nonfiction" goes to Cooking.
+// theme, so a cookbook filed as "Nonfiction" goes to Cooking and a memoir
+// filed as "Nonfiction" goes to Memoir.
 // A book set by hand keeps its own category whatever its labels say.
 
 import { tagKey } from "@/lib/tagFields";
@@ -54,6 +57,7 @@ export const CATEGORIES = [
   "Business",
   "Philosophy",
   "Non Fiction",
+  "Memoir",
   "Art",
   "Cooking",
   "Coloring Books",
@@ -98,6 +102,11 @@ const CATEGORY_ALIASES: Record<string, Category> = {
   "children's books": "Children's",
   "kids": "Children's",
   humour: "Humor",
+  memoirs: "Memoir",
+  autobiography: "Memoir",
+  autobiographies: "Memoir",
+  "biography & memoir": "Memoir",
+  "biography and memoir": "Memoir",
   "religion and spirituality": "Religion & Spirituality",
   religion: "Religion & Spirituality",
   spirituality: "Religion & Spirituality",
@@ -160,6 +169,11 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   // bare "Historical" part of a path counts only when no other part does
   // (see categoryForLabel), so "Romance / Historical" stays Romance.
   [/\bhistorical (fiction|novels?)\b|^historical\b(?!.*\b(non-?fiction|biograph\w*|memoirs?|history|essays?)\b)/, "Historical Fiction"],
+  // Memoirs and autobiographies (issue #162), including umbrella labels
+  // like "Biography & Memoir" or "Biographies & Memoirs". A plain
+  // "Biography" (someone else's life) stays Non Fiction; a graphic memoir
+  // went to Graphic Novels above.
+  [/\b(memoirs?|autobiograph(y|ies|ical))\b/, "Memoir"],
   // After the genre words, so "Translated Science Fiction" goes to Sci-fi.
   [/\b(translated|in translation|translations?)\b/, "Translated Fiction"],
   [/\b(humou?r|humou?rous|comedy|comedic|funny|satire|jokes?)\b/, "Humor"],
@@ -170,7 +184,7 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   [/\b(cook(ing|books?)?|recipes?|baking|culinary|food (&|and) (wine|drink))\b/, "Cooking"],
   [/\b(social sciences?|sociology|psychology|anthropology|politics|political|economics|linguistics|gender studies|feminism|education|law|criminology|race relations)\b/, "Social Science"],
   [/\b(arts?|drawing|painting|design|photography|crafts?|illustration|architecture)\b/, "Art"],
-  [/\b(non-?fiction|memoirs?|biograph(y|ies)|autobiograph(y|ies)|history|self-help|self help|science|nature|travel|health|essays?|journalism|true stor(y|ies)|reference|parenting|sports?)\b/, "Non Fiction"],
+  [/\b(non-?fiction|biograph(y|ies)|history|self-help|self help|science|nature|travel|health|essays?|journalism|true stor(y|ies)|reference|parenting|sports?)\b/, "Non Fiction"],
   [/\b(literary|literature|fiction|general fiction|contemporary|women's fiction|short stories|novels?)\b/, "Literary Fiction"],
 ];
 
@@ -266,7 +280,15 @@ export function categoryForLabel(
 const FORMATS: readonly Category[] = ["Coloring Books", "Manga", "Light Novels", "Comics", "Graphic Novels"];
 const AGES: readonly Category[] = ["Children's", "Young Adult"];
 const GENRE_FICTION: readonly Category[] = ["Fantasy", "Sci-fi", "Romance", "Mystery", "Horror", "Historical Fiction"];
-const NON_FICTION: readonly Category[] = ["Business", "Philosophy", "Non Fiction", "Art", "Cooking", "Social Science"];
+const NON_FICTION: readonly Category[] = [
+  "Business",
+  "Philosophy",
+  "Non Fiction",
+  "Memoir",
+  "Art",
+  "Cooking",
+  "Social Science",
+];
 
 // The steps of the rules above, highest first.
 const STEPS: readonly (readonly Category[])[] = [
@@ -275,9 +297,12 @@ const STEPS: readonly (readonly Category[])[] = [
   ["Classics"],
   GENRE_FICTION,
   ["Translated Fiction"],
+  // Memoir (issue #162) wins over the rest, so a memoir with a "Literary",
+  // "Humor" or "Politics" label is still a Memoir.
+  ["Memoir"],
   // Religion & Spirituality is here but not in NON_FICTION, so a Christian
   // novel with a romance theme still goes to Romance.
-  ["Literary Fiction", "Humor", "Poetry", ...NON_FICTION, "Religion & Spirituality"],
+  ["Literary Fiction", "Humor", "Poetry", ...NON_FICTION.filter((c) => c !== "Memoir"), "Religion & Spirituality"],
 ];
 
 // Fantasy wins over Romance wherever the two meet, as in "Fantasy /

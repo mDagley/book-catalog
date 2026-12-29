@@ -172,12 +172,13 @@ export default async function CategoriesPage({
             first. A romance with a fantasy theme goes to Fantasy.
           </li>
           <li>Then Translated Fiction, for translated books with none of those.</li>
+          <li>Then Memoir, so a memoir with a literary or humor label still goes to Memoir.</li>
           <li>Then the rest, the book&apos;s genre first.</li>
         </ol>
         <p className="mt-2 text-xs text-foreground-muted">
-          A book whose genre is Business, Philosophy, Non Fiction, Art, Cooking, Social Science or
+          A book whose genre is Business, Philosophy, Non Fiction, Memoir, Art, Cooking, Social Science or
           Religion &amp; Spirituality keeps it unless a theme names a format or an age (steps 1 and 2). A plain Non Fiction genre gives way to
-          a more specific theme, so a cookbook filed as Nonfiction goes to Cooking.
+          a more specific theme, so a cookbook filed as Nonfiction goes to Cooking and a memoir goes to Memoir.
         </p>
       </TicketCard>
 
