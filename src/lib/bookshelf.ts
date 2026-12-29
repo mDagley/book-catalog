@@ -1112,23 +1112,55 @@ function shuffleInPlace<T>(items: T[], random: () => number): T[] {
   return items;
 }
 
+// Where a flat stack could go: two or three books standing next to each
+// other that are each on their own (in no series), or the whole of a short
+// series of two or three, so a series lies flat together or stands
+// together, never half and half (issue #164). Start and size are indexes
+// into the section's books; the section's first book is never in a stack,
+// so the plaque stands next to a spine.
+export function stackSpots<T extends ShelfBook>(books: readonly T[]): { start: number; size: number }[] {
+  const keys = books.map((book) => shelfSeriesKey(book));
+  const spots: { start: number; size: number }[] = [];
+  let i = 0;
+  while (i < books.length) {
+    const key = keys[i];
+    let end = i + 1;
+    while (end < books.length && key !== null && keys[end] === key) end++;
+    if (key === null) {
+      // A stretch of books on their own: any two or three in a row.
+      while (end < books.length && keys[end] === null) end++;
+      for (let start = Math.max(i, 1); start < end; start++) {
+        for (const size of [2, 3]) if (start + size <= end) spots.push({ start, size });
+      }
+    } else if (i >= 1 && end - i >= 2 && end - i <= 3) {
+      spots.push({ start: i, size: end - i });
+    }
+    i = end;
+  }
+  return spots;
+}
+
 // Splits a section's books into standing books and flat stacks of two or
-// three. Each stack is inside its own stretch of the section and never
-// takes the section's first book, so the plaque stands next to a spine.
-function stackUp<T>(books: readonly T[], random: () => number): (T | T[])[] {
+// three, at the spots stackSpots allows. Each stack is inside its own
+// stretch of the section; a stretch with no spot gets no stack.
+function stackUp<T extends ShelfBook>(books: readonly T[], random: () => number): (T | T[])[] {
   const count = Math.max(1, Math.round(books.length / STACK_EVERY));
   const stretch = Math.ceil(books.length / count);
-  const units: (T | T[])[] = [];
+  const spots = stackSpots(books);
+  const chosen: { start: number; size: number }[] = [];
   for (let from = 0; from < books.length; from += stretch) {
-    const part = books.slice(from, from + stretch);
-    if (part.length < STACK_MIN_SECTION) {
-      units.push(...part);
-      continue;
-    }
-    const size = random() < 0.5 ? 2 : 3;
-    const start = 1 + Math.floor(random() * (part.length - size));
-    units.push(...part.slice(0, start), part.slice(start, start + size), ...part.slice(start + size));
+    const to = Math.min(books.length, from + stretch);
+    if (to - from < STACK_MIN_SECTION) continue;
+    const inside = spots.filter((spot) => spot.start >= from && spot.start + spot.size <= to);
+    if (inside.length > 0) chosen.push(inside[Math.floor(random() * inside.length)]);
   }
+  const units: (T | T[])[] = [];
+  let at = 0;
+  for (const spot of chosen) {
+    units.push(...books.slice(at, spot.start), books.slice(spot.start, spot.start + spot.size));
+    at = spot.start + spot.size;
+  }
+  units.push(...books.slice(at));
   return units;
 }
 
@@ -1174,8 +1206,8 @@ function lastBook<T extends ShelfBook>(unit: T | T[]): T {
 // Whether two books are in the same series by the same author, so nothing
 // is put between them.
 export function sameSeries(a: ShelfBook, b: ShelfBook): boolean {
-  if (!a.seriesName?.trim() || !b.seriesName?.trim()) return false;
-  return seriesKey(a.seriesName) === seriesKey(b.seriesName) && authorSortKey(a.author) === authorSortKey(b.author);
+  const key = shelfSeriesKey(a);
+  return key !== null && key === shelfSeriesKey(b);
 }
 
 // The page's books in sections, each starting with its label plaque, with
@@ -1644,13 +1676,43 @@ export function hashString(value: string): number {
   return hash >>> 0;
 }
 
-export function spineLook(book: { id: string }): SpineLook {
+// A volume number at the end of a title ("Steel Ball Run, Vol. 3", "Book 2",
+// "#4"), with everything before it as the series' name. The last such number
+// counts, so "Part 7: Steel Ball Run, Vol. 3" keeps "Part 7" in the name.
+const TITLE_VOLUME = /^(.*\S)[\s,:;.(\-\u2013\u2014]*(?:\b(?:vol(?:ume)?|book|bk)\.?\s*#?\s*|#\s*)\d+(?:\.\d+)?\b.*$/i;
+
+// The series a book belongs to on the shelf, as a key: its series field
+// when it has one, or else the title before a volume number, for volumes
+// whose series field is still blank (issue #164). Always with the author,
+// so two authors' series of one name stay apart. Null for a book on its own.
+export function shelfSeriesKey(book: { title: string; author?: string | null; seriesName?: string | null }): string | null {
+  const author = authorSortKey(book.author ?? null);
+  const series = book.seriesName?.trim();
+  if (series) return `series:${seriesKey(series)}|${author}`;
+  const match = TITLE_VOLUME.exec(book.title.trim());
+  if (!match) return null;
+  const base = match[1]
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  return base ? `title:${base}|${author}` : null;
+}
+
+export function spineLook(book: {
+  id: string;
+  title?: string;
+  author?: string | null;
+  seriesName?: string | null;
+}): SpineLook {
   const hash = hashString(book.id);
   const tone = SPINE_TONES[hash % SPINE_TONES.length];
   const pattern = SPINE_PATTERNS[(hash >>> 4) % SPINE_PATTERNS.length];
   // Books differ a little in height, as on a real shelf, but stay close so
-  // no book towers over its neighbors (issue #140).
-  const heightPercent = 90 + ((hash >>> 8) % 11); // 90 to 100
+  // no book towers over its neighbors (issue #140). Every book in a series
+  // stands at the same height, so a series row looks level (issue #164).
+  const series = book.title === undefined ? null : shelfSeriesKey({ ...book, title: book.title });
+  const heightHash = series ? hashString(series) : hash;
+  const heightPercent = 90 + ((heightHash >>> 8) % 11); // 90 to 100
   return { tone, pattern, heightPercent };
 }
 
@@ -1658,6 +1720,8 @@ export function spineLook(book: { id: string }): SpineLook {
 export interface ShapeBook {
   id: string;
   title: string;
+  author?: string | null;
+  seriesName?: string | null;
   coverImagePath?: string | null;
   spineImagePath?: string | null;
   spineAspect?: number | null;

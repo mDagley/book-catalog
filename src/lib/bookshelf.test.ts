@@ -39,6 +39,8 @@ import {
   parseShelfSort,
   pickDecor,
   sameSeries,
+  shelfSeriesKey,
+  stackSpots,
   saveBookshelfDecor,
   sectionsFor,
   sectionTags,
@@ -532,6 +534,41 @@ describe("layOutShelf", () => {
     );
     const short = layOutShelf(shelf(STACK_MIN_SECTION - 1), BUILT_IN, OPTIONS);
     expect(short.some((i) => i.kind === "stack")).toBe(false);
+  });
+
+  it("lays a series flat only whole and only when it has two or three books (#164)", () => {
+    const books = [
+      book({ id: "a0", title: "Plaque neighbor", author: "Ann" }),
+      book({ id: "a1", title: "Duo 1", author: "Ann", seriesName: "Duo" }),
+      book({ id: "a2", title: "Duo 2", author: "Ann", seriesName: "Duo" }),
+      book({ id: "a3", title: "Long 1", author: "Ann", seriesName: "Long" }),
+      book({ id: "a4", title: "Long 2", author: "Ann", seriesName: "Long" }),
+      book({ id: "a5", title: "Long 3", author: "Ann", seriesName: "Long" }),
+      book({ id: "a6", title: "Long 4", author: "Ann", seriesName: "Long" }),
+      book({ id: "a7", title: "Alone", author: "Ann" }),
+      book({ id: "a8", title: "Also alone", author: "Ann" }),
+    ];
+    expect(stackSpots(books)).toEqual([
+      { start: 1, size: 2 },
+      { start: 7, size: 2 },
+    ]);
+    // Over many seeds, every stack is books on their own or one whole series.
+    const shelfBooks = Array.from({ length: 60 }, (_, i) =>
+      book({
+        id: `s${i}`,
+        title: i % 7 < 4 ? `Steel Ball Run, Vol. ${i}` : `Standalone ${i}`,
+        author: `Author ${Math.floor(i / 7)}`,
+      }),
+    );
+    for (let seed = 1; seed <= 30; seed++) {
+      const items = layOutShelf(shelfBooks, [], { ...OPTIONS, sort: "added", seed });
+      for (const item of items) {
+        if (item.kind !== "stack") continue;
+        const keys = new Set(item.books.map((b) => shelfSeriesKey(b)));
+        expect(keys.size).toBe(1);
+        expect([...keys][0]).toBeNull();
+      }
+    }
   });
 
   it("scatters about one piece per handful of books, among the books", () => {
@@ -1112,6 +1149,41 @@ describe("spines", () => {
       expect(look.heightPercent).toBeGreaterThanOrEqual(90);
       expect(look.heightPercent).toBeLessThanOrEqual(100);
     }
+  });
+
+  it("stands every book of a series at the same height (#164)", () => {
+    const heights = new Set(
+      Array.from({ length: 12 }, (_, i) =>
+        spineLook({ id: `sbr-${i}`, title: `Steel Ball Run, Vol. ${i + 1}`, author: "Hirohiko Araki" }).heightPercent,
+      ),
+    );
+    expect(heights.size).toBe(1);
+    const named = new Set(
+      Array.from({ length: 12 }, (_, i) =>
+        spineLook({ id: `x-${i}`, title: `Book ${i}`, author: "A", seriesName: i % 2 ? "Skyward" : " skyward" })
+          .heightPercent,
+      ),
+    );
+    expect(named.size).toBe(1);
+    // Books on their own still differ a little.
+    const alone = new Set(
+      Array.from({ length: 40 }, (_, i) => spineLook({ id: `one-${i}`, title: `Kindred ${i}x`, author: "B" }).heightPercent),
+    );
+    expect(alone.size).toBeGreaterThan(3);
+  });
+
+  it("reads a blank-series volume's series from its title (#164)", () => {
+    expect(shelfSeriesKey({ title: "Steel Ball Run, Vol. 3", author: "Hirohiko Araki" })).toBe(
+      shelfSeriesKey({ title: "Steel Ball Run Vol 12", author: "Araki, Hirohiko" }),
+    );
+    expect(shelfSeriesKey({ title: "JoJo's Bizarre Adventure: Part 7, Vol. 2", author: "A" })).not.toBe(
+      shelfSeriesKey({ title: "JoJo's Bizarre Adventure: Part 5, Vol. 2", author: "A" }),
+    );
+    expect(shelfSeriesKey({ title: "Kindred", author: "Octavia E. Butler" })).toBeNull();
+    expect(shelfSeriesKey({ title: "Vol. 1", author: "A" })).toBeNull();
+    expect(shelfSeriesKey({ title: "Steel Ball Run, Vol. 1", author: "A" })).not.toBe(
+      shelfSeriesKey({ title: "Steel Ball Run, Vol. 1", author: "B" }),
+    );
   });
 
   it("stands books spine out, with only a few with covers facing out (#140)", () => {
