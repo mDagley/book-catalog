@@ -16,6 +16,7 @@ import {
   sectionOfBooks,
   decorLookOf,
   seriesMark,
+  shelfSeriesSizes,
   parseShelfPage,
   plaqueMaxWidthCss,
   SHELF_FINISHES,
@@ -334,6 +335,7 @@ export default async function BookshelfPage({
     density: decor.density,
     labels: decor.labels,
     stacks: decor.stacks,
+    seriesSizes: shelfSeriesSizes(books),
   });
   const sectionOf = sectionOfBooks(pageBooks, sort);
   const fillers = fillerDecor(pageBooks, pool, items, { sort, density: decor.density });
