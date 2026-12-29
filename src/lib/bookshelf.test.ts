@@ -40,6 +40,7 @@ import {
   pickDecor,
   sameSeries,
   shelfSeriesKey,
+  shelfSeriesSizes,
   stackSpots,
   saveBookshelfDecor,
   sectionsFor,
@@ -552,6 +553,12 @@ describe("layOutShelf", () => {
       { start: 1, size: 2 },
       { start: 7, size: 2 },
     ]);
+    // A series with more books elsewhere (another page, or later in the
+    // section) is not whole, so it doesn't lie flat.
+    const duo = shelfSeriesKey(books[1]) as string;
+    expect(stackSpots(books, new Map([...shelfSeriesSizes(books), [duo, 3]]))).toEqual([{ start: 7, size: 2 }]);
+    const apart = [books[0], books[1], books[7], books[2], books[8]];
+    expect(stackSpots(apart)).toEqual([]);
     // Over many seeds, every stack is books on their own or one whole series.
     const shelfBooks = Array.from({ length: 60 }, (_, i) =>
       book({
@@ -1178,6 +1185,13 @@ describe("spines", () => {
     );
     expect(shelfSeriesKey({ title: "JoJo's Bizarre Adventure: Part 7, Vol. 2", author: "A" })).not.toBe(
       shelfSeriesKey({ title: "JoJo's Bizarre Adventure: Part 5, Vol. 2", author: "A" }),
+    );
+    // A filled-in series field matches its blank-series siblings.
+    expect(shelfSeriesKey({ title: "Steel Ball Run, Vol. 2", author: "A", seriesName: "Steel Ball Run" })).toBe(
+      shelfSeriesKey({ title: "Steel Ball Run, Vol. 3", author: "A" }),
+    );
+    expect(seriesMark(book({ id: "v", title: "Steel Ball Run, Vol. 4", author: "A" }))).toBe(
+      shelfSeriesKey({ title: "Steel Ball Run, Vol. 5", author: "A" }),
     );
     expect(shelfSeriesKey({ title: "Kindred", author: "Octavia E. Butler" })).toBeNull();
     expect(shelfSeriesKey({ title: "Vol. 1", author: "A" })).toBeNull();
