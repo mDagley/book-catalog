@@ -171,8 +171,8 @@ export default async function CategoriesPage({
             Then Fantasy, Sci-fi, Romance, Mystery, Horror and Historical Fiction, in the book&apos;s genre
             first. A romance with a fantasy theme goes to Fantasy.
           </li>
+          <li>Then Memoir, so a memoir with a translated, literary or humor label still goes to Memoir.</li>
           <li>Then Translated Fiction, for translated books with none of those.</li>
-          <li>Then Memoir, so a memoir with a literary or humor label still goes to Memoir.</li>
           <li>Then the rest, the book&apos;s genre first.</li>
         </ol>
         <p className="mt-2 text-xs text-foreground-muted">

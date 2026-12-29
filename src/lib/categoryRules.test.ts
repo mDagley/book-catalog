@@ -405,6 +405,11 @@ describe("Memoir (issue #162)", () => {
     ["Historical Memoir", "Memoir"],
     ["Food Memoir", "Memoir"],
     ["Historical Autobiography", "Memoir"],
+    ["True Crime Memoir", "Memoir"],
+    ["Memoir / True Crime", "Memoir"],
+    ["Translated Memoir", "Memoir"],
+    ["Translated / Memoir", "Memoir"],
+    ["True Crime", "Non Fiction"],
     ["Historical Autobiographies", "Memoir"],
     ["Biography & Autobiography / Personal Memoirs", "Memoir"],
     ["Biographies & Memoirs / Politics & Activism", "Memoir"],
@@ -417,6 +422,12 @@ describe("Memoir (issue #162)", () => {
     ["Juvenile Nonfiction / Biography & Autobiography", "Children's"],
   ])("suggests %s -> %s", (label, expected) => {
     expect(suggestCategory(label)).toBe(expected);
+  });
+
+  it("keeps translated memoirs out of Translated Fiction", () => {
+    expect(cat("Translated Fiction", ["Autobiography"])).toBe("Memoir");
+    expect(cat("Autobiography", ["Literature in Translation"])).toBe("Memoir");
+    expect(cat("Translated Fiction", ["Literary Fiction"])).toBe("Translated Fiction");
   });
 
   it("keeps memoirs out of Literary Fiction", () => {

@@ -21,9 +21,9 @@
 //      over Translated Fiction: a translated sci-fi novel goes to Sci-fi.
 //      Romantasy and science fantasy go to Fantasy (a romance with a fantasy
 //      theme too, whichever of the two is its genre).
+//   3b. Memoir (memoirs and autobiographies, issue #162), so a memoir
+//      with a "Translated", "Literary" or "Humor" label still goes to Memoir.
 //   4. Translated Fiction, for translated books with none of those.
-//   4b. Memoir (memoirs and autobiographies, issue #162), so a memoir
-//      with a "Literary" or "Humor" label still goes to Memoir.
 //   5. The rest (Literary Fiction, Humor, Poetry, Business, Philosophy, Non
 //      Fiction, Art, Cooking, Social Science, Religion & Spirituality).
 // Within a step the book's genre comes before its themes. A book whose
@@ -160,6 +160,9 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   [/\b(science fiction|sci-?fi|sf|space opera|cyberpunk|steampunk|dystopian|dystopias?|post-?apocalyptic|apocalyptic|time travel|aliens?|first contact|military science|hard science|warhammer|star wars|star trek|robots?|artificial intelligence)\b/, "Sci-fi"],
   [/\b(fae|faeries?|fairies|dragons?|epic|sword (and|&) sorcery|magic|wizards?|witches|witchcraft|litrpg|gamelit|cultivation|mythology|myths?|fairy tales?|retellings?|portal)\b/, "Fantasy"],
   [/\b(horror|ghosts?|gothic|vampires?|zombies?|haunted|occult|monsters?)\b/, "Horror"],
+  // A true-crime memoir is a Memoir (the Memoir rule below comes after the
+  // crime words).
+  [/\btrue crime\b.*\b(memoirs?|autobiograph\w*)\b|\b(memoirs?|autobiograph\w*)\b.*\btrue crime\b/, "Memoir"],
   [/\btrue crime\b/, "Non Fiction"],
   [/\b(mystery|mysteries|thrillers?|suspense|crime|detectives?|whodunit|noir|police procedurals?|espionage|spy)\b/, "Mystery"],
   [/\b(romance|romances|rom-?com|romantic|love stor(y|ies)|chick lit)\b/, "Romance"],
@@ -169,7 +172,8 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   // bare "Historical" part of a path counts only when no other part does
   // (see categoryForLabel), so "Romance / Historical" stays Romance.
   [/\bhistorical (fiction|novels?)\b|^historical\b(?!.*\b(non-?fiction|biograph\w*|autobiograph\w*|memoirs?|history|essays?)\b)/, "Historical Fiction"],
-  // Memoirs and autobiographies (issue #162), including umbrella labels
+  // Memoirs and autobiographies (issue #162), before "translated" (a
+  // translated memoir isn't Translated Fiction), including umbrella labels
   // like "Biography & Memoir" or "Biographies & Memoirs". A plain
   // "Biography" (someone else's life) stays Non Fiction; a graphic memoir
   // went to Graphic Novels above.
@@ -296,10 +300,11 @@ const STEPS: readonly (readonly Category[])[] = [
   AGES,
   ["Classics"],
   GENRE_FICTION,
-  ["Translated Fiction"],
-  // Memoir (issue #162) wins over the rest, so a memoir with a "Literary",
+  // Memoir (issue #162) wins over Translated Fiction (a memoir isn't
+  // fiction) and the rest, so a memoir with a "Translated", "Literary",
   // "Humor" or "Politics" label is still a Memoir.
   ["Memoir"],
+  ["Translated Fiction"],
   // Religion & Spirituality is here but not in NON_FICTION, so a Christian
   // novel with a romance theme still goes to Romance.
   ["Literary Fiction", "Humor", "Poetry", ...NON_FICTION.filter((c) => c !== "Memoir"), "Religion & Spirituality"],
