@@ -168,7 +168,7 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   // "Historical" (but not historical non-fiction, biography or memoir). A
   // bare "Historical" part of a path counts only when no other part does
   // (see categoryForLabel), so "Romance / Historical" stays Romance.
-  [/\bhistorical (fiction|novels?)\b|^historical\b(?!.*\b(non-?fiction|biograph\w*|memoirs?|history|essays?)\b)/, "Historical Fiction"],
+  [/\bhistorical (fiction|novels?)\b|^historical\b(?!.*\b(non-?fiction|biograph\w*|autobiograph\w*|memoirs?|history|essays?)\b)/, "Historical Fiction"],
   // Memoirs and autobiographies (issue #162), including umbrella labels
   // like "Biography & Memoir" or "Biographies & Memoirs". A plain
   // "Biography" (someone else's life) stays Non Fiction; a graphic memoir
@@ -370,7 +370,11 @@ function pickCategory(book: CategoryInput, rules: CategoryRules, ignore: readonl
     const higher = FORMATS.find((f) => themeCategories.includes(f));
     if (higher) return higher;
     if (genreCategory === "Non Fiction") {
-      const specific = themeCategories.find((c) => NON_FICTION.includes(c) && c !== "Non Fiction");
+      // Memoir first, as in the steps, so a memoir about politics is a
+      // Memoir whichever theme is listed first.
+      const specific = themeCategories.includes("Memoir")
+        ? "Memoir"
+        : themeCategories.find((c) => NON_FICTION.includes(c) && c !== "Non Fiction");
       if (specific) return specific;
     }
     return genreCategory;

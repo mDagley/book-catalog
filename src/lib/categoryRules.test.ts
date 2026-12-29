@@ -404,6 +404,8 @@ describe("Memoir (issue #162)", () => {
     ["Humorous Memoir", "Memoir"],
     ["Historical Memoir", "Memoir"],
     ["Food Memoir", "Memoir"],
+    ["Historical Autobiography", "Memoir"],
+    ["Historical Autobiographies", "Memoir"],
     ["Biography & Autobiography / Personal Memoirs", "Memoir"],
     ["Biographies & Memoirs / Politics & Activism", "Memoir"],
     ["Nonfiction / Memoir", "Memoir"],
@@ -427,6 +429,10 @@ describe("Memoir (issue #162)", () => {
   it("takes a memoir filed under plain Non Fiction", () => {
     expect(cat("Nonfiction", ["Memoir"])).toBe("Memoir");
     expect(cat("Non-Fiction", ["Biography & Memoir", "Food"])).toBe("Memoir");
+    // Whichever theme comes first.
+    expect(cat("Nonfiction", ["Politics", "Memoir"])).toBe("Memoir");
+    expect(cat("Nonfiction", ["Cooking", "Autobiography"])).toBe("Memoir");
+    expect(cat("Nonfiction", ["Memoir", "Graphic Novels"])).toBe("Graphic Novels");
     // Only the general Non Fiction gives way; a specific one keeps its place.
     expect(cat("Social Science", ["Memoir"])).toBe("Social Science");
     expect(cat("Cooking", ["Memoir"])).toBe("Cooking");
