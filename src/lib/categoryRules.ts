@@ -162,8 +162,8 @@ const SUGGESTION_RULES: readonly [RegExp, Category | null][] = [
   [/\b(horror|ghosts?|gothic|vampires?|zombies?|haunted|occult|monsters?)\b/, "Horror"],
   // A true-crime memoir is a Memoir (the Memoir rule below comes after the
   // crime words).
-  [/\btrue crime\b.*\b(memoirs?|autobiograph\w*)\b|\b(memoirs?|autobiograph\w*)\b.*\btrue crime\b/, "Memoir"],
-  [/\btrue crime\b/, "Non Fiction"],
+  [/\btrue[- ]crime\b.*\b(memoirs?|autobiograph\w*)\b|\b(memoirs?|autobiograph\w*)\b.*\btrue[- ]crime\b/, "Memoir"],
+  [/\btrue[- ]crime\b/, "Non Fiction"],
   [/\b(mystery|mysteries|thrillers?|suspense|crime|detectives?|whodunit|noir|police procedurals?|espionage|spy)\b/, "Mystery"],
   [/\b(romance|romances|rom-?com|romantic|love stor(y|ies)|chick lit)\b/, "Romance"],
   [/\bparanormal\b/, "Fantasy"],
