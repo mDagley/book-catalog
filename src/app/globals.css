@@ -685,9 +685,13 @@ img.decor-card-picture {
    spine with its title comes back. */
 .shelf-spine .shelf-book-face:has(> .shelf-spine-photo),
 .spine-face:has(> .spine-flat-photo) {
-  border-color: transparent;
+  border: none;
   background-color: transparent;
   box-shadow: none;
+}
+.shelf-book-face:has(> .shelf-spine-photo) > .shelf-spine-title,
+.spine-face:has(> .spine-flat-photo) > .spine-title {
+  visibility: hidden;
 }
 /* A cover blurred into a wash, coloring a spine. */
 .spine-tint-img {

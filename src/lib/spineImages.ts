@@ -227,7 +227,7 @@ async function setSpineImage(on: SpineTarget, filename: string, aspect: number):
 // see-through edges, for photos saved before uploads did that (issue #173
 // follow-up). A photo with no clear edge is left as it is, so running this
 // again changes nothing. Each new photo only lands over the photo read (one
-// replaced in between stays), and the old file is deleted.
+// replaced in between stays).
 const UPLOADS_DIR = process.env.UPLOADS_DIR ?? "./uploads";
 
 export async function trimSavedSpinePhotos(): Promise<{ checked: number; trimmed: number }> {
@@ -265,7 +265,11 @@ export async function trimSavedSpinePhotos(): Promise<{ checked: number; trimmed
       continue;
     }
     if (cut.width === original.width && cut.height === original.height) continue;
-    const out = await sharp(cut.data).webp({ quality: 90 }).toBuffer({ resolveWithObject: true });
+    // Stood up like an upload, in case what's left is wider than tall.
+    const out = await sharp(cut.data)
+      .rotate(cut.width > cut.height ? 90 : 0)
+      .webp({ quality: 90 })
+      .toBuffer({ resolveWithObject: true });
     const filename = await saveCoverImage(`data:image/webp;base64,${out.data.toString("base64")}`);
     const count = await writeSpine(on, file, {
       spineImagePath: filename,
@@ -278,7 +282,8 @@ export async function trimSavedSpinePhotos(): Promise<{ checked: number; trimmed
       await deleteCoverImage(filename).catch(() => {});
       continue;
     }
-    await deleteCoverImage(file).catch(() => {});
+    // The old file stays, so a page drawn just before the swap (this runs at
+    // startup while pages are served) can still load it, as with decor.
     result.trimmed++;
   }
   return result;

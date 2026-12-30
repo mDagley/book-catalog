@@ -14,7 +14,7 @@ import {
   spineListCsv,
   trimSavedSpinePhotos,
 } from "@/lib/spineImages";
-import { saveCoverImage } from "@/lib/coverStorage";
+import { deleteCoverImage, saveCoverImage } from "@/lib/coverStorage";
 import { parseSpinesNotice, spinesPageHref } from "@/lib/spinesPage";
 import { POST } from "@/app/api/spines/route";
 import { deleteCopyData } from "@/lib/copies";
@@ -220,13 +220,15 @@ describe("trimming saved spine photos", () => {
     const after = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(after.spineImagePath).not.toBe(before);
     expect(after.spineAspect).toBeCloseTo(80 / 800, 2);
-    expect(await exists(before)).toBe(false);
+    // The old file stays for pages drawn before the swap.
+    expect(await exists(before)).toBe(true);
     const meta = await sharp(path.join(uploadsDir, after.spineImagePath!)).metadata();
     expect([meta.width, meta.height]).toEqual([80, 800]);
     // A photo with no clear edge left is kept as it is.
     await trimSavedSpinePhotos();
     const again = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(again.spineImagePath).toBe(after.spineImagePath);
+    await deleteCoverImage(before);
   });
 });
 
