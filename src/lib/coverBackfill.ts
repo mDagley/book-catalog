@@ -15,6 +15,11 @@ import { saveCoverFromUrl } from "@/lib/books";
 import { catalogLookupIsbn } from "@/lib/catalogCovers";
 import { deleteCoverImage } from "@/lib/coverStorage";
 import { findCoverByTitle, isFoundCoverUrl, type CoverSearchResult, type FoundCover } from "@/lib/coverSearch";
+import {
+  ensureHandPickedCoversMarked,
+  HAND_PICKED_DIGITAL_COVER_COUNT,
+  NO_HAND_PICKED_DIGITAL_COVER,
+} from "@/lib/coverHand";
 
 export const BACKFILL_LISTS = ["catalog", "tbr"] as const;
 export type BackfillList = (typeof BACKFILL_LISTS)[number];
@@ -63,12 +68,16 @@ export interface BackfillStatus {
 const noCover = { coverImagePath: { not: null } };
 const copyOrder = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
+// Catalog books with a print copy and no print cover. Audiobookshelf art on
+// an ebook or audiobook copy doesn't count as a cover here, since the print
+// cover shows in front of it (issue #176); an ebook or audiobook cover the
+// owner saved by hand does, so those books are left alone.
 async function catalogCandidates(): Promise<Candidate[]> {
+  await ensureHandPickedCoversMarked();
   const books = await prisma.book.findMany({
     where: {
       copies: { some: {}, none: noCover },
-      ebookCopies: { none: noCover },
-      audiobookCopies: { none: noCover },
+      ...NO_HAND_PICKED_DIGITAL_COVER,
     },
     select: {
       id: true,
@@ -79,16 +88,13 @@ async function catalogCandidates(): Promise<Candidate[]> {
         select: { id: true, isbn: true, coverCheckedIsbn: true, coverSearchedAt: true, coverSearchResult: true },
         orderBy: copyOrder,
       },
-      ebookCopies: { select: { coverCheckedAt: true, isbn: true } },
-      audiobookCopies: { select: { coverCheckedAt: true, isbn: true } },
+      ebookCopies: { select: { isbn: true } },
+      audiobookCopies: { select: { isbn: true } },
     },
     orderBy: [{ title: "asc" }, { id: "asc" }],
   });
   const out: Candidate[] = [];
   for (const book of books) {
-    // An ebook or audiobook copy still waiting for its Audiobookshelf cover
-    // may get one at the next sync.
-    if ([...book.ebookCopies, ...book.audiobookCopies].some((c) => c.coverCheckedAt === null)) continue;
     const target = book.copies[0];
     // A book with an ISBN not looked up yet is left to the ISBN lookup.
     const isbn = catalogLookupIsbn(book);
@@ -278,7 +284,8 @@ export interface SaveReport {
 }
 
 // Is the cover still wanted on this row? For the catalog: the copy is still
-// its book's oldest print copy and no copy of any format has a cover.
+// its book's oldest print copy, no print copy has a cover, and no ebook or
+// audiobook cover was saved by hand.
 async function stillCoverless(
   tx: Pick<typeof prisma, "book" | "physicalCopy" | "goodreadsTbrItem">,
   list: BackfillList,
@@ -294,16 +301,15 @@ async function stillCoverless(
     where: { id: copy.bookId },
     select: {
       copies: { select: { id: true, coverImagePath: true }, orderBy: copyOrder },
-      ebookCopies: { where: noCover, select: { id: true }, take: 1 },
-      audiobookCopies: { where: noCover, select: { id: true }, take: 1 },
+      _count: { select: HAND_PICKED_DIGITAL_COVER_COUNT },
     },
   });
   return Boolean(
     book &&
       book.copies[0]?.id === targetId &&
       book.copies.every((c) => c.coverImagePath === null) &&
-      book.ebookCopies.length === 0 &&
-      book.audiobookCopies.length === 0,
+      book._count.ebookCopies === 0 &&
+      book._count.audiobookCopies === 0,
   );
 }
 

@@ -83,7 +83,7 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     expect(newer.coverCheckedAt).toBeNull();
   });
 
-  it("never touches a book that already shows a cover, or one with no ISBN", async () => {
+  it("never touches a book with a print cover, an ebook cover saved by hand, or no ISBN", async () => {
     await prisma.book.create({
       data: {
         title: `${PREFIX} Has Print Cover`,
@@ -93,10 +93,17 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     });
     await prisma.book.create({
       data: {
-        title: `${PREFIX} Has Ebook Cover`,
+        title: `${PREFIX} Has Ebook Cover By Hand`,
         isbn: "9780000000035",
         copies: { create: { format: "PAPERBACK" } },
-        ebookCopies: { create: { absItemId: "test-catalog-covers-1", coverImagePath: "test-ebook.jpg" } },
+        ebookCopies: {
+          create: {
+            absItemId: "test-catalog-covers-1",
+            coverImagePath: "test-ebook.jpg",
+            coverCheckedAt: new Date(),
+            coverSetByHand: true,
+          },
+        },
       },
     });
     await prisma.book.create({
@@ -106,6 +113,68 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     await fetchMissingCatalogCovers();
 
     expect(lookupIsbn).not.toHaveBeenCalled();
+  });
+
+  it("looks up a print cover for a book showing Audiobookshelf's audiobook art (issue #176)", async () => {
+    const book = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Audiobook Art`,
+        copies: { create: { format: "HARDCOVER", isbn: "9780000000073" } },
+        audiobookCopies: {
+          create: {
+            absItemId: "test-catalog-covers-art",
+            isbn: "9780000000080",
+            coverImagePath: "test-audiobook-art.jpg",
+            coverCheckedAt: new Date(),
+          },
+        },
+      },
+    });
+    vi.mocked(lookupIsbn).mockResolvedValue({ ...empty, coverUrl: COVER_URL });
+    serveImage();
+
+    await fetchMissingCatalogCovers();
+
+    // By the print copy's ISBN, never the audiobook's.
+    expect(lookupIsbn).toHaveBeenCalledWith("9780000000073");
+    expect(lookupIsbn).not.toHaveBeenCalledWith("9780000000080");
+    const [print] = await copiesOf(book.id);
+    expect(print.coverImagePath).not.toBeNull();
+    // The audiobook keeps its own art; the print cover shows in front of it.
+    const audio = await prisma.audiobookCopy.findFirstOrThrow({ where: { bookId: book.id } });
+    expect(audio.coverImagePath).toBe("test-audiobook-art.jpg");
+  });
+
+  it("keeps the result off when an audiobook cover is saved by hand during the lookup", async () => {
+    const book = await prisma.book.create({
+      data: {
+        title: `${PREFIX} Audio Picked Meanwhile`,
+        copies: { create: { format: "HARDCOVER", isbn: "9780000000097" } },
+        audiobookCopies: {
+          create: { absItemId: "test-catalog-covers-art-2", coverImagePath: "test-art-2.jpg", coverCheckedAt: new Date() },
+        },
+      },
+    });
+    vi.mocked(lookupIsbn).mockImplementation(async () => {
+      await prisma.audiobookCopy.updateMany({
+        where: { bookId: book.id },
+        data: { coverImagePath: "test-art-by-hand.jpg", coverSetByHand: true },
+      });
+      return { ...empty, coverUrl: COVER_URL };
+    });
+    serveImage();
+    vi.mocked(saveCoverFromUrl).mockClear();
+
+    await fetchMissingCatalogCovers();
+
+    const [print] = await copiesOf(book.id);
+    expect(print.coverImagePath).toBeNull();
+    // The download wasn't kept.
+    const saved = await vi.mocked(saveCoverFromUrl).mock.results[0]?.value;
+    if (saved && "coverImagePath" in saved) {
+      const files = await listStoredCoverFiles();
+      expect(files.status === "found" && files.files.has(saved.coverImagePath)).toBe(false);
+    }
   });
 
   it("records why no cover was saved, and doesn't look the book up again", async () => {

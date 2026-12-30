@@ -19,8 +19,8 @@ export default async function CoverBackfillPage() {
         </Link>
       </div>
       <p className="mb-2 text-sm text-foreground-muted">
-        For books with no cover that the ISBN lookup can&apos;t help: no ISBN, or Open Library has
-        no cover for the one they have. Each press of Find covers searches Open Library by title and
+        For books with no cover, or no print cover (they show audiobook art until they get one), that
+        the ISBN lookup can&apos;t help: no ISBN, or Open Library has no cover for the one they have. Each press of Find covers searches Open Library by title and
         author for the next {FIND_BATCH_SIZE} books and shows what it found. Nothing is saved until you tick a
         cover and press Save; saved covers are downloaded into the app like any other cover.
       </p>

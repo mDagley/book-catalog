@@ -135,7 +135,8 @@ async function readCopyCover(
 // saved in between (by another tab or a background lookup) is never
 // overwritten unseen. An ebook or audiobook copy whose cover is removed is
 // marked as checked, so the next Audiobookshelf sync doesn't fetch its
-// cover again.
+// cover again. A cover saved here is marked as set by hand (issue #176),
+// so the print cover lookup never puts another cover in front of it.
 async function writeCopyCover(
   kind: CopyKind,
   copyId: string,
@@ -144,11 +145,16 @@ async function writeCopyCover(
   checkedAt: Date | null,
 ): Promise<boolean> {
   const where = { id: copyId, coverImagePath: expected };
-  const digital = { coverImagePath, ...(coverImagePath === null ? { coverCheckedAt: checkedAt ?? new Date() } : {}) };
+  const coverSetByHand = coverImagePath !== null;
+  const digital = {
+    coverImagePath,
+    coverSetByHand,
+    ...(coverImagePath === null ? { coverCheckedAt: checkedAt ?? new Date() } : {}),
+  };
   let count: number;
   switch (kind) {
     case "physical":
-      ({ count } = await prisma.physicalCopy.updateMany({ where, data: { coverImagePath } }));
+      ({ count } = await prisma.physicalCopy.updateMany({ where, data: { coverImagePath, coverSetByHand } }));
       break;
     case "ebook":
       ({ count } = await prisma.ebookCopy.updateMany({ where, data: digital }));

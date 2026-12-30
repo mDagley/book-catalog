@@ -84,13 +84,30 @@ afterEach(async () => {
 const onlyOurs = (title: string) => title.startsWith(PREFIX);
 
 describe("findCovers", () => {
-  it("looks only at coverless books the ISBN lookup can't help", async () => {
+  it("looks only at books with no print cover that the ISBN lookup can't help", async () => {
     const noIsbn = await makeBook("No ISBN");
     await makeBook("Waiting For ISBN Lookup", { isbn: "9780765326355" });
     const notFound = await makeBook("ISBN Not Found", { isbn: "9780316229296", coverCheckedIsbn: "9780316229296" });
     await makeBook("Has Cover", { coverImagePath: "x.png" });
+    // An ebook waiting for its Audiobookshelf cover doesn't hold up the
+    // print cover, nor does Audiobookshelf art already saved (issue #176).
     const waitingDigital = await makeBook("Ebook Waiting");
     await prisma.ebookCopy.create({ data: { bookId: waitingDigital.id, absItemId: `${PREFIX}-abs-1` } });
+    const showingArt = await makeBook("Showing Ebook Art");
+    await prisma.ebookCopy.create({
+      data: { bookId: showingArt.id, absItemId: `${PREFIX}-abs-2`, coverImagePath: "art.png", coverCheckedAt: new Date() },
+    });
+    // An ebook cover saved by hand is kept as the book's cover.
+    const byHand = await makeBook("Ebook Cover By Hand");
+    await prisma.ebookCopy.create({
+      data: {
+        bookId: byHand.id,
+        absItemId: `${PREFIX}-abs-3`,
+        coverImagePath: "hand.png",
+        coverCheckedAt: new Date(),
+        coverSetByHand: true,
+      },
+    });
 
     const searched: string[] = [];
     const search = vi.fn(async (book: { title: string }) => {
@@ -100,7 +117,7 @@ describe("findCovers", () => {
     await findCovers("catalog", { search, limit: 1000 });
 
     const ours = searched.filter(onlyOurs).sort();
-    expect(ours).toEqual([noIsbn.title, notFound.title].sort());
+    expect(ours).toEqual([noIsbn.title, notFound.title, waitingDigital.title, showingArt.title].sort());
   });
 
   it("offers finds without saving, marks no-match books, and moves on next run", async () => {
@@ -204,6 +221,28 @@ describe("saveFoundCovers", () => {
 
     const status = await getBackfillStatus("catalog");
     expect(status.skippedExamples.map((b) => b.title)).toContain(unticked.title);
+  });
+
+  it("saves a print cover in front of ebook art, but never in front of an ebook cover saved by hand (issue #176)", async () => {
+    serveImage();
+    const art = await makeBook("Art Only");
+    await prisma.ebookCopy.create({
+      data: { bookId: art.id, absItemId: `${PREFIX}-abs-4`, coverImagePath: "art.png", coverCheckedAt: new Date() },
+    });
+    const byHand = await makeBook("Picked Meanwhile");
+    await prisma.ebookCopy.create({
+      data: { bookId: byHand.id, absItemId: `${PREFIX}-abs-5`, coverImagePath: "hand.png", coverSetByHand: true },
+    });
+
+    const report = await saveFoundCovers("catalog", [
+      { targetId: art.copies[0].id, coverUrl: COVER_URL, save: true },
+      { targetId: byHand.copies[0].id, coverUrl: COVER_URL, save: true },
+    ]);
+
+    expect(report.saved.map((b) => b.title)).toEqual([art.title]);
+    expect(report.alreadyCovered.map((b) => b.title)).toEqual([byHand.title]);
+    const byHandCopy = await prisma.physicalCopy.findUniqueOrThrow({ where: { id: byHand.copies[0].id } });
+    expect(byHandCopy.coverImagePath).toBeNull();
   });
 
   it("reports a failed download and changes nothing", async () => {

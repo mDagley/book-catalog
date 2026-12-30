@@ -62,6 +62,11 @@ export interface CoverReport {
   storedFiles: number;
   catalog: CoverListReport;
   toBuy: CoverListReport;
+  // Catalog books with a print copy that show Audiobookshelf's ebook or
+  // audiobook art because no print cover has been saved yet (issue #176),
+  // split by where the print cover lookup stands. Covers the owner saved by
+  // hand aren't counted: those are meant to show.
+  printShowingArt: { total: number; causes: CoverCause[] };
 }
 
 interface Tally {
@@ -90,7 +95,8 @@ export const CATALOG_CAUSES = {
   fileMissing: "Cover file is gone from the uploads folder",
   // Split by what the catalog cover lookup (catalogCovers.ts) saved on the
   // book's oldest print copy. Books with ebook or audiobook copies too are
-  // looked up the same way, so these cover them as well.
+  // looked up the same way, so these cover them as well, even while an
+  // ebook or audiobook copy waits for its Audiobookshelf cover.
   printWithIsbn: "Has a print copy and an ISBN, waiting for the cover lookup",
   printNotFound: "Has a print copy and an ISBN, Open Library has no cover for it",
   printFailed: "Has a print copy and an ISBN, the lookup or download failed (worth trying again)",
@@ -103,6 +109,14 @@ export const CATALOG_CAUSES = {
   // those checked with no failure reason, so this isn't proof there is none.
   digitalNotFound: "Ebook or audiobook, the Audiobookshelf cover lookup found nothing or failed",
   noCopies: "No copies at all",
+} as const;
+
+export const PRINT_ART_CAUSES = {
+  waiting: "Waiting for the print cover lookup (up to 25 books every 30 minutes)",
+  notFound: "Open Library has no cover for its print ISBN (try Find covers by title)",
+  failed: "The print cover lookup or download failed (try Find covers by title)",
+  removed: "A print cover was found but later removed",
+  noIsbn: "No print ISBN (try Find covers by title, or add the print copy's ISBN)",
 } as const;
 
 export const TBR_CAUSES = {
@@ -119,6 +133,8 @@ export const TBR_CAUSES = {
 } as const;
 
 interface DigitalCopy {
+  coverImagePath: string | null;
+  coverSetByHand: boolean;
   coverCheckedAt: Date | null;
   coverFetchFailureReason: string | null;
 }
@@ -146,11 +162,25 @@ export async function getCoverReport(): Promise<CoverReport> {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       },
       ebookCopies: {
-        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true, isbn: true },
+        select: {
+          coverImagePath: true,
+          coverSetByHand: true,
+          coverCheckedAt: true,
+          coverFetchFailureReason: true,
+          absTitle: true,
+          isbn: true,
+        },
         orderBy: { createdAt: "asc" },
       },
       audiobookCopies: {
-        select: { coverImagePath: true, coverCheckedAt: true, coverFetchFailureReason: true, absTitle: true, isbn: true },
+        select: {
+          coverImagePath: true,
+          coverSetByHand: true,
+          coverCheckedAt: true,
+          coverFetchFailureReason: true,
+          absTitle: true,
+          isbn: true,
+        },
         orderBy: { createdAt: "asc" },
       },
     },
@@ -158,6 +188,7 @@ export async function getCoverReport(): Promise<CoverReport> {
   });
 
   const catalogTallies = makeTallies(CATALOG_CAUSES);
+  const artTallies = makeTallies(PRINT_ART_CAUSES);
   let catalogWithCover = 0;
   const linkMismatches: LinkMismatch[] = [];
   let linkMismatchCount = 0;
@@ -180,18 +211,31 @@ export async function getCoverReport(): Promise<CoverReport> {
     }
     const example = { id: book.id, title: book.title, author: book.author, href: `/books/${book.id}` };
     const cover = resolveListingCover(book);
+    const digital: DigitalCopy[] = [...book.ebookCopies, ...book.audiobookCopies];
     if (cover !== null) {
       if (!fileGone(cover)) catalogWithCover++;
       else add(catalogTallies, "fileMissing", example);
+      const showingArt =
+        book.copies.length > 0 &&
+        book.copies.every((c) => c.coverImagePath === null) &&
+        !digital.some((c) => c.coverImagePath !== null && c.coverSetByHand);
+      if (showingArt) {
+        const lookupIsbn = catalogLookupIsbn(book);
+        const target = book.copies[0];
+        if (lookupIsbn === null) add(artTallies, "noIsbn", example);
+        else if (target.coverCheckedIsbn !== lookupIsbn) add(artTallies, "waiting", example);
+        else if (target.coverFetchFailureReason === "not_found") add(artTallies, "notFound", example);
+        else if (target.coverFetchFailureReason === null) add(artTallies, "removed", example);
+        else add(artTallies, "failed", example);
+      }
       continue;
     }
-    const digital: DigitalCopy[] = [...book.ebookCopies, ...book.audiobookCopies];
     // The ISBN the catalog cover lookup would use; null when the book has no
     // print copy or no valid ISBN.
     const lookupIsbn = catalogLookupIsbn(book);
-    if (digital.some((c) => c.coverCheckedAt === null)) {
-      add(catalogTallies, "digitalWaiting", example);
-    } else if (lookupIsbn !== null) {
+    // A book with a print ISBN is looked up by it whatever its ebook and
+    // audiobook copies hold (issue #176), so the print lookup comes first.
+    if (lookupIsbn !== null) {
       // Checked only if the oldest print copy was looked up by the ISBN the
       // book has now; a corrected ISBN waits for its own lookup.
       const target = book.copies[0];
@@ -201,6 +245,8 @@ export async function getCoverReport(): Promise<CoverReport> {
         add(catalogTallies, "printUnsupported", example);
       else if (target.coverFetchFailureReason === null) add(catalogTallies, "printRemoved", example);
       else add(catalogTallies, "printFailed", example);
+    } else if (digital.some((c) => c.coverCheckedAt === null)) {
+      add(catalogTallies, "digitalWaiting", example);
     } else if (digital.length > 0) {
       if (digital.some((c) => c.coverFetchFailureReason === "unsupported_format"))
         add(catalogTallies, "digitalUnsupported", example);
@@ -275,5 +321,9 @@ export async function getCoverReport(): Promise<CoverReport> {
     storedFiles: stored.status === "found" ? stored.files.size : 0,
     catalog: summarize(books.length, catalogWithCover, catalogTallies),
     toBuy: summarize(tbrItems.length, tbrWithCover, tbrTallies),
+    printShowingArt: {
+      total: [...artTallies.values()].reduce((sum, t) => sum + t.count, 0),
+      causes: toCauses(artTallies),
+    },
   };
 }

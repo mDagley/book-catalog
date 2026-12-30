@@ -146,6 +146,63 @@ describe("getCoverReport catalog", () => {
     expect(cause(catalog, "noCopies").count).toBe(1);
   });
 
+  it("counts print books showing Audiobookshelf art by where the print lookup stands (issue #176)", async () => {
+    await writeFile(path.join(UPLOADS, PRESENT), "x");
+    const art = { absItemId: "", coverImagePath: PRESENT, coverCheckedAt: new Date() };
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Art Waiting",
+        copies: { create: { format: "HARDCOVER", isbn: "9780000000129" } },
+        audiobookCopies: { create: { ...art, absItemId: "test-covers-art-1" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Art Not Found",
+        copies: {
+          create: {
+            format: "HARDCOVER",
+            isbn: "9780000000136",
+            coverCheckedAt: new Date(),
+            coverCheckedIsbn: "9780000000136",
+            coverFetchFailureReason: "not_found",
+          },
+        },
+        audiobookCopies: { create: { ...art, absItemId: "test-covers-art-2" } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Art No Isbn",
+        copies: { create: { format: "HARDCOVER" } },
+        ebookCopies: { create: { ...art, absItemId: "test-covers-art-3" } },
+      },
+    });
+    // Not counted: a cover saved by hand, and a book with a print cover.
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Art By Hand",
+        copies: { create: { format: "HARDCOVER" } },
+        audiobookCopies: { create: { ...art, absItemId: "test-covers-art-4", coverSetByHand: true } },
+      },
+    });
+    await prisma.book.create({
+      data: {
+        title: "Test Covers Art Behind Print",
+        copies: { create: { format: "HARDCOVER", coverImagePath: PRESENT } },
+        audiobookCopies: { create: { ...art, absItemId: "test-covers-art-5" } },
+      },
+    });
+
+    const { catalog, printShowingArt } = await getCoverReport();
+
+    expect(catalog.withCover).toBe(5);
+    expect(printShowingArt.total).toBe(3);
+    expect(cause(printShowingArt, "waiting").examples.map((e) => e.title)).toEqual(["Test Covers Art Waiting"]);
+    expect(cause(printShowingArt, "notFound").examples.map((e) => e.title)).toEqual(["Test Covers Art Not Found"]);
+    expect(cause(printShowingArt, "noIsbn").examples.map((e) => e.title)).toEqual(["Test Covers Art No Isbn"]);
+  });
+
   it("keeps at most five examples per cause but counts them all", async () => {
     for (let i = 0; i < 7; i++) {
       await prisma.book.create({ data: { title: `Test Covers Many ${i}`, copies: { create: { format: "PAPERBACK" } } } });

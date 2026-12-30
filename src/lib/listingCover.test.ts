@@ -58,7 +58,7 @@ describe("frontCoverCopy", () => {
     const { frontCoverCopy } = await import("@/lib/listingCover");
     expect(
       frontCoverCopy({
-        copies: [{ id: "p1", coverImagePath: null }],
+        copies: [],
         ebookCopies: [
           { id: "e1", coverImagePath: null },
           { id: "e2", coverImagePath: "e2.jpg" },
@@ -66,6 +66,41 @@ describe("frontCoverCopy", () => {
         audiobookCopies: [{ id: "a1", coverImagePath: "a1.jpg" }],
       }),
     ).toEqual({ kind: "ebook", id: "e2", coverImagePath: "e2.jpg", label: "ebook #2" });
+    expect(
+      frontCoverCopy({
+        copies: [
+          { id: "p1", coverImagePath: null },
+          { id: "p2", coverImagePath: "p2.jpg" },
+        ],
+        ebookCopies: [],
+        audiobookCopies: [{ id: "a1", coverImagePath: "a1.jpg" }],
+      }),
+    ).toEqual({ kind: "physical", id: "p2", coverImagePath: "p2.jpg", label: "physical copy #2" });
+  });
+
+  it("picks the oldest print copy over Audiobookshelf art, naming the art it shows meanwhile (issue #176)", async () => {
+    const { frontCoverCopy } = await import("@/lib/listingCover");
+    expect(
+      frontCoverCopy({
+        copies: [
+          { id: "p1", coverImagePath: null },
+          { id: "p2", coverImagePath: null },
+        ],
+        ebookCopies: [],
+        audiobookCopies: [{ id: "a1", coverImagePath: "a1.jpg", coverSetByHand: false }],
+      }),
+    ).toEqual({ kind: "physical", id: "p1", coverImagePath: null, label: "physical copy #1", standInLabel: "audiobook #1" });
+  });
+
+  it("keeps an ebook or audiobook cover saved by hand as the front cover", async () => {
+    const { frontCoverCopy } = await import("@/lib/listingCover");
+    expect(
+      frontCoverCopy({
+        copies: [{ id: "p1", coverImagePath: null }],
+        ebookCopies: [],
+        audiobookCopies: [{ id: "a1", coverImagePath: "a1.jpg", coverSetByHand: true }],
+      }),
+    ).toEqual({ kind: "audiobook", id: "a1", coverImagePath: "a1.jpg", label: "audiobook #1" });
   });
 
   it("falls back to the first copy, print first, when no copy has a cover", async () => {
