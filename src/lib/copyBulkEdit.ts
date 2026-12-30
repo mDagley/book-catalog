@@ -17,7 +17,7 @@
 
 import type { Format } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { isbnOwner, lockIsbn, ownerMessage, type BulkEditReport } from "@/lib/bulkEdit";
+import { ownerMessage, type BulkEditReport } from "@/lib/bulkEdit";
 import {
   EMPTY_LABEL,
   isClear,
@@ -31,7 +31,7 @@ import { MAX_EDITION_LENGTH } from "@/lib/copies";
 import { copiesRow, COPIES_HEADER, physicalFormatName, type CopyExportRow } from "@/lib/csvExport";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { COPY_EXPORT_SELECT, copyNumbers, toCopyExportRow } from "@/lib/exportData";
-import { isbnProblem } from "@/lib/isbnImport";
+import { isbnOwner, isbnProblem, lockIsbn } from "@/lib/isbnImport";
 import { isbnKey, normalizeIsbn } from "@/lib/isbn";
 import { printIsbnProblem } from "@/lib/isbnReview";
 

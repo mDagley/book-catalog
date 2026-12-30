@@ -236,7 +236,7 @@ describe("runBulkEdit", () => {
     await makeBook("Ten Owner", {}, ["1508211450"]);
     const giver = await makeBook("Giver", { isbn: "9780765326355" }, [null]);
     const taker = await makeBook("Taker", {}, [null]);
-    const parsed = parse(`id,isbn\n${taker.id},9781508211457\n${giver.id},(clear)\n${taker.id.slice(0, -1)}z,\n`);
+    const parsed = parse(`id,isbn\n${taker.id},9781508211457\n${giver.id},(clear)\n`);
     const first = await runBulkEdit(parsed, { commit: false });
     expect(first.errors).toEqual([expect.objectContaining({ message: expect.stringMatching(/already on "Test Bulk Edit Ten Owner"/) })]);
 

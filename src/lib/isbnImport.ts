@@ -16,8 +16,7 @@
 import { prisma } from "@/lib/prisma";
 import { parseCsv } from "@/lib/readingImport";
 import { catalogLookupIsbn, OTHER_FORMAT_ISBNS_SELECT } from "@/lib/catalogCovers";
-import { bookHasIsbnWhere } from "@/lib/editions";
-import { isValidIsbn, normalizeIsbn } from "@/lib/isbn";
+import { isbnForms, isbnKey, isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import { toCsv } from "@/lib/csvExport";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { printIsbnClash, printIsbnProblem } from "@/lib/isbnReview";
@@ -148,17 +147,35 @@ async function loadTargets(list: BackfillList, ids: string[]): Promise<Map<strin
   );
 }
 
-// The catalog book (other than this row's own) that already has this ISBN.
-async function isbnOwner(
+// The title of the catalog book, other than `exceptBookId`, that has this
+// ISBN on it or on one of its copies, in whichever form (ISBN-10 or ISBN-13)
+// it was stored. Shared with the bulk edit (bulkEdit.ts, copyBulkEdit.ts).
+export async function isbnOwner(
   db: Pick<typeof prisma, "book">,
   isbn: string,
   exceptBookId: string | null,
 ): Promise<string | null> {
+  const forms = { in: isbnForms(isbn) };
   const book = await db.book.findFirst({
-    where: { AND: [bookHasIsbnWhere(isbn), ...(exceptBookId ? [{ id: { not: exceptBookId } }] : [])] },
+    where: {
+      ...(exceptBookId ? { id: { not: exceptBookId } } : {}),
+      OR: [
+        { isbn: forms },
+        { copies: { some: { isbn: forms } } },
+        { ebookCopies: { some: { isbn: forms } } },
+        { audiobookCopies: { some: { isbn: forms } } },
+      ],
+    },
     select: { title: true },
   });
   return book?.title ?? null;
+}
+
+// Locks an ISBN for the rest of the transaction, by its ISBN-13 form, so
+// every save that gives out an ISBN (this fill, the bulk edit) waits for any
+// other save of either spelling. Shared with the bulk edit.
+export async function lockIsbn(tx: Pick<typeof prisma, "$queryRaw">, isbn: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`isbn:${isbnKey(isbn)}`}))) AS lock`;
 }
 
 type SaveResult = "saved" | "gone" | "conflict" | { owner: string } | { clash: string };
@@ -168,7 +185,7 @@ type SaveResult = "saved" | "gone" | "conflict" | { owner: string } | { clash: s
 // books.
 async function saveIsbn(list: BackfillList, target: Target, isbn: string): Promise<SaveResult> {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`isbn:${isbn}`}))) AS lock`;
+    await lockIsbn(tx, isbn);
     const owner = await isbnOwner(tx, isbn, target.bookId);
     if (owner) return { owner };
     if (list === "catalog" && target.bookId) {

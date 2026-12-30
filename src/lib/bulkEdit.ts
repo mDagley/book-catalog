@@ -16,7 +16,8 @@ import { prisma } from "@/lib/prisma";
 import { bookIdsInSeries, ensureBookCategories, refreshBookCategories } from "@/lib/categories";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
 import { CATALOG_EXPORT_SELECT, toCatalogExportBook } from "@/lib/exportData";
-import { isbnForms, isbnKey } from "@/lib/isbn";
+import { isbnKey } from "@/lib/isbn";
+import { isbnOwner, lockIsbn } from "@/lib/isbnImport";
 import { printIsbnProblem } from "@/lib/isbnReview";
 import { getShelfTagVocabulary } from "@/lib/shelfTags";
 import { getTagVocabulary } from "@/lib/tags";
@@ -92,32 +93,6 @@ async function loadBooks(ids: string[]): Promise<Map<string, BulkEditBook>> {
       },
     ]),
   );
-}
-
-// The title of the catalog book, other than `exceptBookId`, that has this
-// ISBN on it or on one of its copies, in whichever form (ISBN-10 or ISBN-13)
-// it was stored.
-export async function isbnOwner(db: Pick<typeof prisma, "book">, isbn: string, exceptBookId: string): Promise<string | null> {
-  const forms = { in: isbnForms(isbn) };
-  const book = await db.book.findFirst({
-    where: {
-      id: { not: exceptBookId },
-      OR: [
-        { isbn: forms },
-        { copies: { some: { isbn: forms } } },
-        { ebookCopies: { some: { isbn: forms } } },
-        { audiobookCopies: { some: { isbn: forms } } },
-      ],
-    },
-    select: { title: true },
-  });
-  return book?.title ?? null;
-}
-
-// Locks an ISBN for the rest of the transaction, by its ISBN-13 form, so
-// saves giving its ISBN-10 and ISBN-13 spellings wait for each other.
-export async function lockIsbn(tx: Pick<typeof prisma, "$queryRaw">, isbn: string): Promise<void> {
-  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`isbn:${isbnKey(isbn)}`}))) AS lock`;
 }
 
 export function ownerMessage(owner: string): string {

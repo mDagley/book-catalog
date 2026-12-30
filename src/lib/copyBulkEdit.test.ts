@@ -151,12 +151,12 @@ describe("runCopyBulkEdit", () => {
     const text = [
       "id,book_id,title,copy,format,edition,publish_year,isbn",
       `${id},someone-else,A New Title,1 of 1,Ebook,${"x".repeat(61)},twenty,12345`,
-      `${id.slice(0, -1)}z,,,,Paperback,,,`,
+      "no-such-copy,,,,Paperback,,,",
     ].join("\n");
     const report = await runCopyBulkEdit(parse(text), { commit: false });
     expect(report.refused.map((r) => r.column).sort()).toEqual(["book_id", "title"]);
     expect(report.errors.map((e) => e.column).sort()).toEqual(["edition", "format", "isbn", "publish_year"]);
-    expect(report.notFound).toEqual([{ line: 3, id: `${id.slice(0, -1)}z` }]);
+    expect(report.notFound).toEqual([{ line: 3, id: "no-such-copy" }]);
     expect(report.changed).toEqual([]);
   });
 
