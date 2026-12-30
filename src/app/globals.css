@@ -679,6 +679,20 @@ img.decor-card-picture {
   max-width: none;
   object-fit: contain;
 }
+/* Behind a spine photo the book has no color or border of its own, so any
+   see-through bit of the photo (a rounded corner) shows the shelf, never a
+   colored band. If the photo can't load it's taken away, and the colored
+   spine with its title comes back. */
+.shelf-spine .shelf-book-face:has(> .shelf-spine-photo),
+.spine-face:has(> .spine-flat-photo) {
+  border: none;
+  background-color: transparent;
+  box-shadow: none;
+}
+.shelf-book-face:has(> .shelf-spine-photo) > .shelf-spine-title,
+.spine-face:has(> .spine-flat-photo) > .spine-title {
+  visibility: hidden;
+}
 /* A cover blurred into a wash, coloring a spine. */
 .spine-tint-img {
   position: absolute;

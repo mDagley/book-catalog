@@ -13,6 +13,15 @@ export async function register() {
     })
     .catch((error) => console.error("Trimming decor pictures failed:", error));
 
+  // Spine photos saved before uploads cut off their see-through edges keep
+  // them until cut once here, so the book's color doesn't show around them.
+  void import("@/lib/spineImages")
+    .then(({ trimSavedSpinePhotos }) => trimSavedSpinePhotos())
+    .then(({ trimmed }) => {
+      if (trimmed > 0) console.log(`Trimmed the see-through edges of ${trimmed} spine photos`);
+    })
+    .catch((error) => console.error("Trimming spine photos failed:", error));
+
   const cron = await import("node-cron");
   const { syncAbsCache } = await import("@/lib/absSync");
   const { fetchMissingTbrCovers } = await import("@/lib/tbrCovers");

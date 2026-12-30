@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { prisma } from "@/lib/prisma";
-import { deleteCoverImage, saveCoverImage } from "@/lib/coverStorage";
+import { deleteCoverImage, saveCoverImage, SAFE_COVER_FILENAME } from "@/lib/coverStorage";
 import { toCsv } from "@/lib/csvExport";
+import { visibleBox } from "@/lib/decorAssets";
 import type { Format } from "@prisma/client";
 import { copyLabel } from "@/lib/bookshelf";
 
@@ -58,10 +61,34 @@ export class SpineImageError extends Error {}
 export const SPINE_RETRY_REASON = "the book changed while saving; try again";
 export const SPINE_TOOLS_MISSING_REASON = "the picture tools aren't available on the server";
 
-// The photo turned upright (by its camera's orientation tag), turned a
-// quarter clockwise when it's wider than tall (a spine photographed lying
-// down, title reading left to right), shrunk to SPINE_HEIGHT and saved as
-// WebP, with its width over its height.
+// A spine cut out of its background often comes with clear space around
+// it, or clear rounded corners. The book on the shelf takes the photo's
+// shape, so that space showed as bands of the book's placeholder color above
+// and below the photo (issue #173 follow-up). It's cut off the way decor
+// pictures' margins are (visibleBox, issue #130).
+// The picture cut to inside its see-through edges, or as it was when it has
+// none (a JPEG never does).
+async function trimClearEdges(
+  sharp: typeof import("sharp"),
+  picture: Buffer,
+): Promise<{ data: Buffer; width: number; height: number }> {
+  const image = sharp(picture);
+  const meta = await image.metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  if (!meta.hasAlpha || !width || !height) return { data: picture, width, height };
+  const alpha = await sharp(picture).extractChannel("alpha").raw().toBuffer();
+  const box = visibleBox(new Uint8Array(alpha.buffer, alpha.byteOffset, alpha.length), width, height);
+  if (!box || (box.width === width && box.height === height)) return { data: picture, width, height };
+  // Held as a lossless PNG until it's saved, so it isn't softened twice.
+  const data = await sharp(picture).extract(box).png().toBuffer();
+  return { data, width: box.width, height: box.height };
+}
+
+// The photo turned upright (by its camera's orientation tag), cut to inside
+// any see-through edges, turned a quarter clockwise when it's wider than
+// tall (a spine photographed lying down, title reading left to right),
+// shrunk to SPINE_HEIGHT and saved as WebP, with its width over its height.
 export async function prepareSpineImage(bytes: Uint8Array): Promise<{ data: Buffer; aspect: number }> {
   let sharp: typeof import("sharp");
   try {
@@ -79,6 +106,7 @@ export async function prepareSpineImage(bytes: Uint8Array): Promise<{ data: Buff
   } catch {
     throw new SpineImageError("not a picture that can be read");
   }
+  ({ data: upright, width, height } = await trimClearEdges(sharp, upright));
   const lyingDown = width > height;
   const image = sharp(upright).rotate(lyingDown ? 90 : 0);
   const tall = lyingDown ? width : height;
@@ -193,6 +221,72 @@ async function setSpineImage(on: SpineTarget, filename: string, aspect: number):
     if (count === 1) return before;
   }
   return undefined;
+}
+
+// Cuts every saved spine photo, a book's or a print copy's, to inside its
+// see-through edges, for photos saved before uploads did that (issue #173
+// follow-up). A photo with no clear edge is left as it is, so running this
+// again changes nothing. Each new photo only lands over the photo read (one
+// replaced in between stays).
+const UPLOADS_DIR = process.env.UPLOADS_DIR ?? "./uploads";
+
+export async function trimSavedSpinePhotos(): Promise<{ checked: number; trimmed: number }> {
+  let sharp: typeof import("sharp");
+  try {
+    sharp = (await import("sharp")).default;
+  } catch {
+    throw new SpineImageError(SPINE_TOOLS_MISSING_REASON);
+  }
+  const [books, copies] = await Promise.all([
+    prisma.book.findMany({ where: { spineImagePath: { not: null } }, select: { id: true, spineImagePath: true } }),
+    prisma.physicalCopy.findMany({ where: { spineImagePath: { not: null } }, select: { id: true, spineImagePath: true } }),
+  ]);
+  const photos: { on: SpineTarget; file: string }[] = [
+    ...books.map((b) => ({ on: { kind: "book" as const, id: b.id }, file: b.spineImagePath! })),
+    ...copies.map((c) => ({ on: { kind: "copy" as const, id: c.id }, file: c.spineImagePath! })),
+  ];
+  const result = { checked: 0, trimmed: 0 };
+  for (const { on, file } of photos) {
+    if (!SAFE_COVER_FILENAME.test(file)) continue;
+    let bytes: Buffer;
+    try {
+      bytes = await readFile(path.join(UPLOADS_DIR, file));
+    } catch {
+      continue;
+    }
+    result.checked++;
+    let cut: { data: Buffer; width: number; height: number };
+    let original: { width: number; height: number };
+    try {
+      const meta = await sharp(bytes).metadata();
+      original = { width: meta.width ?? 0, height: meta.height ?? 0 };
+      cut = await trimClearEdges(sharp, bytes);
+    } catch {
+      continue;
+    }
+    if (cut.width === original.width && cut.height === original.height) continue;
+    // Stood up like an upload, in case what's left is wider than tall.
+    const out = await sharp(cut.data)
+      .rotate(cut.width > cut.height ? 90 : 0)
+      .webp({ quality: 90 })
+      .toBuffer({ resolveWithObject: true });
+    const filename = await saveCoverImage(`data:image/webp;base64,${out.data.toString("base64")}`);
+    const count = await writeSpine(on, file, {
+      spineImagePath: filename,
+      spineAspect: out.info.width / out.info.height,
+    }).catch(async (e) => {
+      await deleteCoverImage(filename).catch(() => {});
+      throw e;
+    });
+    if (count === 0) {
+      await deleteCoverImage(filename).catch(() => {});
+      continue;
+    }
+    // The old file stays, so a page drawn just before the swap (this runs at
+    // startup while pages are served) can still load it, as with decor.
+    result.trimmed++;
+  }
+  return result;
 }
 
 // Takes a book's (or a copy's) photo off, only if it's still the one read
