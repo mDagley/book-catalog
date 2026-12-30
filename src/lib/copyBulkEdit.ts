@@ -17,7 +17,7 @@
 
 import type { Format } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { isbnOwner, ownerMessage, type BulkEditReport } from "@/lib/bulkEdit";
+import { isbnOwner, lockIsbn, ownerMessage, type BulkEditReport } from "@/lib/bulkEdit";
 import {
   EMPTY_LABEL,
   isClear,
@@ -251,7 +251,7 @@ async function saveCopy(copy: CopyExportRow, changes: readonly CopyChange[]): Pr
   try {
     await prisma.$transaction(async (tx) => {
       if (isbn) {
-        await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`isbn:${isbn}`}))) AS lock`;
+        await lockIsbn(tx, isbn);
         const owner = await isbnOwner(tx, isbn, copy.bookId);
         if (owner) throw new IsbnRefused(ownerMessage(owner));
         const clash = await printIsbnProblem(copy.bookId, isbn, tx);
@@ -311,6 +311,13 @@ export async function runCopyBulkEdit(parsed: ParsedCopyBulkEdit, options: { com
   // book's. Two copies of one book may share it (two copies of one edition).
   const isbnInFile = new Map<string, { line: number; bookId: string }>();
   let refreshDuplicates = false;
+  const pending: {
+    row: (typeof candidates)[number];
+    copy: CopyExportRow;
+    title: string;
+    changes: CopyChange[];
+    cell: (p: { column: string; message: string }) => BulkEditReport["errors"][number];
+  }[] = [];
 
   for (const row of candidates) {
     const copy = byId.get(row.id);
@@ -354,6 +361,14 @@ export async function runCopyBulkEdit(parsed: ParsedCopyBulkEdit, options: { com
       if (errors.length === 0 && plan.refused.length === 0) report.unchanged++;
       continue;
     }
+    pending.push({ row, copy, title, changes, cell });
+  }
+
+  // Every row is checked against the copies as they were read before any is
+  // saved, so Apply saves exactly what Preview showed: a row that Preview
+  // refused (an ISBN still on another book) stays refused even when an
+  // earlier row in the file frees it.
+  for (const { row, copy, title, changes, cell } of pending) {
     if (options.commit) {
       const result = await saveCopy(copy, changes);
       if (result === "gone") {

@@ -15,9 +15,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { bookIdsInSeries, ensureBookCategories, refreshBookCategories } from "@/lib/categories";
 import { refreshDuplicateGroupsCache } from "@/lib/duplicates";
-import { bookHasIsbnWhere } from "@/lib/editions";
 import { CATALOG_EXPORT_SELECT, toCatalogExportBook } from "@/lib/exportData";
-import { isbnKey } from "@/lib/isbn";
+import { isbnForms, isbnKey } from "@/lib/isbn";
 import { printIsbnProblem } from "@/lib/isbnReview";
 import { getShelfTagVocabulary } from "@/lib/shelfTags";
 import { getTagVocabulary } from "@/lib/tags";
@@ -96,13 +95,29 @@ async function loadBooks(ids: string[]): Promise<Map<string, BulkEditBook>> {
 }
 
 // The title of the catalog book, other than `exceptBookId`, that has this
-// ISBN on it or on one of its copies.
+// ISBN on it or on one of its copies, in whichever form (ISBN-10 or ISBN-13)
+// it was stored.
 export async function isbnOwner(db: Pick<typeof prisma, "book">, isbn: string, exceptBookId: string): Promise<string | null> {
+  const forms = { in: isbnForms(isbn) };
   const book = await db.book.findFirst({
-    where: { AND: [bookHasIsbnWhere(isbn), { id: { not: exceptBookId } }] },
+    where: {
+      id: { not: exceptBookId },
+      OR: [
+        { isbn: forms },
+        { copies: { some: { isbn: forms } } },
+        { ebookCopies: { some: { isbn: forms } } },
+        { audiobookCopies: { some: { isbn: forms } } },
+      ],
+    },
     select: { title: true },
   });
   return book?.title ?? null;
+}
+
+// Locks an ISBN for the rest of the transaction, by its ISBN-13 form, so
+// saves giving its ISBN-10 and ISBN-13 spellings wait for each other.
+export async function lockIsbn(tx: Pick<typeof prisma, "$queryRaw">, isbn: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`isbn:${isbnKey(isbn)}`}))) AS lock`;
 }
 
 export function ownerMessage(owner: string): string {
@@ -213,10 +228,8 @@ class IsbnRefused extends Error {
 async function saveBook(bookId: string, changes: readonly BulkEditChange[]): Promise<"saved" | "gone" | "conflict" | CellProblem> {
   try {
     await prisma.$transaction(async (tx) => {
-      const isbns = newIsbns(changes).sort((a, b) => a.isbn.localeCompare(b.isbn));
-      for (const { isbn } of isbns) {
-        await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`isbn:${isbn}`}))) AS lock`;
-      }
+      const isbns = newIsbns(changes).sort((a, b) => isbnKey(a.isbn).localeCompare(isbnKey(b.isbn)));
+      for (const { isbn } of isbns) await lockIsbn(tx, isbn);
       for (const { column, isbn } of isbns) {
         const owner = await isbnOwner(tx, isbn, bookId);
         if (owner) throw new IsbnRefused(column, ownerMessage(owner));
@@ -300,6 +313,12 @@ export async function runBulkEdit(parsed: ParsedBulkEdit, options: { commit: boo
   let refreshDuplicates = false;
   const refreshCategoriesFor: string[] = [];
   const leftSeries: string[] = [];
+  const pending: {
+    row: (typeof candidates)[number];
+    book: BulkEditBook;
+    changes: BulkEditChange[];
+    cellReport: (p: CellProblem) => BulkEditCellReport;
+  }[] = [];
 
   for (const row of candidates) {
     const book = books.get(row.id);
@@ -339,36 +358,46 @@ export async function runBulkEdit(parsed: ParsedBulkEdit, options: { commit: boo
       continue;
     }
 
-    if (options.commit) {
-      const result = await saveBook(book.id, changes);
-      if (result === "gone") {
-        report.notFound.push({ line: row.line, id: row.id });
-        continue;
+    pending.push({ row, book, changes, cellReport });
+  }
+
+  // Every row is checked against the catalog as it was read before any is
+  // saved, so Apply saves exactly what Preview showed: a row that Preview
+  // refused (an ISBN still on another book) stays refused even when an
+  // earlier row in the file frees it.
+  for (const { row, book, changes, cellReport } of pending) {
+    if (!options.commit) {
+      report.changed.push({ line: row.line, id: book.id, title: book.title, changes: changes.map(showChange) });
+      continue;
+    }
+    const result = await saveBook(book.id, changes);
+    if (result === "gone") {
+      report.notFound.push({ line: row.line, id: row.id });
+      continue;
+    }
+    if (result === "conflict") {
+      report.changedMeanwhile.push({ line: row.line, id: row.id, title: book.title });
+      continue;
+    }
+    if (typeof result === "object") {
+      report.errors.push(cellReport(result));
+      continue;
+    }
+    for (const c of changes) {
+      if (c.field === "title") newTitles.push(c.after);
+      if (c.field === "title" || c.field === "author" || c.field === "isbn" || c.field === "print_isbns") {
+        refreshDuplicates = true;
       }
-      if (result === "conflict") {
-        report.changedMeanwhile.push({ line: row.line, id: row.id, title: book.title });
-        continue;
+      // Any category change too: a hand-set Young Adult gets the category
+      // inside Young Adult worked out, and any other drops it.
+      if (c.field === "genre" || c.field === "themes" || c.field === "category") {
+        refreshCategoriesFor.push(book.id);
       }
-      if (typeof result === "object") {
-        report.errors.push(cellReport(result));
-        continue;
-      }
-      for (const c of changes) {
-        if (c.field === "title") newTitles.push(c.after);
-        if (c.field === "title" || c.field === "author" || c.field === "isbn" || c.field === "print_isbns") {
-          refreshDuplicates = true;
-        }
-        // Any category change too: a hand-set Young Adult gets the category
-        // inside Young Adult worked out, and any other drops it.
-        if (c.field === "genre" || c.field === "themes" || c.field === "category") {
-          refreshCategoriesFor.push(book.id);
-        }
-        // A series goes to one category, so the book and the series it
-        // left are worked out again.
-        if (c.field === "series") {
-          refreshCategoriesFor.push(book.id);
-          if (c.before) leftSeries.push(c.before);
-        }
+      // A series goes to one category, so the book and the series it
+      // left are worked out again.
+      if (c.field === "series") {
+        refreshCategoriesFor.push(book.id);
+        if (c.before) leftSeries.push(c.before);
       }
     }
     report.changed.push({ line: row.line, id: book.id, title: book.title, changes: changes.map(showChange) });

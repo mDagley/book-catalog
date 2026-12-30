@@ -232,6 +232,24 @@ describe("runBulkEdit", () => {
     expect(second.errors).toEqual([expect.objectContaining({ line: 3, message: "Same ISBN as line 2, a different book." })]);
   });
 
+  it("finds an ISBN on another book in either form, and saves on Apply only what Preview showed", async () => {
+    await makeBook("Ten Owner", {}, ["1508211450"]);
+    const giver = await makeBook("Giver", { isbn: "9780765326355" }, [null]);
+    const taker = await makeBook("Taker", {}, [null]);
+    const parsed = parse(`id,isbn\n${taker.id},9781508211457\n${giver.id},(clear)\n${taker.id.slice(0, -1)}z,\n`);
+    const first = await runBulkEdit(parsed, { commit: false });
+    expect(first.errors).toEqual([expect.objectContaining({ message: expect.stringMatching(/already on "Test Bulk Edit Ten Owner"/) })]);
+
+    const moving = parse(`id,isbn\n${giver.id},(clear)\n${taker.id},9780765326355\n`);
+    const preview = await runBulkEdit(moving, { commit: false });
+    const applied = await runBulkEdit(moving, { commit: true });
+    for (const report of [preview, applied]) {
+      expect(report.changed.map((c) => c.id)).toEqual([giver.id]);
+      expect(report.errors).toEqual([expect.objectContaining({ line: 3 })]);
+    }
+    expect((await prisma.book.findUniqueOrThrow({ where: { id: taker.id } })).isbn).toBeNull();
+  });
+
   it("changes a print ISBN only when the book has one print copy, and never to its audiobook's", async () => {
     const two = await makeBook("Two Copies", {}, [null, null]);
     const audio = await makeBook("Audio Isbn", {
