@@ -1144,8 +1144,9 @@ export function assignBookends(
   random: () => number,
 ): Map<number, SectionBookends> {
   const assigned = new Map<number, SectionBookends>();
+  const runs = sections.map((_, index) => sectionBookendRun(sections, index));
   const eligible = sections.flatMap((section, index) =>
-    section.books.length >= MIN_BOOKEND_SECTION ? [index] : [],
+    section.books.length >= MIN_BOOKEND_SECTION && runs[index] > 0 ? [index] : [],
   );
   if (eligible.length === 0 || sets.length === 0) return assigned;
   const tagsOf = new Map(eligible.map((index) => [index, sectionTags(sections[index], sort)]));
@@ -1156,7 +1157,7 @@ export function assignBookends(
     const ties = tiesOf.get(set);
     if (ties) {
       const books = sections[index].books;
-      return books.slice(0, bookendRunLength(books)).some((book) => tiedToBook(ties, book));
+      return books.slice(0, runs[index]).some((book) => tiedToBook(ties, book));
     }
     return set.tags.some((tag) => decorTagMatches(tag, tagsOf.get(index) ?? new Set<string>()));
   };
@@ -1337,18 +1338,57 @@ function decorLook(decor: ShelfDecor): string {
 // stands on either side of it instead of rows apart.
 export const MAX_BOOKEND_RUN = 5;
 
+// A series that runs past MAX_BOOKEND_RUN books near a section's start is
+// held up whole, up to this many books, rather than parted by a bookend
+// (issue #171).
+export const MAX_BOOKEND_SERIES_RUN = 10;
+
 // How many of a section's first books its bookends hold up: the whole
 // section when it is short, otherwise MIN_BOOKEND_SECTION to MAX_BOOKEND_RUN
 // books, ending where one author or series gives way to the next when it
-// can, so a series isn't split by a bookend.
-export function bookendRunLength(books: readonly ShelfBook[]): number {
-  if (books.length <= MAX_BOOKEND_RUN) return books.length;
+// can. A bookend never stands between two books of one series (issue
+// #171): when no end in that reach keeps every series whole, the run
+// takes in the whole series it would part, up to MAX_BOOKEND_SERIES_RUN
+// books, or else stops at two books or more before it. 0 when neither
+// works: the section gets no bookends. after is the book right after the
+// section, if any: a series running on into the next section counts as
+// parted at the section's end too.
+export function bookendRunLength(books: readonly ShelfBook[], after?: ShelfBook): number {
+  const next = (length: number) => (length < books.length ? books[length] : after);
+  // Whether the run can end after this many books without parting a series.
+  const clean = (length: number) => {
+    const following = next(length);
+    return following === undefined || !sameSeries(books[length - 1], following);
+  };
+  if (books.length <= MAX_BOOKEND_RUN) return clean(books.length) ? books.length : 0;
   const group = (b: ShelfBook) =>
     `${authorSortKey(b.author)}|${b.seriesName?.trim() ? seriesKey(b.seriesName) : ""}|${editionKey(b.edition)}`;
   for (let length = MAX_BOOKEND_RUN; length >= MIN_BOOKEND_SECTION; length--) {
-    if (group(books[length - 1]) !== group(books[length])) return length;
+    if (group(books[length - 1]) !== group(books[length]) && clean(length)) return length;
   }
-  return MAX_BOOKEND_RUN;
+  for (let length = MAX_BOOKEND_RUN; length >= MIN_BOOKEND_SECTION; length--) {
+    if (clean(length)) return length;
+  }
+  const longest = Math.min(books.length, MAX_BOOKEND_SERIES_RUN);
+  for (let length = MAX_BOOKEND_RUN + 1; length <= longest; length++) {
+    if (clean(length)) return length;
+  }
+  for (let length = MIN_BOOKEND_SECTION - 1; length >= 2; length--) {
+    if (clean(length)) return length;
+  }
+  return 0;
+}
+
+// Bookends for one section of the page: how many of its first books they
+// hold up (see bookendRunLength), with the sections around it, or 0 when
+// a bookend would part a series. A left bookend stands before the
+// section's first book, so a series running on from the section before
+// takes it out too.
+export function sectionBookendRun(sections: readonly ShelfSection<ShelfBook>[], index: number): number {
+  const books = sections[index].books;
+  const before = sections[index - 1]?.books.at(-1);
+  if (before !== undefined && books.length > 0 && sameSeries(before, books[0])) return 0;
+  return bookendRunLength(books, sections[index + 1]?.books[0]);
 }
 
 // The book at each end of a standing book or a flat stack.
@@ -1418,7 +1458,7 @@ export function layOutShelf<T extends ShelfBook>(
     let rest: readonly T[] = section.books;
     if (ends) {
       const run = `run-${index}`;
-      const length = bookendRunLength(section.books);
+      const length = sectionBookendRun(sections, index);
       if (ends.left) {
         items.push({ kind: "decor", key: `bookend-${index}-left`, decor: ends.left, bookend: "left", run });
       }

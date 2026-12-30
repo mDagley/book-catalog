@@ -397,7 +397,10 @@ export default function HelpPage() {
           at all on a page without them. The same piece never shows on nearby rows: it comes back
           only after about half a page, even when it was uploaded twice under one name. Bookends are the exception: a piece tagged bookend (or with bookend in its
           name) never goes into a gap. It holds up a short run of 3 to 5 books at the start of a
-          section of 3 or more books, right against the books, and the run and its bookends stay
+          section of 3 or more books, right against the books. A bookend never stands between two
+          books of one series: when a series runs past those first books, the bookends hold up the
+          whole series (up to 10 books), or else just the books before it, or that section gets
+          no bookends. The run and its bookends stay
           together on one row when they fit; if moving the whole run to the next row would leave a big gap, the run carries on across the rows instead. Either way a left bookend always has books to its right and a right bookend books to its left, never alone at a row&apos;s end. When a left bookend has no right bookend on its row, it and the books after it stand at the far right of the row, so the empty space is beside the bookend; a right bookend with no left one on its row keeps its books at the far left, with the space after it. When a whole bookend set starts its row with just one book after it, that book moves on to the next row and the set stands centered. When wrapping leaves a row at least 48 pixels short of the shelf&apos;s side, a spare decor piece that fits the gap fills it: one tied to that row&apos;s books first, then one themed for them, then a general one, never stretched, never a bookend, never inside a run held up by bookends and never near another copy of itself. If nothing fits, the gap stays. Decor never goes between two books of the same series. A piece with left or right in its name or tags (&quot;Hand bookend
           left&quot; and &quot;Hand bookend right&quot;, or the tags bookend-left and bookend-right)
           stands at that end, and a left and right piece with the same name pair up around one
