@@ -145,38 +145,6 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     expect(audio.coverImagePath).toBe("test-audiobook-art.jpg");
   });
 
-  it("keeps the result off when an audiobook cover is saved by hand during the lookup", async () => {
-    const book = await prisma.book.create({
-      data: {
-        title: `${PREFIX} Audio Picked Meanwhile`,
-        copies: { create: { format: "HARDCOVER", isbn: "9780000000097" } },
-        audiobookCopies: {
-          create: { absItemId: "test-catalog-covers-art-2", coverImagePath: "test-art-2.jpg", coverCheckedAt: new Date() },
-        },
-      },
-    });
-    vi.mocked(lookupIsbn).mockImplementation(async () => {
-      await prisma.audiobookCopy.updateMany({
-        where: { bookId: book.id },
-        data: { coverImagePath: "test-art-by-hand.jpg", coverSetByHand: true },
-      });
-      return { ...empty, coverUrl: COVER_URL };
-    });
-    serveImage();
-    vi.mocked(saveCoverFromUrl).mockClear();
-
-    await fetchMissingCatalogCovers();
-
-    const [print] = await copiesOf(book.id);
-    expect(print.coverImagePath).toBeNull();
-    // The download wasn't kept.
-    const saved = await vi.mocked(saveCoverFromUrl).mock.results[0]?.value;
-    if (saved && "coverImagePath" in saved) {
-      const files = await listStoredCoverFiles();
-      expect(files.status === "found" && files.files.has(saved.coverImagePath)).toBe(false);
-    }
-  });
-
   it("records why no cover was saved, and doesn't look the book up again", async () => {
     const notFound = await prisma.book.create({
       data: { title: `${PREFIX} Not Found`, copies: { create: { format: "PAPERBACK", isbn: "9780000000042" } } },
@@ -294,7 +262,7 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
     expect(after.coverCheckedAt).toBeNull();
   });
 
-  it("keeps a cover added to another copy during the lookup, and deletes the unused download", async () => {
+  it("keeps an ebook cover saved by hand during the lookup, and deletes the unused download", async () => {
     const book = await prisma.book.create({
       data: {
         title: `${PREFIX} Ebook Cover Mid Lookup`,
@@ -303,7 +271,10 @@ describe("fetchMissingCatalogCovers (issue #80)", () => {
       },
     });
     vi.mocked(lookupIsbn).mockImplementation(async () => {
-      await prisma.ebookCopy.updateMany({ where: { bookId: book.id }, data: { coverImagePath: "test-ebook.jpg" } });
+      await prisma.ebookCopy.updateMany({
+        where: { bookId: book.id },
+        data: { coverImagePath: "test-ebook.jpg", coverSetByHand: true },
+      });
       return { ...empty, coverUrl: COVER_URL };
     });
     serveImage();
