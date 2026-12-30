@@ -13,6 +13,9 @@ vi.mock("node-cron", () => ({
 // ran concurrently instead of sequentially, a longer-delayed earlier call
 // could finish after a shorter-delayed later one, and `order` would come
 // out of sequence.
+vi.mock("@/lib/spineImages", () => ({
+  trimSavedSpinePhotos: vi.fn(async () => ({ checked: 0, trimmed: 0 })),
+}));
 vi.mock("@/lib/absSync", () => ({
   syncAbsCache: vi.fn(async () => {
     await new Promise((r) => setTimeout(r, 15));

@@ -12,7 +12,9 @@ import {
   spineFileBookId,
   spineFileIdCandidates,
   spineListCsv,
+  trimSavedSpinePhotos,
 } from "@/lib/spineImages";
+import { saveCoverImage } from "@/lib/coverStorage";
 import { parseSpinesNotice, spinesPageHref } from "@/lib/spinesPage";
 import { POST } from "@/app/api/spines/route";
 import { deleteCopyData } from "@/lib/copies";
@@ -25,6 +27,24 @@ const TITLE_PREFIX = "Test Spine Photos";
 async function picture(width: number, height: number): Promise<Uint8Array<ArrayBuffer>> {
   const data = await sharp({ create: { width, height, channels: 3, background: { r: 120, g: 30, b: 60 } } })
     .jpeg()
+    .toBuffer();
+  return new Uint8Array(data);
+}
+
+// A spine cut out of its background: an opaque spine with clear space
+// around it (left, top, right, bottom).
+async function cutOut(
+  width: number,
+  height: number,
+  margin: [number, number, number, number],
+): Promise<Uint8Array<ArrayBuffer>> {
+  const [left, top, right, bottom] = margin;
+  const spine = await sharp({ create: { width, height, channels: 4, background: { r: 200, g: 40, b: 40, alpha: 1 } } })
+    .png()
+    .toBuffer();
+  const data = await sharp(spine)
+    .extend({ left, top, right, bottom, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .png()
     .toBuffer();
   return new Uint8Array(data);
 }
@@ -76,6 +96,14 @@ describe("preparing a spine photo", () => {
   it("stands up a spine photographed lying down", async () => {
     const { aspect } = await prepareSpineImage(await picture(800, 100));
     expect(aspect).toBeCloseTo(0.125, 2);
+  });
+
+  it("cuts off clear space around a cut-out spine, so the book takes the spine's own shape (issue #173)", async () => {
+    // A 70 x 900 spine with 60 clear pixels above and below and 10 at each side.
+    const { data, aspect } = await prepareSpineImage(await cutOut(70, 900, [10, 60, 10, 60]));
+    expect(aspect).toBeCloseTo(70 / 900, 2);
+    const meta = await sharp(data).metadata();
+    expect(meta.height).toBe(900);
   });
 
   it("refuses something that isn't a picture", async () => {
@@ -177,6 +205,28 @@ describe("uploading spine photos", () => {
       tooBig: false,
       why: [`${book.id}-2.jpg: not a picture that can be read`],
     });
+  });
+});
+
+describe("trimming saved spine photos", () => {
+  it("cuts the clear edges off photos saved before uploads did, once", async () => {
+    const book = await prisma.book.create({ data: { title: `${TITLE_PREFIX} Wild Seed` } });
+    const before = await saveCoverImage(
+      `data:image/png;base64,${Buffer.from(await cutOut(80, 800, [8, 50, 8, 50])).toString("base64")}`,
+    );
+    await prisma.book.update({ where: { id: book.id }, data: { spineImagePath: before, spineAspect: 96 / 900 } });
+    const first = await trimSavedSpinePhotos();
+    expect(first.trimmed).toBeGreaterThanOrEqual(1);
+    const after = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(after.spineImagePath).not.toBe(before);
+    expect(after.spineAspect).toBeCloseTo(80 / 800, 2);
+    expect(await exists(before)).toBe(false);
+    const meta = await sharp(path.join(uploadsDir, after.spineImagePath!)).metadata();
+    expect([meta.width, meta.height]).toEqual([80, 800]);
+    // A photo with no clear edge left is kept as it is.
+    await trimSavedSpinePhotos();
+    const again = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(again.spineImagePath).toBe(after.spineImagePath);
   });
 });
 
