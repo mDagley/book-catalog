@@ -667,6 +667,9 @@ img.decor-card-picture {
 }
 .shelf-spine-title-m { font-size: calc(var(--book-h) * 0.075); }
 .shelf-spine-title-s { font-size: calc(var(--book-h) * 0.06); }
+/* A spine photo fills its book, which is sized to the photo's own shape, so
+   the whole photo shows. contain, not cover: if a saved shape is ever off,
+   the photo shrinks to fit rather than losing its edges (issue #173). */
 .shelf-spine-photo {
   position: absolute;
   inset: 0;
@@ -674,7 +677,7 @@ img.decor-card-picture {
   height: 100%;
   width: 100%;
   max-width: none;
-  object-fit: cover;
+  object-fit: contain;
 }
 /* A cover blurred into a wash, coloring a spine. */
 .spine-tint-img {
@@ -823,7 +826,7 @@ img.decor-card-picture {
   height: calc(var(--book-h) * 0.92);
   width: var(--flat-t);
   max-width: none;
-  object-fit: cover;
+  object-fit: contain;
   transform: translate(-50%, -50%) rotate(-90deg);
 }
 .spine.spine-flat .spine-ribbon {
