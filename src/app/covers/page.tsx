@@ -1,9 +1,40 @@
 import Link from "next/link";
-import { getCoverReport, type CoverListReport } from "@/lib/coverReport";
+import { getCoverReport, type CoverCause, type CoverListReport } from "@/lib/coverReport";
 import { StatTile } from "@/components/StatTile";
 import { TicketCard } from "@/components/ui/TicketCard";
 
 export const dynamic = "force-dynamic";
+
+function CauseList({ causes }: { causes: CoverCause[] }) {
+  return (
+    <ul className="mt-3 space-y-3">
+      {causes.map((cause) => (
+        <li key={cause.key}>
+          <TicketCard as="div" className="p-3">
+            <p className="font-semibold text-foreground-strong">
+              {cause.count.toLocaleString()} · {cause.label}
+            </p>
+            <ul className="mt-1 space-y-0.5 text-sm">
+              {cause.examples.map((ex) => (
+                <li key={ex.id}>
+                  <Link href={ex.href} className="text-link underline">
+                    {ex.title}
+                  </Link>
+                  {ex.author && <span className="text-foreground-muted"> by {ex.author}</span>}
+                </li>
+              ))}
+              {cause.count > cause.examples.length && (
+                <li className="text-foreground-muted">
+                  and {(cause.count - cause.examples.length).toLocaleString()} more
+                </li>
+              )}
+            </ul>
+          </TicketCard>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function CoverList({ title, report, unit }: { title: string; report: CoverListReport; unit: string }) {
   const causes = report.causes.filter((c) => c.count > 0);
@@ -19,32 +50,7 @@ function CoverList({ title, report, unit }: { title: string; report: CoverListRe
       {causes.length === 0 ? (
         <p className="mt-3 text-sm text-foreground-muted">Every one has a cover.</p>
       ) : (
-        <ul className="mt-3 space-y-3">
-          {causes.map((cause) => (
-            <li key={cause.key}>
-              <TicketCard as="div" className="p-3">
-                <p className="font-semibold text-foreground-strong">
-                  {cause.count.toLocaleString()} · {cause.label}
-                </p>
-                <ul className="mt-1 space-y-0.5 text-sm">
-                  {cause.examples.map((ex) => (
-                    <li key={ex.id}>
-                      <Link href={ex.href} className="text-link underline">
-                        {ex.title}
-                      </Link>
-                      {ex.author && <span className="text-foreground-muted"> by {ex.author}</span>}
-                    </li>
-                  ))}
-                  {cause.count > cause.examples.length && (
-                    <li className="text-foreground-muted">
-                      and {(cause.count - cause.examples.length).toLocaleString()} more
-                    </li>
-                  )}
-                </ul>
-              </TicketCard>
-            </li>
-          ))}
-        </ul>
+        <CauseList causes={causes} />
       )}
     </section>
   );
@@ -64,7 +70,7 @@ export default async function CoversPage() {
       <p className="mb-4 text-sm text-foreground-muted">
         Counts only. Nothing on this page itself looks up or changes a cover. Every 30 minutes the app
         looks up covers on Open Library for up to 25 to-buy books and up to 25 catalog books that
-        have an ISBN and no cover.{" "}
+        have a print ISBN and no print cover.{" "}
         {report.uploadsFolder === "found"
           ? `The uploads folder holds ${report.storedFiles.toLocaleString()} cover files.`
           : report.uploadsFolder === "missing"
@@ -90,6 +96,26 @@ export default async function CoversPage() {
         </ul>
       </TicketCard>
       <CoverList title="Catalog" report={report.catalog} unit="Books" />
+      <section className="mb-6">
+        <h2 className="section-title mb-1 font-display text-lg font-semibold text-foreground-strong">
+          Print books showing audiobook art
+        </h2>
+        <p className="mb-2 text-sm text-foreground-muted">
+          These books have a print copy but no print cover yet, so they show the ebook or audiobook
+          cover from Audiobookshelf. Each shows its print cover once one is found. Covers you saved by
+          hand aren&apos;t counted here.
+        </p>
+        {report.printShowingArt.total === 0 ? (
+          <p className="text-sm text-foreground-muted">None. Every print book shows a print cover.</p>
+        ) : (
+          <>
+            <p className="font-semibold text-foreground-strong">
+              {report.printShowingArt.total.toLocaleString()} books
+            </p>
+            <CauseList causes={report.printShowingArt.causes.filter((c) => c.count > 0)} />
+          </>
+        )}
+      </section>
       <CoverList title="To-buy list" report={report.toBuy} unit="Not yet owned" />
       <section className="mb-6">
         <h2 className="section-title mb-1 font-display text-lg font-semibold text-foreground-strong">

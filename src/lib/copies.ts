@@ -124,7 +124,9 @@ export async function updateCopyData(
   // cover lookup (catalogCovers.ts) saved between that read and this update.
   const data = {
     ...parsed,
-    ...(input.selectedCoverDataUrl || removing ? { coverImagePath: coverResult.coverImagePath } : {}),
+    ...(input.selectedCoverDataUrl || removing
+      ? { coverImagePath: coverResult.coverImagePath, coverSetByHand: coverResult.coverImagePath !== null }
+      : {}),
     ...(isbn !== undefined ? { isbn } : {}),
     ...(edition !== undefined ? { edition } : {}),
   };

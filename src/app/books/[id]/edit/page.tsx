@@ -176,7 +176,9 @@ export default async function EditBookPage({
               <p className="text-xs text-foreground-muted">
                 {front.coverImagePath
                   ? `The cover this book shows everywhere. It's saved on ${front.label}.`
-                  : `This book has no cover yet. A cover saved here goes on ${front.label}.`}{" "}
+                  : front.standInLabel
+                    ? `This book has no print cover yet, so it shows the cover from Audiobookshelf on ${front.standInLabel} until the print cover is found. A cover saved here goes on ${front.label} and shows in its place.`
+                    : `This book has no cover yet. A cover saved here goes on ${front.label}.`}{" "}
                 Replace it, or remove it if it belongs to another book. Removing it doesn&apos;t bring
                 the same cover back on its own later; another copy&apos;s cover shows instead if it has one.
               </p>

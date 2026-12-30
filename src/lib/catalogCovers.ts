@@ -4,6 +4,11 @@ import { lookupIsbn } from "@/lib/isbnLookup";
 import { saveCoverFromUrl } from "@/lib/books";
 import { isbnKey, isValidIsbn, normalizeIsbn } from "@/lib/isbn";
 import type { TbrCoverFailureReason } from "@/lib/tbrCovers";
+import {
+  ensureHandPickedCoversMarked,
+  HAND_PICKED_DIGITAL_COVER_COUNT,
+  NO_HAND_PICKED_DIGITAL_COVER,
+} from "@/lib/coverHand";
 
 // Per-run cap, same as the to-buy lookup: a backlog of a few hundred books
 // fills in over several 30-minute cron runs instead of one long burst
@@ -65,11 +70,14 @@ export const OTHER_FORMAT_ISBNS_SELECT = {
 const noCover = { coverImagePath: { not: null } };
 const copyOrder = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
-// Looks up an Open Library cover, by ISBN, for catalog books that show no
-// cover at all and have at least one print copy (issue #80). It only fills
-// an empty field: a book with a cover on any copy, print, ebook or
-// audiobook, is never looked at, and a cover is saved only onto a print
-// copy whose cover is still empty.
+// Looks up an Open Library cover, by ISBN, for catalog books that have at
+// least one print copy and no print cover (issue #80). A cover from
+// Audiobookshelf on an ebook or audiobook copy doesn't stop it: that art is
+// square audiobook art, and the print cover shows in front of it once saved
+// (issue #176). It only fills an empty field: a book with a cover on any
+// print copy is never looked at, nor one whose ebook or audiobook cover the
+// owner saved by hand (see coverHand.ts), and a cover is saved only onto a
+// print copy whose cover is still empty.
 //
 // The cover goes on the book's oldest print copy (oldest by createdAt, then
 // id), the same copy the Repeated Copies cleanup keeps, so a looked-up cover
@@ -84,14 +92,16 @@ export async function fetchMissingCatalogCovers(
 ): Promise<void> {
   const stopAt = Math.min(deadline, Date.now() + CATALOG_COVER_TIME_BUDGET_MS) - ONE_LOOKUP_MS;
   if (Date.now() > stopAt) return;
+  // Hand-picked ebook and audiobook covers from before they were marked are
+  // found first, so no lookup hides one.
+  await ensureHandPickedCoversMarked();
   // Every candidate is read (ids and ISBNs only) and filtered here before
   // the cap, so books with no usable ISBN, or already looked up for their
   // current ISBN, never take a slot in the run.
   const candidates = await prisma.book.findMany({
     where: {
       copies: { some: {}, none: noCover },
-      ebookCopies: { none: noCover },
-      audiobookCopies: { none: noCover },
+      ...NO_HAND_PICKED_DIGITAL_COVER,
       OR: [{ isbn: { not: null } }, { copies: { some: { isbn: { not: null } } } }],
     },
     select: {
@@ -133,8 +143,9 @@ export async function fetchMissingCatalogCovers(
 
     // The lookup took a while, so the book is checked again before anything
     // is written: the copy row is locked, and the result is kept only if
-    // that copy is still the book's oldest print copy, no copy of any
-    // format has a cover now (a cover picked by hand always wins), and the
+    // that copy is still the book's oldest print copy, no print copy has a
+    // cover now and no ebook or audiobook cover was saved by hand (a cover
+    // picked by hand always wins), and the
     // ISBN the book would be looked up by is still the one just used (an
     // ISBN corrected meanwhile gets its own lookup next run). Otherwise the
     // downloaded file isn't used by anything and is deleted.
@@ -153,7 +164,7 @@ export async function fetchMissingCatalogCovers(
               orderBy: copyOrder,
             },
             ...OTHER_FORMAT_ISBNS_SELECT,
-            _count: { select: { ebookCopies: { where: noCover }, audiobookCopies: { where: noCover } } },
+            _count: { select: HAND_PICKED_DIGITAL_COVER_COUNT },
           },
         });
         if (

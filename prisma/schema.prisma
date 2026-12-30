@@ -173,6 +173,10 @@ model PhysicalCopy {
   publishYear    Int?
   specialNotes   String?
   coverImagePath String?
+  // True once the owner saved this copy's cover by hand (the edit page or
+  // the copy's own cover form, issue #176), so no cover lookup or sync ever
+  // puts another cover in front of it. Cleared when the cover is removed.
+  coverSetByHand Boolean  @default(false)
   // Set on a book's oldest print copy when the catalog cover lookup
   // (src/lib/catalogCovers.ts) has tried Open Library for it, whether or not
   // a cover was found. coverCheckedIsbn is the normalized ISBN that was
@@ -230,6 +234,10 @@ model EbookCopy {
   // to the wrong book (issue #85). Null until the first sync after it was added.
   absTitle                String?
   coverImagePath          String?
+  // True once the owner saved this copy's cover by hand (issue #176), as on
+  // PhysicalCopy. A cover from Audiobookshelf leaves it false, so a book
+  // with a print copy looks up its print cover instead of showing this art.
+  coverSetByHand          Boolean   @default(false)
   coverCheckedAt          DateTime?
   coverFetchFailureReason String?
   // This edition's own ISBN, from Audiobookshelf's metadata (see Book.isbn).
@@ -260,6 +268,10 @@ model AudiobookCopy {
   // to the wrong book (issue #85). Null until the first sync after it was added.
   absTitle                String?
   coverImagePath          String?
+  // True once the owner saved this copy's cover by hand (issue #176), as on
+  // PhysicalCopy. A cover from Audiobookshelf leaves it false, so a book
+  // with a print copy looks up its print cover instead of showing this art.
+  coverSetByHand          Boolean   @default(false)
   coverCheckedAt          DateTime?
   coverFetchFailureReason String?
   // This edition's own ISBN, from Audiobookshelf's metadata (see Book.isbn).

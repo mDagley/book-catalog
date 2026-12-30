@@ -30,8 +30,8 @@ export function StatusView({ list, status }: { list: BackfillList; status: Backf
     <section aria-live="polite" className="mt-6 space-y-3">
       <h2 className="section-title text-xl text-foreground-strong">{LIST_LABELS[list]}: where things stand</h2>
       <p className="text-sm text-foreground-muted">
-        {status.total.toLocaleString()} with no cover that only a title search, an ISBN or a cover
-        picked by hand can fix. {status.notSearched.toLocaleString()} not looked at yet,{" "}
+        {status.total.toLocaleString()} with no cover (or, in the catalog, no print cover) that only a
+        title search, an ISBN or a cover picked by hand can fix. {status.notSearched.toLocaleString()} not looked at yet,{" "}
         {status.noMatch.toLocaleString()} where nothing was found, {status.skipped.toLocaleString()}{" "}
         where you didn&apos;t take the cover found.
       </p>

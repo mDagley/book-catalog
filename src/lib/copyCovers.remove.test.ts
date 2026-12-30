@@ -240,8 +240,39 @@ describe("removing a cover (issue #142)", () => {
     const after = await prisma.physicalCopy.findUniqueOrThrow({ where: { id: copy.id } });
     expect(after.coverImagePath).toMatch(/^[a-f0-9-]+\.png$/);
     expect(after.coverImagePath).not.toBe(cover);
+    expect(after.coverSetByHand).toBe(true);
     savedFiles.push(after.coverImagePath as string);
     expect(await fileExists(cover)).toBe(false);
+  });
+
+  it("marks an audiobook cover saved by hand, and clears the mark when it's removed (issue #176)", async () => {
+    const art = await newCover();
+    const book = await prisma.book.create({
+      data: {
+        title: `${PREFIX} audio by hand`,
+        // Not checked by Audiobookshelf yet: a download could be under way.
+        audiobookCopies: { create: { absItemId: "test-176-audio", coverImagePath: art } },
+      },
+      include: { audiobookCopies: true },
+    });
+    const copy = book.audiobookCopies[0];
+
+    await updateCopyCover("audiobook", copy.id, { selectedCoverDataUrl: ONE_PX_PNG, selectedCoverSource: "dataUrl" }, book.id);
+    const picked = await prisma.audiobookCopy.findUniqueOrThrow({ where: { id: copy.id } });
+    savedFiles.push(picked.coverImagePath as string);
+    expect(picked.coverSetByHand).toBe(true);
+    // Marked as checked, so that download can't overwrite the pick.
+    expect(picked.coverCheckedAt).not.toBeNull();
+
+    await updateCopyCover(
+      "audiobook",
+      copy.id,
+      { selectedCoverDataUrl: "", selectedCoverSource: undefined, removeCover: true },
+      book.id,
+    );
+    const removed = await prisma.audiobookCopy.findUniqueOrThrow({ where: { id: copy.id } });
+    expect(removed.coverImagePath).toBeNull();
+    expect(removed.coverSetByHand).toBe(false);
   });
 
   it("uses a new pick over a removal sent with it", async () => {
