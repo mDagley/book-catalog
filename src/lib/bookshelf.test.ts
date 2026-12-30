@@ -802,6 +802,10 @@ describe("bookends", () => {
       const run = slayers(4);
       expect(bookendRunLength(run.slice(0, 3), run[3])).toBe(0);
       expect(bookendRunLength(run.slice(0, 3), others("Zed Zane", 1)[0])).toBe(3);
+      // A short section whose last books run on into the next one: the
+      // books before them.
+      const long = slayers(6);
+      expect(bookendRunLength([...others("Ann Able", 3), ...long.slice(0, 2)], long[2])).toBe(3);
     });
 
     it("never puts decor or a bookend between two books of one series", () => {

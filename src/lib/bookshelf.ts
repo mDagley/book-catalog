@@ -1349,7 +1349,8 @@ export const MAX_BOOKEND_SERIES_RUN = 10;
 // can. A bookend never stands between two books of one series (issue
 // #171): when no end in that reach keeps every series whole, the run
 // takes in the whole series it would part, up to MAX_BOOKEND_SERIES_RUN
-// books, or else stops at two books or more before it. 0 when neither
+// books, or else stops at two books or more before it (a short section
+// too, when its last books carry on into the next section). 0 when neither
 // works: the section gets no bookends. after is the book right after the
 // section, if any: a series running on into the next section counts as
 // parted at the section's end too.
@@ -1360,7 +1361,14 @@ export function bookendRunLength(books: readonly ShelfBook[], after?: ShelfBook)
     const following = next(length);
     return following === undefined || !sameSeries(books[length - 1], following);
   };
-  if (books.length <= MAX_BOOKEND_RUN) return clean(books.length) ? books.length : 0;
+  if (books.length <= MAX_BOOKEND_RUN) {
+    // A short section: all of it, or else the books before a series that
+    // runs on into the next section.
+    for (let length = books.length; length >= 2; length--) {
+      if (clean(length)) return length;
+    }
+    return 0;
+  }
   const group = (b: ShelfBook) =>
     `${authorSortKey(b.author)}|${b.seriesName?.trim() ? seriesKey(b.seriesName) : ""}|${editionKey(b.edition)}`;
   for (let length = MAX_BOOKEND_RUN; length >= MIN_BOOKEND_SECTION; length--) {
