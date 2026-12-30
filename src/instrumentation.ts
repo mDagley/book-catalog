@@ -22,6 +22,16 @@ export async function register() {
     })
     .catch((error) => console.error("Trimming spine photos failed:", error));
 
+  // Ebook and audiobook covers picked by hand before they were marked as
+  // such (issue #176) are found once at start, before the edit page, the
+  // Missing covers page or a print cover lookup relies on the mark.
+  void import("@/lib/coverHand")
+    .then(({ ensureHandPickedCoversMarked }) => ensureHandPickedCoversMarked())
+    .then((marked) => {
+      if (marked > 0) console.log(`Marked ${marked} ebook and audiobook covers as picked by hand`);
+    })
+    .catch((error) => console.error("Marking hand-picked covers failed:", error));
+
   const cron = await import("node-cron");
   const { syncAbsCache } = await import("@/lib/absSync");
   const { fetchMissingTbrCovers } = await import("@/lib/tbrCovers");

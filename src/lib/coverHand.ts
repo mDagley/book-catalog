@@ -21,8 +21,9 @@ import { SAFE_COVER_FILENAME } from "@/lib/coverStorage";
 
 // How much later than coverCheckedAt a cover file must be written to count
 // as a hand pick. Audiobookshelf writes the file a moment before it sets
-// coverCheckedAt, so anything past a couple of minutes is another save.
-export const HAND_PICK_GAP_MS = 2 * 60 * 1000;
+// coverCheckedAt (one download and one database write apart), so anything
+// later than a few seconds is another save.
+export const HAND_PICK_GAP_MS = 5 * 1000;
 
 function uploadsDir(): string {
   return process.env.UPLOADS_DIR ?? "./uploads";

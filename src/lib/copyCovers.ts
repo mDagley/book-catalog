@@ -136,7 +136,10 @@ async function readCopyCover(
 // overwritten unseen. An ebook or audiobook copy whose cover is removed is
 // marked as checked, so the next Audiobookshelf sync doesn't fetch its
 // cover again. A cover saved here is marked as set by hand (issue #176),
-// so the print cover lookup never puts another cover in front of it.
+// so the print cover lookup never puts another cover in front of it, and an
+// ebook or audiobook copy is marked as checked too, so an Audiobookshelf
+// download already under way can't overwrite the pick (absSync.ts writes
+// only while coverCheckedAt is empty).
 async function writeCopyCover(
   kind: CopyKind,
   copyId: string,
@@ -146,11 +149,7 @@ async function writeCopyCover(
 ): Promise<boolean> {
   const where = { id: copyId, coverImagePath: expected };
   const coverSetByHand = coverImagePath !== null;
-  const digital = {
-    coverImagePath,
-    coverSetByHand,
-    ...(coverImagePath === null ? { coverCheckedAt: checkedAt ?? new Date() } : {}),
-  };
+  const digital = { coverImagePath, coverSetByHand, coverCheckedAt: checkedAt ?? new Date() };
   let count: number;
   switch (kind) {
     case "physical":

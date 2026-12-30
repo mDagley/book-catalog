@@ -250,7 +250,8 @@ describe("removing a cover (issue #142)", () => {
     const book = await prisma.book.create({
       data: {
         title: `${PREFIX} audio by hand`,
-        audiobookCopies: { create: { absItemId: "test-176-audio", coverImagePath: art, coverCheckedAt: new Date() } },
+        // Not checked by Audiobookshelf yet: a download could be under way.
+        audiobookCopies: { create: { absItemId: "test-176-audio", coverImagePath: art } },
       },
       include: { audiobookCopies: true },
     });
@@ -260,6 +261,8 @@ describe("removing a cover (issue #142)", () => {
     const picked = await prisma.audiobookCopy.findUniqueOrThrow({ where: { id: copy.id } });
     savedFiles.push(picked.coverImagePath as string);
     expect(picked.coverSetByHand).toBe(true);
+    // Marked as checked, so that download can't overwrite the pick.
+    expect(picked.coverCheckedAt).not.toBeNull();
 
     await updateCopyCover(
       "audiobook",
