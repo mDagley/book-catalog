@@ -294,7 +294,10 @@ export default async function BookDetailPage({
       <ul className="space-y-5 pt-2">
         {book.copies.map((copy, index) => (
           <TicketCard key={copy.id} tape={index % 2 === 0 ? "aqua" : "sakura"} className="p-4">
-            <p className="font-medium text-foreground-strong">{FORMAT_LABELS[copy.format]}</p>
+            <p className="font-medium text-foreground-strong">
+              {FORMAT_LABELS[copy.format]}
+              {copy.edition && <span className="font-normal text-foreground-muted"> · {copy.edition}</span>}
+            </p>
             {copy.publisher && <p className="text-sm text-foreground-muted">{copy.publisher}</p>}
             {copy.publishYear && <p className="font-mono text-sm text-foreground-muted">{copy.publishYear}</p>}
             {copy.isbn && <p className="font-mono text-sm text-foreground-muted">ISBN: {copy.isbn}</p>}

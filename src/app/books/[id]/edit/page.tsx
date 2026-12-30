@@ -23,7 +23,8 @@ import { Button } from "@/components/ui/Button";
 import { SavedNotice } from "@/components/SavedNotice";
 import { FrontCoverForm } from "@/components/FrontCoverForm";
 import { frontCoverCopy } from "@/lib/listingCover";
-import { removeBookSpine } from "@/lib/actions/covers";
+import { removeBookSpine, removeCopySpine } from "@/lib/actions/covers";
+import { copyLabel } from "@/lib/bookshelf";
 import { updateBookCategory } from "@/lib/actions/categories";
 import {
   CATEGORIES,
@@ -33,6 +34,77 @@ import {
   NO_CATEGORY_LABEL,
   resolveCategories,
 } from "@/lib/categories";
+
+// A print copy's own spine photo (issue #166), for each copy after the
+// first: a book owned in two editions shows both spines on the bookshelf,
+// and a leatherbound spine doesn't look like the paperback's. Posts to the
+// same upload as the book's spine photo, naming the copy.
+function CopySpinePhoto({
+  bookId,
+  copyId,
+  spineImagePath,
+  label,
+}: {
+  bookId: string;
+  copyId: string;
+  spineImagePath: string | null;
+  label: string;
+}) {
+  const inputId = `spine-picture-${copyId}`;
+  return (
+    <div className="mt-4 space-y-2 border-t border-perforation pt-3">
+      <h4 className="text-sm font-semibold text-foreground-strong">Spine photo of this copy</h4>
+      <p className="text-xs text-foreground-muted">
+        This copy stands as its own spine on the bookshelf. Without its own photo it shows the book&apos;s spine
+        photo when it&apos;s the same edition and format as the first copy, or a spine drawn with its title
+        when it isn&apos;t.
+      </p>
+      {spineImagePath ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={`/api/covers/${encodeURIComponent(spineImagePath)}`}
+          alt={`Current spine photo of ${label}`}
+          className="h-32 w-auto rounded border border-perforation"
+        />
+      ) : (
+        <p className="text-sm text-foreground-muted">No spine photo of its own.</p>
+      )}
+      <form
+        action={`/api/books/${encodeURIComponent(bookId)}/spine`}
+        method="post"
+        encType="multipart/form-data"
+        className="flex flex-wrap items-center gap-2"
+      >
+        <input type="hidden" name="copyId" value={copyId} />
+        <label htmlFor={inputId} className="text-sm font-medium text-foreground">
+          {spineImagePath ? "Replace with" : "Add a photo"}
+        </label>
+        <input
+          id={inputId}
+          name="picture"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          required
+          className="text-sm"
+        />
+        <Button type="submit" variant="secondary">
+          Save spine photo<span className="sr-only"> of {label}</span>
+        </Button>
+      </form>
+      {spineImagePath && (
+        <details>
+          <summary className="cursor-pointer text-sm text-danger underline">Remove this copy&apos;s spine photo</summary>
+          <form action={removeCopySpine.bind(null, bookId, copyId)} className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-foreground">The photo is deleted. The copy and its cover stay.</span>
+            <Button type="submit" variant="secondary">
+              Yes, remove it<span className="sr-only"> from {label}</span>
+            </Button>
+          </form>
+        </details>
+      )}
+    </div>
+  );
+}
 
 export default async function EditBookPage({
   params,
@@ -130,6 +202,11 @@ export default async function EditBookPage({
           <p className="text-xs text-foreground-muted">
             A photo of the book&apos;s real spine for the bookshelf. Without one, the bookshelf shows a spine
             colored from the front cover.
+            {book.copies.length > 1 &&
+              ` You own ${book.copies.length} print copies, and each stands on the bookshelf. This photo is for the first one (${copyLabel(
+                book.copies[0],
+                0,
+              )}) and any copy of the same edition and format. Each other copy can have its own spine photo in its section below.`}
           </p>
           {book.spineImagePath ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -402,7 +479,16 @@ export default async function EditBookPage({
                   bookTitle={book.title}
                   bookAuthor={book.author}
                   label={`physical copy #${index + 1}`}
+                  defaultEdition={copy.edition ?? ""}
                 />
+                {index > 0 && (
+                  <CopySpinePhoto
+                    bookId={book.id}
+                    copyId={copy.id}
+                    spineImagePath={copy.spineImagePath}
+                    label={`physical copy #${index + 1}`}
+                  />
+                )}
               </TicketCard>
             ))}
           </div>

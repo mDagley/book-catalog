@@ -18,6 +18,7 @@ export async function addCopy(
     publishYear: stringField(formData, "publishYear"),
     specialNotes: stringField(formData, "specialNotes"),
     isbn: optionalStringField(formData, "isbn"),
+    edition: optionalStringField(formData, "edition"),
   });
 
   if ("error" in result) {
@@ -26,6 +27,7 @@ export async function addCopy(
 
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
+  revalidatePath("/bookshelf");
   redirect(`/books/${bookId}?saved=copy-added`);
 }
 
@@ -41,6 +43,7 @@ export async function updateCopy(
     publishYear: stringField(formData, "publishYear"),
     specialNotes: stringField(formData, "specialNotes"),
     isbn: optionalStringField(formData, "isbn"),
+    edition: optionalStringField(formData, "edition"),
     selectedCoverDataUrl: stringField(formData, "selectedCoverDataUrl"),
     selectedCoverSource: optionalStringField(formData, "selectedCoverSource"),
     removeCover: removeCoverField(formData),
@@ -52,6 +55,7 @@ export async function updateCopy(
 
   revalidatePath(`/books/${bookId}`);
   revalidatePath(`/books/${bookId}/edit`);
+  revalidatePath("/bookshelf");
   redirect(`/books/${bookId}/edit?saved=${result.removedCover ? "copy-cover-removed" : "copy"}`);
 }
 

@@ -17,6 +17,8 @@ export const COPY_FIELD_HINTS = {
   publisher: "Optional. The publisher of this edition.",
   publishYear: "Optional. Four digits, for example 2019.",
   specialNotes: "Optional. Anything special about this copy, like signed or first edition.",
+  edition:
+    "Optional. Which edition this is, in a word or two, like Leatherbound, FairyLoot or UK. On the bookshelf, a series you own in two editions stands as one run for each edition.",
 } as const;
 
 interface CopyFormFieldsProps {
@@ -29,6 +31,10 @@ interface CopyFormFieldsProps {
   // level, and pass it to the copy themselves.
   showIsbn?: boolean;
   defaultIsbn?: string;
+  // Shows the Edition field (issue #166). Off by default; the forms whose
+  // save reads it turn it on.
+  showEdition?: boolean;
+  defaultEdition?: string;
   // Distinguishes this instance's field ids from any other CopyFormFields
   // rendered on the same page (e.g. one section per physical copy on the
   // consolidated book edit page) -- without it, every instance would emit
@@ -46,6 +52,8 @@ export function CopyFormFields({
   defaultSpecialNotes = "",
   showIsbn = false,
   defaultIsbn = "",
+  showEdition = false,
+  defaultEdition = "",
   idPrefix = "",
 }: CopyFormFieldsProps) {
   const fieldId = (name: string) => (idPrefix ? `${idPrefix}-${name}` : name);
@@ -81,6 +89,22 @@ export function CopyFormFields({
         </select>
         {hint("format")}
       </div>
+      {showEdition && (
+        <div>
+          <label htmlFor={fieldId("edition")} className="block text-sm font-medium text-foreground">
+            Edition
+          </label>
+          <input
+            id={fieldId("edition")}
+            name="edition"
+            maxLength={60}
+            aria-describedby={fieldId("edition-hint")}
+            defaultValue={defaultEdition}
+            className={fieldClass}
+          />
+          {hint("edition")}
+        </div>
+      )}
       <div>
         <label htmlFor={fieldId("publisher")} className="block text-sm font-medium text-foreground">
           Publisher

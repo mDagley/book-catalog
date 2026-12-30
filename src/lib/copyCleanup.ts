@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 // leftover of the original import (issue #84), and collapses each to one.
 //
 // Only a book whose physical copies are ALL format OTHER and identical in
-// every other saved field (publisher, year, notes, ISBN) is changed, and
+// every other saved field (publisher, year, notes, ISBN, edition) is changed, and
 // only when the copies to remove have no cover or the kept copy's cover.
 // A book with two or more "Other" copies that differ in any way, or that
 // also has a copy in another format, is only listed for a person to check.
@@ -20,6 +20,8 @@ interface CopyRow {
   specialNotes: string | null;
   coverImagePath: string | null;
   isbn: string | null;
+  edition: string | null;
+  spineImagePath: string | null;
   createdAt: Date;
 }
 
@@ -54,6 +56,7 @@ function signature(copy: CopyRow): string {
     copy.publishYear,
     blank(copy.specialNotes),
     blank(copy.isbn),
+    blank(copy.edition),
   ]);
 }
 
@@ -79,6 +82,8 @@ async function buildPlan(db: Prisma.TransactionClient | typeof prisma): Promise<
           specialNotes: true,
           coverImagePath: true,
           isbn: true,
+          edition: true,
+          spineImagePath: true,
           createdAt: true,
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -97,8 +102,9 @@ async function buildPlan(db: Prisma.TransactionClient | typeof prisma): Promise<
     // The copies to remove may have no cover, or the kept copy's own cover,
     // but never a cover of their own: the catalog cover lookup puts a found
     // cover on the oldest copy, which is the one kept here.
+    // A copy with its own spine photo (issue #166) is never removed either.
     const coversAgree = rest.every(
-      (c) => c.coverImagePath === null || c.coverImagePath === keep.coverImagePath,
+      (c) => (c.coverImagePath === null || c.coverImagePath === keep.coverImagePath) && c.spineImagePath === null,
     );
     if (allOther && signatures.size === 1 && coversAgree) {
       collapsible.push({ ...base, keepId: keep.id, removeIds: rest.map((c) => c.id) });

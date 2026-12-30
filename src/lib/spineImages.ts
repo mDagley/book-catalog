@@ -1,17 +1,27 @@
 import { prisma } from "@/lib/prisma";
 import { deleteCoverImage, saveCoverImage } from "@/lib/coverStorage";
 import { toCsv } from "@/lib/csvExport";
+import type { Format } from "@prisma/client";
+import { copyLabel } from "@/lib/bookshelf";
 
 // Photos of books' real spines (issue #140), drawn on /bookshelf in place of
 // a colored spine. They're stored like covers (a UUID file name in the
 // uploads folder, served by /api/covers) on Book.spineImagePath, with the
 // photo's width over its height in Book.spineAspect, saved with it so the
-// shelf can size the spine before the photo loads.
+// shelf can size the spine before the photo loads. A print copy can have
+// its own spine photo too (issue #166), on PhysicalCopy.spineImagePath, for
+// a book owned in more than one edition: a leatherbound spine doesn't look
+// like the paperback's.
+
+// What a spine photo is saved on: a book, or one of its print copies.
+export type SpineTarget = { kind: "book"; id: string } | { kind: "copy"; id: string };
 
 // Each photo is one book's spine, named with that book's id from the
 // spines list (/bookshelf/spines/list): "cmabc123.jpg", or the id and then
 // anything after a space, dash, underscore or dot, like
-// "cmabc123 Kindred.jpg".
+// "cmabc123 Kindred.jpg". The list also has a row for each print copy of a
+// book owned more than once, with the copy's own id, and a photo named with
+// it is saved on that copy.
 export const MAX_SPINE_FILES = 40;
 export const MAX_SPINE_BYTES = 8 * 1024 * 1024;
 // Photos are saved at most this tall, plenty for a spine on a shelf.
@@ -79,13 +89,17 @@ export async function prepareSpineImage(bytes: Uint8Array): Promise<{ data: Buff
   return { data: out.data, aspect: out.info.width / out.info.height };
 }
 
-// Saves each photo on the book it's named for, replacing (and deleting) a
-// photo the book had before.
+// Saves each photo on the book or copy it's named for, replacing (and
+// deleting) a photo it had before.
 export async function importSpineFiles(files: readonly File[]): Promise<SpineImportResult> {
   const result: SpineImportResult = { added: 0, skipped: [] };
   const candidates = spineFileIdCandidates(files.map((file) => file.name));
-  const found = await prisma.book.findMany({ where: { id: { in: candidates } }, select: { id: true } });
-  const ids = new Set(found.map((book) => book.id));
+  const [found, foundCopies] = await Promise.all([
+    prisma.book.findMany({ where: { id: { in: candidates } }, select: { id: true } }),
+    prisma.physicalCopy.findMany({ where: { id: { in: candidates } }, select: { id: true } }),
+  ]);
+  const copyIds = new Set(foundCopies.map((copy) => copy.id));
+  const ids = new Set([...found.map((book) => book.id), ...copyIds]);
   for (const [index, file] of files.entries()) {
     if (index >= MAX_SPINE_FILES) {
       result.skipped.push({ name: file.name, reason: `more than ${MAX_SPINE_FILES} at once` });
@@ -100,7 +114,7 @@ export async function importSpineFiles(files: readonly File[]): Promise<SpineImp
       result.skipped.push({ name: file.name, reason: "its name doesn't start with a book id from the spines list" });
       continue;
     }
-    const saved = await saveSpineFile(bookId, file);
+    const saved = await saveSpineFile(copyIds.has(bookId) ? { kind: "copy", id: bookId } : bookId, file);
     if ("reason" in saved) {
       result.skipped.push({ name: file.name, reason: saved.reason });
       continue;
@@ -110,10 +124,15 @@ export async function importSpineFiles(files: readonly File[]): Promise<SpineImp
   return result;
 }
 
-// Saves one photo as a book's spine, replacing (and deleting) the photo it
-// had before. Used by the bulk upload and by the book's own edit page
-// (issue #142). Gives the reason when the photo wasn't saved.
-export async function saveSpineFile(bookId: string, file: File): Promise<{ ok: true } | { reason: string }> {
+// Saves one photo as a book's (or a print copy's) spine, replacing (and
+// deleting) the photo it had before. Used by the bulk upload and by the
+// book's own edit page (issue #142). Gives the reason when the photo wasn't
+// saved. A plain id is a book's.
+export async function saveSpineFile(
+  target: string | SpineTarget,
+  file: File,
+): Promise<{ ok: true } | { reason: string }> {
+  const on: SpineTarget = typeof target === "string" ? { kind: "book", id: target } : target;
   if (file.size > MAX_SPINE_BYTES) return { reason: "too large" };
   let prepared: { data: Buffer; aspect: number };
   try {
@@ -125,7 +144,7 @@ export async function saveSpineFile(bookId: string, file: File): Promise<{ ok: t
   const filename = await saveCoverImage(`data:image/webp;base64,${prepared.data.toString("base64")}`);
   let replaced: string | null | undefined;
   try {
-    replaced = await setSpineImage(bookId, filename, prepared.aspect);
+    replaced = await setSpineImage(on, filename, prepared.aspect);
   } catch (e) {
     await deleteCoverImage(filename).catch(() => {});
     throw e;
@@ -138,35 +157,54 @@ export async function saveSpineFile(bookId: string, file: File): Promise<{ ok: t
   return { ok: true };
 }
 
-// Puts a saved photo on a book, only over the photo read just before (so
-// two uploads at once can't both replace the same old photo and leave one
-// new file with nothing pointing at it), trying again a few times if
-// another upload got there first. Gives the photo it replaced (null for
-// none), or undefined when the book is gone or kept changing.
-async function setSpineImage(bookId: string, filename: string, aspect: number): Promise<string | null | undefined> {
+// The spine photo a book or copy has now (undefined when it's gone), and
+// a write of a new one that only lands over the photo read (count 0
+// otherwise).
+async function readSpine(on: SpineTarget): Promise<string | null | undefined> {
+  const row =
+    on.kind === "book"
+      ? await prisma.book.findUnique({ where: { id: on.id }, select: { spineImagePath: true } })
+      : await prisma.physicalCopy.findUnique({ where: { id: on.id }, select: { spineImagePath: true } });
+  return row ? row.spineImagePath : undefined;
+}
+
+async function writeSpine(
+  on: SpineTarget,
+  before: string | null,
+  data: { spineImagePath: string | null; spineAspect: number | null },
+): Promise<number> {
+  const { count } =
+    on.kind === "book"
+      ? await prisma.book.updateMany({ where: { id: on.id, spineImagePath: before }, data })
+      : await prisma.physicalCopy.updateMany({ where: { id: on.id, spineImagePath: before }, data });
+  return count;
+}
+
+// Puts a saved photo on a book or copy, only over the photo read just
+// before (so two uploads at once can't both replace the same old photo and
+// leave one new file with nothing pointing at it), trying again a few times
+// if another upload got there first. Gives the photo it replaced (null for
+// none), or undefined when the book or copy is gone or kept changing.
+async function setSpineImage(on: SpineTarget, filename: string, aspect: number): Promise<string | null | undefined> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const before = await prisma.book.findUnique({ where: { id: bookId }, select: { spineImagePath: true } });
-    if (!before) return undefined;
-    const { count } = await prisma.book.updateMany({
-      where: { id: bookId, spineImagePath: before.spineImagePath },
-      data: { spineImagePath: filename, spineAspect: aspect },
-    });
-    if (count === 1) return before.spineImagePath;
+    const before = await readSpine(on);
+    if (before === undefined) return undefined;
+    const count = await writeSpine(on, before, { spineImagePath: filename, spineAspect: aspect });
+    if (count === 1) return before;
   }
   return undefined;
 }
 
-// Takes a book's photo off, only if it's still the one read here (a photo
-// uploaded in between stays), and deletes its file.
-export async function removeSpineImage(bookId: string): Promise<boolean> {
-  const book = await prisma.book.findUnique({ where: { id: bookId }, select: { spineImagePath: true } });
-  if (!book?.spineImagePath) return false;
-  const { count } = await prisma.book.updateMany({
-    where: { id: bookId, spineImagePath: book.spineImagePath },
-    data: { spineImagePath: null, spineAspect: null },
-  });
+// Takes a book's (or a copy's) photo off, only if it's still the one read
+// here (a photo uploaded in between stays), and deletes its file. A plain
+// id is a book's.
+export async function removeSpineImage(target: string | SpineTarget): Promise<boolean> {
+  const on: SpineTarget = typeof target === "string" ? { kind: "book", id: target } : target;
+  const current = await readSpine(on);
+  if (!current) return false;
+  const count = await writeSpine(on, current, { spineImagePath: null, spineAspect: null });
   if (count === 0) return false;
-  await deleteCoverImage(book.spineImagePath).catch(() => {});
+  await deleteCoverImage(current).catch(() => {});
   return true;
 }
 
@@ -175,24 +213,104 @@ export async function deleteSpineFile(spineImagePath: string | null | undefined)
   if (spineImagePath) await deleteCoverImage(spineImagePath).catch(() => {});
 }
 
-// The spines list: every catalog book with the id its spine photo is named
-// with, and whether it has one yet.
-export async function spineListCsv(): Promise<string> {
-  const books = await prisma.book.findMany({
-    select: { id: true, title: true, author: true, spineImagePath: true },
-    orderBy: [{ author: "asc" }, { title: "asc" }],
-  });
-  return toCsv(
-    ["id", "title", "author", "has_spine_photo"],
-    books.map((book) => [book.id, book.title, book.author, book.spineImagePath ? "yes" : "no"]),
+type ListedCopy = { id: string; format: Format; edition: string | null; spineImagePath: string | null; createdAt: Date };
+
+// The spines list rows for one book: the book itself, then, when it has
+// more than one print copy, each copy after the oldest with its own id
+// (issue #166). The oldest copy shows the book's photo, so it has no row of
+// its own; "copy" names which copy a row is for.
+export function spineListRows(book: {
+  id: string;
+  title: string;
+  author: string | null;
+  spineImagePath: string | null;
+  copies: readonly ListedCopy[];
+}): string[][] {
+  const copies = [...book.copies].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+  const several = copies.length > 1;
+  const rows = [
+    [book.id, book.title, book.author ?? "", book.spineImagePath ? "yes" : "no", several ? copyLabel(copies[0], 0) : ""],
+  ];
+  if (several) {
+    copies.slice(1).forEach((copy, i) => {
+      rows.push([copy.id, book.title, book.author ?? "", copy.spineImagePath ? "yes" : "no", copyLabel(copy, i + 1)]);
+    });
+  }
+  return rows;
 }
 
-export async function listSpineBooks(): Promise<{ id: string; title: string; author: string | null; spineImagePath: string }[]> {
+// The spines list: every catalog book with the id its spine photo is named
+// with, and whether it has one yet, plus a row for each further print copy
+// of a book owned more than once.
+export async function spineListCsv(): Promise<string> {
   const books = await prisma.book.findMany({
-    where: { spineImagePath: { not: null } },
-    select: { id: true, title: true, author: true, spineImagePath: true },
+    select: {
+      id: true,
+      title: true,
+      author: true,
+      spineImagePath: true,
+      copies: { select: { id: true, format: true, edition: true, spineImagePath: true, createdAt: true } },
+    },
     orderBy: [{ author: "asc" }, { title: "asc" }],
   });
-  return books.flatMap((book) => (book.spineImagePath ? [{ ...book, spineImagePath: book.spineImagePath }] : []));
+  return toCsv(["id", "title", "author", "has_spine_photo", "copy"], books.flatMap(spineListRows));
+}
+
+// Every spine photo, a book's or a print copy's. copyId is set for a
+// copy's photo, with copyLabel saying which copy.
+export interface ListedSpine {
+  id: string;
+  bookId: string;
+  copyId: string | null;
+  copyLabel: string | null;
+  title: string;
+  author: string | null;
+  spineImagePath: string;
+}
+
+export async function listSpineBooks(): Promise<ListedSpine[]> {
+  const [books, copies] = await Promise.all([
+    prisma.book.findMany({
+      where: { spineImagePath: { not: null } },
+      select: { id: true, title: true, author: true, spineImagePath: true },
+      orderBy: [{ author: "asc" }, { title: "asc" }],
+    }),
+    prisma.physicalCopy.findMany({
+      where: { spineImagePath: { not: null } },
+      select: {
+        id: true,
+        format: true,
+        edition: true,
+        spineImagePath: true,
+        book: { select: { id: true, title: true, author: true } },
+      },
+    }),
+  ]);
+  const listed: ListedSpine[] = books.flatMap((book) =>
+    book.spineImagePath
+      ? [{ ...book, bookId: book.id, copyId: null, copyLabel: null, spineImagePath: book.spineImagePath }]
+      : [],
+  );
+  for (const copy of copies) {
+    if (!copy.spineImagePath) continue;
+    listed.push({
+      id: copy.id,
+      bookId: copy.book.id,
+      copyId: copy.id,
+      copyLabel: copyLabel(copy, 1),
+      title: copy.book.title,
+      author: copy.book.author,
+      spineImagePath: copy.spineImagePath,
+    });
+  }
+  // A copy's photo stands next to its book's, by author then title.
+  const by = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+  return listed.sort(
+    (a, b) =>
+      by.compare(a.author ?? "\uffff", b.author ?? "\uffff") ||
+      by.compare(a.title, b.title) ||
+      (a.copyId === null ? -1 : 0) - (b.copyId === null ? -1 : 0),
+  );
 }

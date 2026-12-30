@@ -357,3 +357,24 @@ describe("deleteCopyData", () => {
     expect(after.owned).toBe(true);
   });
 });
+
+describe("a copy's edition (issue #166)", () => {
+  const fields = { format: "HARDCOVER", publisher: "", publishYear: "", specialNotes: "" };
+
+  it("saves the label tidied, keeps it when the form leaves it out, and clears it when emptied", async () => {
+    const bookId = await createTestBook();
+    const added = await addCopyData(bookId, { ...fields, edition: "  Leather   bound " });
+    if ("error" in added) throw new Error(added.error);
+    const read = () => prisma.physicalCopy.findUniqueOrThrow({ where: { id: added.copyId } });
+    expect((await read()).edition).toBe("Leather bound");
+
+    await updateCopyData(added.copyId, { ...fields });
+    expect((await read()).edition).toBe("Leather bound");
+
+    await updateCopyData(added.copyId, { ...fields, edition: "FairyLoot" });
+    expect((await read()).edition).toBe("FairyLoot");
+
+    await updateCopyData(added.copyId, { ...fields, edition: "   " });
+    expect((await read()).edition).toBeNull();
+  });
+});

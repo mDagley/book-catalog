@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { saveSpineFile, SPINE_RETRY_REASON, SPINE_TOOLS_MISSING_REASON } from "@/lib/spineImages";
 
 // Behind the same login as every other route (see middleware.ts). The
@@ -11,10 +12,11 @@ import { saveSpineFile, SPINE_RETRY_REASON, SPINE_TOOLS_MISSING_REASON } from "@
 
 // A relative Location, so the browser stays on whatever address it used,
 // whatever host the app sees behind EasyPanel's proxy.
-function backTo(bookId: string, saved: string): NextResponse {
+function backTo(bookId: string, saved: string, copyId?: string): NextResponse {
+  const anchor = copyId ? `copy-${encodeURIComponent(copyId)}` : "covers";
   return new NextResponse(null, {
     status: 303,
-    headers: { Location: `/books/${encodeURIComponent(bookId)}/edit?saved=${saved}#covers` },
+    headers: { Location: `/books/${encodeURIComponent(bookId)}/edit?saved=${saved}#${anchor}` },
   });
 }
 
@@ -34,12 +36,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return backTo(id, "spine-not-saved");
   }
   const picture = form.get("picture");
-  if (!(picture instanceof File) || picture.size === 0) return backTo(id, "spine-not-saved");
-  const result = await saveSpineFile(id, picture);
-  if ("reason" in result) return backTo(id, failureNotice(result.reason));
+  // A print copy's own spine photo (issue #166) when the form names one of
+  // this book's copies; the book's otherwise.
+  const rawCopyId = form.get("copyId");
+  const copyId = typeof rawCopyId === "string" && rawCopyId.trim() ? rawCopyId.trim() : undefined;
+  if (!(picture instanceof File) || picture.size === 0) return backTo(id, "spine-not-saved", copyId);
+  if (copyId) {
+    const copy = await prisma.physicalCopy.findUnique({ where: { id: copyId }, select: { bookId: true } });
+    if (copy?.bookId !== id) return backTo(id, "spine-not-saved");
+  }
+  const result = await saveSpineFile(copyId ? { kind: "copy", id: copyId } : id, picture);
+  if ("reason" in result) return backTo(id, failureNotice(result.reason), copyId);
   revalidatePath(`/books/${id}`);
   revalidatePath(`/books/${id}/edit`);
   revalidatePath("/bookshelf");
   revalidatePath("/bookshelf/spines");
-  return backTo(id, "spine");
+  return backTo(id, "spine", copyId);
 }

@@ -27,6 +27,18 @@ interface CopyFieldsInput {
   // This edition's ISBN. Optional so callers that don't offer the field
   // leave a copy's existing ISBN untouched.
   isbn?: string;
+  // Which edition the copy is (issue #166). Optional the same way.
+  edition?: string;
+}
+
+// The longest edition label kept: a word or two is plenty.
+export const MAX_EDITION_LENGTH = 60;
+
+// undefined = field not submitted (leave as is), null = cleared.
+export function parseEdition(raw: string | undefined): string | null | undefined {
+  if (raw === undefined) return undefined;
+  const label = raw.replace(/\s+/g, " ").trim().slice(0, MAX_EDITION_LENGTH).trim();
+  return label || null;
 }
 
 // undefined = field not submitted (leave as is), null = cleared.
@@ -57,8 +69,9 @@ export async function addCopyData(
   const clash = isbn ? await printIsbnProblem(bookId, isbn) : null;
   if (clash) return { error: clash };
 
+  const edition = parseEdition(input.edition);
   const copy = await prisma.physicalCopy.create({
-    data: { bookId, ...parsed, isbn: isbn ?? null },
+    data: { bookId, ...parsed, isbn: isbn ?? null, edition: edition ?? null },
   });
 
   // A new edition's ISBN can settle whether this book and a look-alike are
@@ -82,6 +95,8 @@ export async function updateCopyData(
   if (isbn && typeof isbn === "object") {
     return isbn;
   }
+
+  const edition = parseEdition(input.edition);
 
   const existing = await prisma.physicalCopy.findUniqueOrThrow({
     where: { id: copyId },
@@ -111,6 +126,7 @@ export async function updateCopyData(
     ...parsed,
     ...(input.selectedCoverDataUrl || removing ? { coverImagePath: coverResult.coverImagePath } : {}),
     ...(isbn !== undefined ? { isbn } : {}),
+    ...(edition !== undefined ? { edition } : {}),
   };
   if (removing) {
     // Removed only if the cover is still the one read above, so a cover
@@ -141,7 +157,7 @@ export async function deleteCopyData(
 ): Promise<{ bookId: string; bookDeleted: boolean }> {
   const copy = await prisma.physicalCopy.findUniqueOrThrow({
     where: { id: copyId },
-    select: { bookId: true, coverImagePath: true, isbn: true },
+    select: { bookId: true, coverImagePath: true, isbn: true, spineImagePath: true },
   });
 
   await prisma.physicalCopy.delete({ where: { id: copyId } });
@@ -149,6 +165,8 @@ export async function deleteCopyData(
   if (copy.coverImagePath) {
     await deleteCoverImage(copy.coverImagePath);
   }
+  // The copy's own spine photo (issue #166) goes with it.
+  await deleteSpineFile(copy.spineImagePath);
 
   const remaining = await prisma.physicalCopy.count({ where: { bookId: copy.bookId } });
 
