@@ -177,12 +177,16 @@ export function parseBulkEditText(text: string): ParsedBulkEdit | { error: strin
     locked: LOCKED_COLUMNS,
     otherDownloads: [
       {
+        columns: ["book_id", "copy", "publish_year"],
+        message: "This looks like the Copies download. Choose Copies under Which list.",
+      },
+      {
         columns: ["added_in_app", "release_date"],
-        message: "This looks like the TBR download. The bulk edit takes the Catalog or Decor download.",
+        message: "This looks like the TBR download. The bulk edit takes the Catalog, Copies or Decor download.",
       },
       {
         columns: ["catalog_book_id"],
-        message: "This looks like the Reading tracker download. The bulk edit takes the Catalog or Decor download.",
+        message: "This looks like the Reading tracker download. The bulk edit takes the Catalog, Copies or Decor download.",
       },
       {
         columns: ["picture", "on_shelf", "goes_with_categories"],
@@ -309,7 +313,7 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 
 // A locked cell compared loosely, so a spreadsheet's reformatting (case,
 // spacing, the order of a list, 2.0 for 2) isn't taken for a change.
-function lockedKey(text: string): string {
+export function lockedKey(text: string): string {
   return unguardCell(text)
     .split(/[;,]/)
     .map((part) => {
@@ -475,7 +479,7 @@ export function planBulkEditRow(
         if (book.printCopies.length > 1) {
           plan.refused.push({
             column,
-            message: `This book has ${book.printCopies.length} print copies, so the file can't say which copy gets which ISBN. Change them on the book's own page or the Copy ISBNs page.`,
+            message: `This book has ${book.printCopies.length} print copies, so the file can't say which copy gets which ISBN. Change them with the Copies list here, on the book's own page or on the Copy ISBNs page.`,
           });
           break;
         }

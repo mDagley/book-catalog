@@ -12,13 +12,14 @@ export const dynamic = "force-dynamic";
 // Links to the CSV downloads (issue #101), with how many rows each holds
 // right now. The files themselves come from src/app/export/[list]/route.ts.
 export default async function ExportPage() {
-  const [catalog, tbr, reading, decor] = await Promise.all([
+  const [catalog, copies, tbr, reading, decor] = await Promise.all([
     prisma.book.count(),
+    prisma.physicalCopy.count(),
     prisma.goodreadsTbrItem.count({ where: { owned: false } }),
     prisma.readingEntry.count(),
     prisma.decorAsset.count(),
   ]);
-  const counts: Record<ExportList, number> = { catalog, tbr, reading, decor };
+  const counts: Record<ExportList, number> = { catalog, copies, tbr, reading, decor };
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-4 text-sm">
@@ -52,7 +53,8 @@ export default async function ExportPage() {
         })}
       </ul>
       <p>
-        To change many books or decor pictures at once, edit the Catalog or Decor download in a
+        To change many books, print copies or decor pictures at once, edit the Catalog, Copies or
+        Decor download in a
         spreadsheet and bring it back on the{" "}
         <Link href="/export/bulk-edit" className="text-link underline">
           Bulk edit

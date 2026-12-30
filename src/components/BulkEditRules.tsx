@@ -1,5 +1,7 @@
 import { CLEAR_WORD, EDITABLE_COLUMNS, ID_REASON, LOCKED_COLUMNS } from "@/lib/bulkEditFields";
 import { DECOR_EDITABLE_COLUMNS, DECOR_LOCKED_COLUMNS } from "@/lib/decorBulkEdit";
+import { COPY_EDITABLE_COLUMNS, COPY_LOCKED_COLUMNS, MAX_PUBLISHER_LENGTH } from "@/lib/copyBulkEdit";
+import { MAX_EDITION_LENGTH } from "@/lib/copies";
 import { DECOR_SIZES } from "@/lib/decorAssets";
 
 // The bulk edit's rules, shown on its page and on the help page so the two
@@ -29,7 +31,7 @@ export function BulkEditRules({ listClass }: { listClass: string }) {
         <li>
           <code>isbn</code> and <code>print_isbns</code>: an ISBN already on another book is refused.
           <code> print_isbns</code> can be changed when the book has one print copy; with more, use the
-          book&apos;s own page or Copy ISBNs. Format the column as text so the spreadsheet doesn&apos;t
+          Copies list, the book&apos;s own page or Copy ISBNs. Format the column as text so the spreadsheet doesn&apos;t
           turn ISBNs into numbers.
         </li>
         <li>
@@ -90,6 +92,54 @@ export function DecorBulkEditRules({ listClass }: { listClass: string }) {
         {Object.entries(DECOR_LOCKED_COLUMNS).map(([column, reason]) => (
           <li key={column}>
             <code>{column}</code> is locked: {reason}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+// The copies bulk edit's rules (issue #168), shown on the bulk edit page and
+// the help page.
+export function CopyBulkEditRules({ listClass }: { listClass: string }) {
+  return (
+    <>
+      <p>
+        The Copies download has one row for each print copy you own, so a book with two copies has
+        two rows. Rows are matched by the copy&apos;s <code>id</code>, which can&apos;t be changed,
+        so a row only changes the copy it came from. Ebook and audiobook copies aren&apos;t listed:
+        their details come from Audiobookshelf at every sync. The same cell rules apply: a cell as
+        the copy already has it or a blank cell changes nothing, and <code>{CLEAR_WORD}</code>{" "}
+        empties a field.
+      </p>
+      <p>
+        These columns can be changed: <code>{COPY_EDITABLE_COLUMNS.join(", ")}</code>.
+      </p>
+      <ul className={listClass}>
+        <li>
+          <code>format</code>: Hardcover, Paperback, Mass Market or Other print. It can&apos;t be
+          cleared.
+        </li>
+        <li>
+          <code>edition</code>: which edition the copy is, in your words (for example FairyLoot or
+          UK), up to {MAX_EDITION_LENGTH} characters. On the bookshelf a series owned in more than one
+          edition stands as one run per edition.
+        </li>
+        <li>
+          <code>publisher</code>: up to {MAX_PUBLISHER_LENGTH} characters. <code>publish_year</code>: a
+          whole number, like 2019.
+        </li>
+        <li>
+          <code>isbn</code>: this copy&apos;s own ISBN. An ISBN already on another book, or on this
+          book&apos;s ebook or audiobook, is refused. Two copies of one book may share one. Format the
+          column as text so the spreadsheet doesn&apos;t turn ISBNs into numbers.
+        </li>
+      </ul>
+      <p>These columns are there to tell copies apart, and a changed cell in one is refused:</p>
+      <ul className={listClass}>
+        {Object.entries(COPY_LOCKED_COLUMNS).map(([column, reason]) => (
+          <li key={column}>
+            <code>{column}</code>: {reason}
           </li>
         ))}
       </ul>

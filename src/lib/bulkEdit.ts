@@ -35,6 +35,8 @@ import {
 export interface BulkEditBookChange {
   line: number;
   id: string;
+  // The copy's book, for a row of the Copies list (whose id is the copy's).
+  bookId?: string;
   title: string;
   changes: ShownChange[];
 }
@@ -42,6 +44,7 @@ export interface BulkEditBookChange {
 export interface BulkEditCellReport {
   line: number;
   id: string;
+  bookId?: string;
   title: string;
   column: string;
   message: string;
@@ -94,7 +97,7 @@ async function loadBooks(ids: string[]): Promise<Map<string, BulkEditBook>> {
 
 // The title of the catalog book, other than `exceptBookId`, that has this
 // ISBN on it or on one of its copies.
-async function isbnOwner(db: Pick<typeof prisma, "book">, isbn: string, exceptBookId: string): Promise<string | null> {
+export async function isbnOwner(db: Pick<typeof prisma, "book">, isbn: string, exceptBookId: string): Promise<string | null> {
   const book = await db.book.findFirst({
     where: { AND: [bookHasIsbnWhere(isbn), { id: { not: exceptBookId } }] },
     select: { title: true },
@@ -102,7 +105,7 @@ async function isbnOwner(db: Pick<typeof prisma, "book">, isbn: string, exceptBo
   return book?.title ?? null;
 }
 
-function ownerMessage(owner: string): string {
+export function ownerMessage(owner: string): string {
   return `This ISBN is already on "${owner}" in the catalog. ISBNs tell books apart, so one book can't take another's.`;
 }
 

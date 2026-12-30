@@ -11,7 +11,7 @@ import { READ_STATUS_LABELS } from "@/components/ReadingProgressFields";
 import { READING_SOURCE_LABELS, READING_STATUS_LABELS } from "@/lib/readingTrackerFields";
 import { TBR_PRIORITY_OPTIONS } from "@/components/TbrPriorityOptions";
 
-export const EXPORT_LISTS = ["catalog", "tbr", "reading", "decor"] as const;
+export const EXPORT_LISTS = ["catalog", "copies", "tbr", "reading", "decor"] as const;
 export type ExportList = (typeof EXPORT_LISTS)[number];
 
 // A cell that starts with one of these can run as a formula when the file is
@@ -327,6 +327,72 @@ export function decorCsv(pieces: readonly DecorExportPiece[]): string {
   return toCsv(DECOR_HEADER, pieces.map(decorRow));
 }
 
+// One row per print copy (issue #168), so each copy's format, edition,
+// publisher, year and ISBN can be changed many at once in the copies bulk
+// edit (src/lib/copyBulkEdit.ts). Ebook and audiobook copies aren't listed:
+// their details come from Audiobookshelf at every sync.
+export interface CopyExportRow {
+  // The copy's own id, the row's key.
+  id: string;
+  bookId: string;
+  title: string;
+  author: string | null;
+  seriesName: string | null;
+  seriesPosition: number | null;
+  // Which of the book's print copies this is, oldest first, and how many
+  // it has, as "1 of 2".
+  copyNumber: number;
+  copyCount: number;
+  format: string;
+  edition: string | null;
+  publisher: string | null;
+  publishYear: number | null;
+  isbn: string | null;
+}
+
+export const COPIES_HEADER = [
+  "id",
+  "book_id",
+  "title",
+  "author",
+  "series",
+  "series_position",
+  "copy",
+  "format",
+  "edition",
+  "publisher",
+  "publish_year",
+  "isbn",
+] as const;
+
+// The format's name as the download writes it (Hardcover, Paperback, Mass
+// Market, Other print). The copies bulk edit reads these back.
+export function physicalFormatName(format: string): string {
+  return PHYSICAL_FORMAT_NAMES[format] ?? format;
+}
+
+// One copy's cells, in COPIES_HEADER's order, before CSV quoting.
+export function copiesRow(c: CopyExportRow): (string | number | null)[] {
+  return [
+    c.id,
+    c.bookId,
+    tagCell(c.title),
+    tagCell(c.author),
+    tagCell(c.seriesName),
+    c.seriesPosition,
+    `${c.copyNumber} of ${c.copyCount}`,
+    physicalFormatName(c.format),
+    tagCell(c.edition),
+    tagCell(c.publisher),
+    c.publishYear,
+    c.isbn,
+  ];
+}
+
+export function copiesCsv(rows: readonly CopyExportRow[]): string {
+  return toCsv(COPIES_HEADER, rows.map(copiesRow));
+}
+
 // e.g. book-catalog-tbr-2026-12-22.csv
 export function exportFilename(list: ExportList, now: Date = new Date()): string {
   return `book-catalog-${list}-${now.toISOString().slice(0, 10)}.csv`;
@@ -342,6 +408,11 @@ export const EXPORT_DESCRIPTIONS: Record<
     label: "Catalog",
     what: "Every book you own, with its read status, rating, formats, copy counts, ISBNs, genre, themes, tags, category, series and language.",
     columns: CATALOG_HEADER,
+  },
+  copies: {
+    label: "Print copies",
+    what: "Every print copy you own, one row each, with its book, format, edition, publisher, year and ISBN.",
+    columns: COPIES_HEADER,
   },
   tbr: {
     label: "TBR (not owned yet)",

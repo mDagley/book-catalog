@@ -7,10 +7,12 @@ import { bookReadDate } from "@/lib/readDate";
 import { splitDecorTags } from "@/lib/decorAssets";
 import {
   catalogCsv,
+  copiesCsv,
   decorCsv,
   readingCsv,
   tbrCsv,
   type CatalogExportBook,
+  type CopyExportRow,
   type DecorExportPiece,
   type ExportList,
 } from "@/lib/csvExport";
@@ -93,6 +95,73 @@ export async function loadCatalogExport(): Promise<CatalogExportBook[]> {
   return books.map(toCatalogExportBook);
 }
 
+// What the copies download reads of each print copy. The copies bulk edit
+// (src/lib/copyBulkEdit.ts) reads the same, so it compares an uploaded row
+// with exactly what the download showed.
+export const COPY_EXPORT_SELECT = {
+  id: true,
+  bookId: true,
+  format: true,
+  edition: true,
+  publisher: true,
+  publishYear: true,
+  isbn: true,
+  createdAt: true,
+  book: { select: { title: true, author: true, seriesName: true, seriesPosition: true } },
+} as const satisfies Prisma.PhysicalCopySelect;
+
+export type CopyExportSource = Prisma.PhysicalCopyGetPayload<{ select: typeof COPY_EXPORT_SELECT }>;
+
+// Each copy's place among its book's print copies, oldest first (the order
+// the book's page lists them in).
+export async function copyNumbers(bookIds: readonly string[]): Promise<Map<string, { number: number; count: number }>> {
+  const copies = await prisma.physicalCopy.findMany({
+    where: { bookId: { in: [...bookIds] } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, bookId: true },
+  });
+  const byBook = new Map<string, string[]>();
+  for (const c of copies) byBook.set(c.bookId, [...(byBook.get(c.bookId) ?? []), c.id]);
+  const out = new Map<string, { number: number; count: number }>();
+  for (const ids of byBook.values()) ids.forEach((id, i) => out.set(id, { number: i + 1, count: ids.length }));
+  return out;
+}
+
+export function toCopyExportRow(c: CopyExportSource, place: { number: number; count: number } | undefined): CopyExportRow {
+  return {
+    id: c.id,
+    bookId: c.bookId,
+    title: c.book.title,
+    author: c.book.author,
+    seriesName: c.book.seriesName,
+    seriesPosition: c.book.seriesPosition,
+    copyNumber: place?.number ?? 1,
+    copyCount: place?.count ?? 1,
+    format: c.format,
+    edition: c.edition,
+    publisher: c.publisher,
+    publishYear: c.publishYear,
+    isbn: c.isbn,
+  };
+}
+
+// Every print copy, by book title and then oldest copy first, so a book's
+// copies sit together.
+export async function loadCopiesExport(): Promise<CopyExportRow[]> {
+  const copies = await prisma.physicalCopy.findMany({
+    orderBy: [{ book: { title: "asc" } }, { bookId: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    select: COPY_EXPORT_SELECT,
+  });
+  const total = new Map<string, number>();
+  for (const c of copies) total.set(c.bookId, (total.get(c.bookId) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return copies.map((c) => {
+    const number = (seen.get(c.bookId) ?? 0) + 1;
+    seen.set(c.bookId, number);
+    return toCopyExportRow(c, { number, count: total.get(c.bookId) ?? number });
+  });
+}
+
 // The TBR list as the /tbr page shows it: books not owned yet.
 export async function loadTbrExport() {
   return prisma.goodreadsTbrItem.findMany({
@@ -159,6 +228,8 @@ export async function buildExportCsv(list: ExportList): Promise<string> {
   switch (list) {
     case "catalog":
       return catalogCsv(await loadCatalogExport());
+    case "copies":
+      return copiesCsv(await loadCopiesExport());
     case "tbr":
       return tbrCsv(await loadTbrExport());
     case "reading":
