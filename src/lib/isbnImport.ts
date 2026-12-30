@@ -277,7 +277,7 @@ export async function runIsbnImport(
       continue;
     }
     const key = target.bookId ?? target.id;
-    const earlier = takenInFile.get(isbn);
+    const earlier = takenInFile.get(isbnKey(isbn));
     if (earlier && earlier.key !== key) {
       report.errors.push({ line: row.line, id: row.id, error: `Same ISBN as line ${earlier.line}, a different book.` });
       continue;
@@ -292,7 +292,7 @@ export async function runIsbnImport(
       report.errors.push({ line: row.line, id: row.id, error: clash });
       continue;
     }
-    takenInFile.set(isbn, { line: row.line, key });
+    takenInFile.set(isbnKey(isbn), { line: row.line, key });
     const change = { line: row.line, id: row.id, title: target.title, before: target.isbn, isbn };
     if (options.commit) {
       const result = await saveIsbn(list, target, isbn);
