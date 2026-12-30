@@ -90,6 +90,21 @@ describe("runIsbnImport", () => {
     expect(report.repeated).toEqual([{ line: 6, id: a.copies[0].id, firstLine: 2 }]);
   });
 
+  it("sees an ISBN-10 and its ISBN-13 as one ISBN, on another book or earlier in the file", async () => {
+    await makeBook("Ten Owner", { isbn: "1508211450" });
+    const a = await makeBook("Ten A");
+    const b = await makeBook("Ten B");
+    const c = await makeBook("Ten C");
+    const text = `id,isbn\n${a.copies[0].id},9781508211457\n${b.copies[0].id},0765326353\n${c.copies[0].id},9780765326355\n`;
+    for (const commit of [false, true]) {
+      const report = await runIsbnImport("catalog", parse(text), { commit, onlyEmpty: true });
+      expect(report.errors.map((e) => e.line)).toEqual([2, 4]);
+      expect(report.errors[0].error).toMatch(/already on "Test Isbn Import Ten Owner"/);
+      expect(report.errors[1].error).toBe("Same ISBN as line 3, a different book.");
+      expect(report.changed.map((ch) => ch.id)).toEqual([b.copies[0].id]);
+    }
+  });
+
   it("gives a to-buy row its ISBN and a fresh cover lookup", async () => {
     const item = await prisma.goodreadsTbrItem.create({
       data: { title: `${PREFIX} TBR`, coverCheckedAt: new Date(), coverFetchFailureReason: "not_found" },

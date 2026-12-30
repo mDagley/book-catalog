@@ -151,12 +151,12 @@ describe("runCopyBulkEdit", () => {
     const text = [
       "id,book_id,title,copy,format,edition,publish_year,isbn",
       `${id},someone-else,A New Title,1 of 1,Ebook,${"x".repeat(61)},twenty,12345`,
-      `${id.slice(0, -1)}z,,,,Paperback,,,`,
+      "no-such-copy,,,,Paperback,,,",
     ].join("\n");
     const report = await runCopyBulkEdit(parse(text), { commit: false });
     expect(report.refused.map((r) => r.column).sort()).toEqual(["book_id", "title"]);
     expect(report.errors.map((e) => e.column).sort()).toEqual(["edition", "format", "isbn", "publish_year"]);
-    expect(report.notFound).toEqual([{ line: 3, id: `${id.slice(0, -1)}z` }]);
+    expect(report.notFound).toEqual([{ line: 3, id: "no-such-copy" }]);
     expect(report.changed).toEqual([]);
   });
 
@@ -182,6 +182,27 @@ describe("runCopyBulkEdit", () => {
     ]);
     expect(report.changed.map((c) => c.id)).toEqual([taker.copies[1].id]);
     expect((await prisma.physicalCopy.findUniqueOrThrow({ where: { id: taker.copies[1].id } })).isbn).toBe("9780316229296");
+  });
+
+  it("finds an ISBN on another book whichever form it was stored in", async () => {
+    await makeBook("Ten Owner", [{ isbn: "1508211450" }]);
+    const taker = await makeBook("Ten Taker");
+    const report = await runCopyBulkEdit(parse(`id,isbn\n${taker.copies[0].id},9781508211457\n`), { commit: true });
+    expect(report.errors).toEqual([expect.objectContaining({ message: expect.stringMatching(/already on "Test Copy Bulk Ten Owner"/) })]);
+    expect(report.changed).toEqual([]);
+  });
+
+  it("saves on Apply only what Preview showed, even when an earlier row frees an ISBN", async () => {
+    const giver = await makeBook("Giver", [{ isbn: "9780765326355" }]);
+    const taker = await makeBook("Receiver");
+    const parsed = parse(`id,isbn\n${giver.copies[0].id},(clear)\n${taker.copies[0].id},9780765326355\n`);
+    const preview = await runCopyBulkEdit(parsed, { commit: false });
+    const applied = await runCopyBulkEdit(parsed, { commit: true });
+    for (const report of [preview, applied]) {
+      expect(report.changed.map((c) => c.id)).toEqual([giver.copies[0].id]);
+      expect(report.errors).toEqual([expect.objectContaining({ line: 3 })]);
+    }
+    expect((await prisma.physicalCopy.findUniqueOrThrow({ where: { id: taker.copies[0].id } })).isbn).toBeNull();
   });
 
   it("lets two copies of one book share an ISBN", async () => {
