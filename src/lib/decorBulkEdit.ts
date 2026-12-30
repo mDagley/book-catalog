@@ -77,6 +77,10 @@ export function parseDecorBulkEditText(text: string): ParsedDecorBulkEdit | { er
     locked: DECOR_LOCKED_COLUMNS,
     otherDownloads: [
       {
+        columns: ["book_id", "copy", "publish_year", "edition"],
+        message: "This looks like the Copies download. Choose Copies under Which list.",
+      },
+      {
         columns: ["title", "formats", "catalog_book_id", "added_in_app", "finished_date"],
         message: "This looks like a book list, not the Decor download. Choose Catalog under Which list for the catalog.",
       },

@@ -25,7 +25,7 @@ function ReportView({
   report: BulkEditReport;
 }) {
   const n = report.changed.length;
-  const thing = list === "decor" ? ["picture", "pictures"] : ["book", "books"];
+  const thing = list === "decor" ? ["picture", "pictures"] : list === "copies" ? ["copy", "copies"] : ["book", "books"];
   const fieldCount = report.changed.reduce((sum, book) => sum + book.changes.length, 0);
   const heading =
     mode === "apply"
@@ -36,7 +36,7 @@ function ReportView({
       <h2 className="section-title text-xl text-foreground-strong">{heading}</h2>
       <p className="text-sm text-foreground-muted">
         {plural(fieldCount, "field", "fields")} in all. {plural(report.unchanged, "row", "rows")} already as{" "}
-        {list === "decor" ? "the picture has it" : "the book has it"}, {plural(report.blankCells, "blank cell", "blank cells")} left as they were,{" "}
+        {list === "decor" ? "the picture has it" : list === "copies" ? "the copy has it" : "the book has it"}, {plural(report.blankCells, "blank cell", "blank cells")} left as they were,{" "}
         {plural(report.refused.length, "locked cell", "locked cells")} refused,{" "}
         {plural(report.errors.length, "cell", "cells")} with a problem, {report.notFound.length} not found.
         {mode === "preview" && " Nothing has been saved yet."}
@@ -75,7 +75,7 @@ function ReportView({
             {list === "decor" ? (
               <span className="font-medium">{book.title}</span>
             ) : (
-              <Link href={`/books/${book.id}`} className="text-link underline">
+              <Link href={list === "copies" && book.bookId ? `/books/${book.bookId}/edit` : `/books/${book.id}`} className="text-link underline">
                 {book.title}
               </Link>
             )}{" "}
@@ -109,7 +109,7 @@ function ReportView({
   );
 }
 
-// Choose or paste the edited Catalog download. Preview shows every change and
+// Choose or paste the edited Catalog, Copies or Decor download. Preview shows every change and
 // every refused cell; Apply is offered once the same text has been previewed.
 export function BulkEditForm({
   action,
@@ -154,10 +154,14 @@ export function BulkEditForm({
             id="bulk-edit-list"
             name="list"
             value={list}
-            onChange={(event) => setList(event.target.value === "decor" ? "decor" : "catalog")}
+            onChange={(event) => {
+              const value = event.target.value;
+              setList(value === "decor" || value === "copies" ? value : "catalog");
+            }}
             className={fieldClass}
           >
             <option value="catalog">Catalog (books)</option>
+            <option value="copies">Copies (each print copy)</option>
             <option value="decor">Decor (your pictures)</option>
           </select>
         </div>
@@ -185,7 +189,13 @@ export function BulkEditForm({
             onChange={(event) => setText(event.target.value)}
             aria-describedby="bulk-edit-text-hint"
             className={`${fieldClass} font-mono text-xs`}
-            placeholder={list === "decor" ? "id,size,goes_with_series\nclx456def,small,Skyward" : "id,title,rating,category\nclx123abc,The Fifth Season,4.5,Fantasy"}
+            placeholder={
+              list === "decor"
+                ? "id,size,goes_with_series\nclx456def,small,Skyward"
+                : list === "copies"
+                  ? "id,format,edition,publisher\nclx789ghi,Hardcover,FairyLoot,Tor"
+                  : "id,title,rating,category\nclx123abc,The Fifth Season,4.5,Fantasy"
+            }
           />
           <p id="bulk-edit-text-hint" className={hintClass}>
             The first row names the columns. It needs id and at least one column to change; any other

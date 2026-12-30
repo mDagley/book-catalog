@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   catalogCsv,
+  copiesCsv,
   decorCsv,
   catalogFormats,
   csvCell,
@@ -147,6 +148,32 @@ describe("decorCsv", () => {
   });
 });
 
+describe("copiesCsv", () => {
+  it("writes one row per print copy with its place among the book's copies", () => {
+    const [header, row] = lines(
+      copiesCsv([
+        {
+          id: "c1",
+          bookId: "b1",
+          title: "Oathbringer",
+          author: "Sanderson, Brandon",
+          seriesName: "Stormlight",
+          seriesPosition: 3,
+          copyNumber: 2,
+          copyCount: 2,
+          format: "MASS_MARKET",
+          edition: "UK",
+          publisher: "Gollancz",
+          publishYear: 2018,
+          isbn: null,
+        },
+      ]),
+    );
+    expect(header).toBe("id,book_id,title,author,series,series_position,copy,format,edition,publisher,publish_year,isbn");
+    expect(row).toBe('c1,b1,Oathbringer,"Sanderson, Brandon",Stormlight,3,2 of 2,Mass Market,UK,Gollancz,2018,');
+  });
+});
+
 describe("tbrCsv", () => {
   it("writes priority labels, release dates and where the row came from", () => {
     const [header, a, b] = lines(
@@ -228,7 +255,7 @@ describe("exportFilename", () => {
 describe("export routes", () => {
   it("stay behind the login", () => {
     const headers = new Headers();
-    for (const path of ["/export", "/export/catalog", "/export/tbr", "/export/reading"]) {
+    for (const path of ["/export", "/export/catalog", "/export/copies", "/export/tbr", "/export/reading"]) {
       expect(isPublicRequest(path, "GET", headers)).toBe(false);
     }
   });

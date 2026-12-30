@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BulkEditRules, DecorBulkEditRules } from "@/components/BulkEditRules";
+import { BulkEditRules, CopyBulkEditRules, DecorBulkEditRules } from "@/components/BulkEditRules";
 import { NO_TAG } from "@/lib/tagFields";
 import { NO_CATEGORY } from "@/lib/categoryRules";
 import { BOOK_FIELD_HINTS } from "@/components/BookFormFields";
@@ -733,7 +733,7 @@ export default function HelpPage() {
 
       <section className={sectionClass} aria-labelledby="bulk-edit">
         <h2 id="bulk-edit" className={h2Class}>
-          Change many books or decor pictures at once
+          Change many books, copies or decor pictures at once
         </h2>
         <p>
           Download the Catalog list at <Link href="/export" className="text-link underline">/export</Link>,
@@ -744,6 +744,12 @@ export default function HelpPage() {
           <code>id</code> and the columns to change.
         </p>
         <BulkEditRules listClass={listClass} />
+        <p>
+          Each print copy&apos;s format, edition, publisher, year and ISBN work the same way:
+          download the Copies list at <code>/export/copies</code>, edit it, and choose Copies under
+          Which list on the bulk edit page.
+        </p>
+        <CopyBulkEditRules listClass={listClass} />
         <p>
           Decor works the same way: download the Decor list at{" "}
           <code>/export/decor</code>, edit it, and choose
