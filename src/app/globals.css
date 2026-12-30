@@ -800,6 +800,11 @@ img.decor-card-picture {
   background-color: var(--spine);
   box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.3);
 }
+/* A flat book with a spine photo has no border, which would clip the photo's
+   edges inside it (the photo takes the book's whole size, issue #173). */
+.spine-face.spine-face-photo {
+  border: none;
+}
 .spine.spine-flat .spine-title {
   position: relative;
   z-index: 1;

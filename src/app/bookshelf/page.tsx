@@ -111,7 +111,7 @@ function Spine({ book, flat = false, spineOut = false }: { book: ShelfBook; flat
           } as CSSProperties
         }
       >
-        <span aria-hidden="true" className="spine-face">
+        <span aria-hidden="true" className={photo ? "spine-face spine-face-photo" : "spine-face"}>
           {tint}
           <span className="spine-title">{book.title}</span>
           {photo && <ShelfPicture key={photo} src={photo} className="spine-flat-photo" />}
