@@ -29,6 +29,9 @@ interface EditCopyFormProps {
   // the several "Save" buttons on the edit page are told apart. Rendered
   // as visually hidden text, so the button still looks the same.
   label?: string;
+  // Which edition this copy is ("Leatherbound", "UK"), for the bookshelf
+  // (issue #166).
+  defaultEdition?: string;
 }
 
 export function EditCopyForm({
@@ -44,6 +47,7 @@ export function EditCopyForm({
   bookTitle,
   bookAuthor,
   label,
+  defaultEdition = "",
 }: EditCopyFormProps) {
   const updateThisCopy = updateCopy.bind(null, copyId, bookId);
   const [state, formAction, isPending] = useActionState(updateThisCopy, initialState);
@@ -59,6 +63,8 @@ export function EditCopyForm({
         defaultSpecialNotes={defaultSpecialNotes}
         showIsbn
         defaultIsbn={defaultIsbn}
+        showEdition
+        defaultEdition={defaultEdition}
       />
       <CoverEditor
         currentCoverPath={currentCoverPath}

@@ -443,6 +443,127 @@ export interface ShelfBook {
   coverImagePath?: string | null;
   spineImagePath?: string | null;
   spineAspect?: number | null;
+  // Set when this spine is one print copy of a book (issue #166): the book
+  // it opens (id is then the copy's own place on the shelf, see
+  // shelfSlots), the copy's edition label, which splits a series into one
+  // run per edition, and, for a book with more than one print copy, words
+  // that tell its copies apart ("Leatherbound, hardcover").
+  bookId?: string;
+  edition?: string | null;
+  copyLabel?: string | null;
+}
+
+// The page a spine opens: its book's.
+export function shelfBookHref(book: Pick<ShelfBook, "id" | "bookId">): string {
+  return `/books/${book.bookId ?? book.id}`;
+}
+
+// An edition label as a key, so "Leatherbound" and "leatherbound " are one
+// edition. Empty for a copy with no label.
+export function editionKey(edition: string | null | undefined): string {
+  return (edition ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+// ---------- One spine per print copy ----------
+
+// A print copy as the shelf needs it (issue #166).
+export interface ShelfCopy {
+  id: string;
+  format: Format;
+  edition: string | null;
+  spineImagePath: string | null;
+  spineAspect: number | null;
+  coverImagePath: string | null;
+  createdAt: Date;
+}
+
+// A spine on the shelf before its cover is known: whether it may show the
+// book's own cover (the one listings show), worked out only for the page
+// being drawn (see withShelfCovers).
+export type ShelfSlot<T extends ShelfBook> = T & Pick<ShelfBook, "bookId" | "edition" | "copyLabel"> & { bookCover: boolean };
+
+const FORMAT_WORDS: Record<Format, string | null> = {
+  HARDCOVER: "hardcover",
+  PAPERBACK: "paperback",
+  MASS_MARKET: "mass market paperback",
+  OTHER: null,
+};
+
+// Words that tell a book's print copies apart on the shelf: its edition
+// label and its format ("Leatherbound, hardcover"), or "copy 2" for a copy
+// with neither.
+export function copyLabel(copy: Pick<ShelfCopy, "edition" | "format">, index: number): string {
+  const parts = [copy.edition?.replace(/\s+/g, " ").trim(), FORMAT_WORDS[copy.format]].filter(
+    (part): part is string => !!part,
+  );
+  return parts.length > 0 ? parts.join(", ") : `copy ${index + 1}`;
+}
+
+// The spine places a book takes on the shelf (issue #166). Showing any
+// format or print, every print copy stands as its own spine; showing one
+// print format, each copy of that format does. A book shown for its ebook
+// or audiobook, or with no print copy at all, takes one place as before.
+//
+// The book's oldest print copy keeps the book's id as its place, so it
+// keeps the look it had. Each other copy is placed by its own id. A copy
+// with its own spine photo shows it. One without shows the book's spine
+// photo (and cover) when it's the oldest copy or the same edition and
+// format as it, an identical second copy; a copy of another edition shows
+// a spine drawn with its title until it gets its own photo, rather than
+// the other edition's.
+export function shelfSlots<B extends ShelfBook & { printCopies: readonly ShelfCopy[] }>(
+  books: readonly B[],
+  format: ShelfFormat,
+): ShelfSlot<Omit<B, "printCopies">>[] {
+  type T = Omit<B, "printCopies">;
+  const printFormat = PRINT_FORMATS[format];
+  const perCopy = format === "any" || format === "print" || printFormat !== undefined;
+  const slots: ShelfSlot<T>[] = [];
+  for (const { printCopies, ...rest } of books) {
+    const book = rest as unknown as T;
+    const copies = [...printCopies].sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+    if (!perCopy || copies.length === 0) {
+      slots.push({ ...book, bookCover: true });
+      continue;
+    }
+    const oldest = copies[0];
+    copies.forEach((copy, index) => {
+      if (printFormat && copy.format !== printFormat) return;
+      const likeOldest =
+        index === 0 || (copy.format === oldest.format && editionKey(copy.edition) === editionKey(oldest.edition));
+      const spine = copy.spineImagePath
+        ? { spineImagePath: copy.spineImagePath, spineAspect: copy.spineAspect }
+        : likeOldest
+          ? { spineImagePath: book.spineImagePath ?? null, spineAspect: book.spineAspect ?? null }
+          : { spineImagePath: null, spineAspect: null };
+      slots.push({
+        ...book,
+        id: index === 0 ? book.id : `${book.id}~${copy.id}`,
+        bookId: book.id,
+        edition: copy.edition?.trim() || null,
+        copyLabel: copies.length > 1 ? copyLabel(copy, index) : null,
+        createdAt: copy.createdAt,
+        ...spine,
+        coverImagePath: copy.coverImagePath,
+        bookCover: !copy.coverImagePath && likeOldest,
+      });
+    });
+  }
+  return slots;
+}
+
+// The page's spines with their covers: a copy's own cover, or the book's
+// cover (covers, by book id) where shelfSlots allows it.
+export function withShelfCovers<T extends ShelfBook>(
+  slots: readonly ShelfSlot<T>[],
+  covers: ReadonlyMap<string, string | null>,
+): T[] {
+  return slots.map(({ bookCover, ...slot }) => ({
+    ...(slot as unknown as T),
+    coverImagePath: slot.coverImagePath ?? (bookCover ? (covers.get(slot.bookId ?? slot.id) ?? null) : null),
+  }));
 }
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
@@ -460,6 +581,13 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
       (sort === "author" || sort === "genre" || sort === "category") && book.seriesName
         ? seriesKey(book.seriesName)
         : "",
+    // Volumes whose series field is blank group by the title before the
+    // volume number, so each edition's volumes can stand together (issue
+    // #166); any other book by its own title.
+    titleGroup: volumeGroupKey(book.title),
+    // Each edition of a series stands as its own run, unlabeled copies
+    // first (issue #166).
+    edition: editionKey(book.edition),
     // The owner's categories stand in the order she listed them; books with
     // no category go last.
     category: sort === "category" ? categoryOrder(book.category ?? null) : 0,
@@ -494,6 +622,16 @@ export function sortShelfBooks<T extends ShelfBook>(books: readonly T[], sort: S
     const bySeries =
       collator.compare(a.series, b.series) || (a.series < b.series ? -1 : a.series > b.series ? 1 : 0);
     if (bySeries) return bySeries;
+    if (!a.series) {
+      // Outside a series, a volume's edition only counts among the volumes
+      // of one title (the title-based series), so a standalone book's
+      // copies stay next to each other.
+      const byGroup = collator.compare(a.titleGroup.key, b.titleGroup.key);
+      if (byGroup) return byGroup;
+      if (a.titleGroup.volume && b.titleGroup.volume && a.edition !== b.edition) return a.edition < b.edition ? -1 : 1;
+      return byTitle(a, b);
+    }
+    if (a.edition !== b.edition) return a.edition < b.edition ? -1 : 1;
     if (a.series) {
       const posA = a.book.seriesPosition ?? Number.POSITIVE_INFINITY;
       const posB = b.book.seriesPosition ?? Number.POSITIVE_INFINITY;
@@ -561,8 +699,13 @@ export function sectionsFor<T extends ShelfBook>(books: readonly T[], sort: Shel
     let name: string;
     if (sort === "author") {
       const series = book.seriesName?.trim();
-      key = series ? `series:${seriesKey(series)}` : `author:${authorSortKey(book.author)}`;
-      name = series || firstAuthorName(book.author);
+      const edition = series ? editionKey(book.edition) : "";
+      key = series
+        ? `series:${seriesKey(series)}${edition ? `:edition:${edition}` : ""}`
+        : `author:${authorSortKey(book.author)}`;
+      // Each edition of a series gets its own plaque, named with the
+      // edition (issue #166).
+      name = series ? (edition ? `${series} (${book.edition?.trim()})` : series) : firstAuthorName(book.author);
     } else if (sort === "category") {
       const category = parseCategory(book.category);
       const inner = category ? parseCategory(book.subcategory) : null;
@@ -1201,7 +1344,7 @@ export const MAX_BOOKEND_RUN = 5;
 export function bookendRunLength(books: readonly ShelfBook[]): number {
   if (books.length <= MAX_BOOKEND_RUN) return books.length;
   const group = (b: ShelfBook) =>
-    `${authorSortKey(b.author)}|${b.seriesName?.trim() ? seriesKey(b.seriesName) : ""}`;
+    `${authorSortKey(b.author)}|${b.seriesName?.trim() ? seriesKey(b.seriesName) : ""}|${editionKey(b.edition)}`;
   for (let length = MAX_BOOKEND_RUN; length >= MIN_BOOKEND_SECTION; length--) {
     if (group(books[length - 1]) !== group(books[length])) return length;
   }
@@ -1714,12 +1857,28 @@ function seriesNameWords(name: string): string {
 // for the same name, so a volume whose series field is filled in still
 // matches its blank-series siblings. Always with the author, so two
 // authors' series of one name stay apart. Null for a book on its own.
-export function shelfSeriesKey(book: { title: string; author?: string | null; seriesName?: string | null }): string | null {
+// Each edition is its own series on the shelf (issue #166), so a series
+// owned in two editions stands as two runs, each at its own height.
+export function shelfSeriesKey(book: {
+  title: string;
+  author?: string | null;
+  seriesName?: string | null;
+  edition?: string | null;
+}): string | null {
   const author = authorSortKey(book.author ?? null);
   const series = book.seriesName?.trim();
   const before = series ? null : titleBeforeVolume(book.title.trim());
   const name = series ? seriesNameWords(series) : before ? seriesNameWords(before) : "";
-  return name ? `${name}|${author}` : null;
+  const edition = editionKey(book.edition);
+  return name ? `${name}|${author}${edition ? `|${edition}` : ""}` : null;
+}
+
+// How a book sorts among an author's books outside a series: a volume by
+// the title before its volume number, so the volumes of one title stand
+// together, edition by edition; any other book by its title.
+function volumeGroupKey(title: string): { key: string; volume: boolean } {
+  const before = titleBeforeVolume(title.trim());
+  return before ? { key: titleSortKey(before), volume: true } : { key: titleSortKey(title), volume: false };
 }
 
 // How many books of each series (by shelfSeriesKey) there are.
@@ -1737,6 +1896,7 @@ export function spineLook(book: {
   title?: string;
   author?: string | null;
   seriesName?: string | null;
+  edition?: string | null;
 }): SpineLook {
   const hash = hashString(book.id);
   const tone = SPINE_TONES[hash % SPINE_TONES.length];
@@ -1756,6 +1916,7 @@ export interface ShapeBook {
   title: string;
   author?: string | null;
   seriesName?: string | null;
+  edition?: string | null;
   coverImagePath?: string | null;
   spineImagePath?: string | null;
   spineAspect?: number | null;
@@ -1844,10 +2005,11 @@ export function coverTitleSize(title: string): CoverTitleSize {
 
 // How a spine reads to a screen reader or an agent: the title and author,
 // plus "reading now" for a book being read.
-export function spineLabel(book: Pick<ShelfBook, "title" | "author" | "readStatus">): string {
+export function spineLabel(book: Pick<ShelfBook, "title" | "author" | "readStatus" | "copyLabel">): string {
   const by = book.author ? ` by ${book.author}` : "";
+  const copy = book.copyLabel ? ` (${book.copyLabel})` : "";
   const reading = book.readStatus === "READING" ? ", reading now" : "";
-  return `${book.title}${by}${reading}`;
+  return `${book.title}${by}${copy}${reading}`;
 }
 
 // The href for a shelf view, keeping show/format/sort/page and dropping

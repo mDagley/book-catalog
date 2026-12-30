@@ -192,6 +192,18 @@ model PhysicalCopy {
   coverSearchResult       String?
   // This edition's own ISBN (see Book.isbn).
   isbn           String?
+  // Which edition this copy is, in the owner's words ("Leatherbound",
+  // "FairyLoot", "UK"), set by hand (issue #166). On /bookshelf each print
+  // copy stands as its own spine, and a series owned in more than one
+  // edition stands as one run per edition, by this label (see
+  // editionKey in src/lib/bookshelf.ts). Blank copies share one run.
+  edition        String?
+  // A photo of this copy's own spine (issue #166), stored like the book's
+  // (Book.spineImagePath) with its width over its height. A copy without
+  // one shows the book's spine photo when it's the book's oldest print copy
+  // or the same edition and format as it (see shelfSlots).
+  spineImagePath String?
+  spineAspect    Float?
   createdAt      DateTime @default(now())
 
   @@index([bookId])

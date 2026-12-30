@@ -177,10 +177,14 @@ export async function setAllOnShelf(formData: FormData): Promise<void> {
   redirect(backToCollection(formData, onShelf ? "decor-all-on" : "decor-all-off"));
 }
 
-// Takes a book's spine photo off (issue #140): the shelf draws its colored
+// Takes a book's spine photo off (issue #140), or a print copy's own one
+// when the form names the copy (issue #166): the shelf draws its colored
 // spine with its title again, and the photo's file is deleted.
 export async function removeSpinePhoto(formData: FormData): Promise<void> {
-  const removed = await removeSpineImage(stringField(formData, "bookId"));
+  const copyId = stringField(formData, "copyId");
+  const removed = await removeSpineImage(
+    copyId ? { kind: "copy", id: copyId } : stringField(formData, "bookId"),
+  );
   revalidatePath("/bookshelf");
   revalidatePath("/bookshelf/spines");
   redirect(removed ? "/bookshelf/spines?removed=1" : "/bookshelf/spines");

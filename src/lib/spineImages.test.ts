@@ -6,13 +6,16 @@ import { prisma } from "@/lib/prisma";
 import {
   importSpineFiles,
   prepareSpineImage,
+  listSpineBooks,
   removeSpineImage,
+  saveSpineFile,
   spineFileBookId,
   spineFileIdCandidates,
   spineListCsv,
 } from "@/lib/spineImages";
 import { parseSpinesNotice, spinesPageHref } from "@/lib/spinesPage";
 import { POST } from "@/app/api/spines/route";
+import { deleteCopyData } from "@/lib/copies";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -38,6 +41,9 @@ async function exists(filename: string): Promise<boolean> {
 afterAll(async () => {
   const books = await prisma.book.findMany({ where: { title: { startsWith: TITLE_PREFIX } } });
   for (const book of books) await removeSpineImage(book.id);
+  const copies = await prisma.physicalCopy.findMany({ where: { bookId: { in: books.map((b) => b.id) } } });
+  for (const copy of copies) await removeSpineImage({ kind: "copy", id: copy.id });
+  await prisma.physicalCopy.deleteMany({ where: { bookId: { in: books.map((b) => b.id) } } });
   await prisma.book.deleteMany({ where: { title: { startsWith: TITLE_PREFIX } } });
 });
 
@@ -109,6 +115,51 @@ describe("uploading spine photos", () => {
     expect(removed.spineAspect).toBeNull();
     expect(await exists(replaced.spineImagePath!)).toBe(false);
     expect(await removeSpineImage(book.id)).toBe(false);
+  });
+
+  it("saves a photo named with a copy's id on that copy, and lists each further copy (issue #166)", async () => {
+    const book = await prisma.book.create({
+      data: {
+        title: `${TITLE_PREFIX} Well of Ascension`,
+        author: "Brandon Sanderson",
+        copies: { create: [{ format: "PAPERBACK" }] },
+      },
+      include: { copies: true },
+    });
+    const leather = await prisma.physicalCopy.create({
+      data: { bookId: book.id, format: "HARDCOVER", edition: "Leatherbound", createdAt: new Date(Date.now() + 1000) },
+    });
+    const result = await importSpineFiles([new File([await picture(150, 900)], `${leather.id} leather.jpg`)]);
+    expect(result).toEqual({ added: 1, skipped: [] });
+    const saved = await prisma.physicalCopy.findUniqueOrThrow({ where: { id: leather.id } });
+    expect(saved.spineImagePath).toMatch(/^[a-f0-9-]+\.webp$/);
+    expect(saved.spineAspect).toBeCloseTo(0.167, 2);
+    const untouched = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
+    expect(untouched.spineImagePath).toBeNull();
+
+    const csv = await spineListCsv();
+    expect(csv).toContain(`${book.id},${TITLE_PREFIX} Well of Ascension,Brandon Sanderson,no,paperback`);
+    expect(csv).toContain(`${leather.id},${TITLE_PREFIX} Well of Ascension,Brandon Sanderson,yes,"Leatherbound, hardcover"`);
+
+    const listed = (await listSpineBooks()).find((spine) => spine.copyId === leather.id);
+    expect(listed).toMatchObject({ bookId: book.id, copyLabel: "Leatherbound, hardcover" });
+
+    // Deleting the copy deletes its photo too.
+    await deleteCopyData(leather.id);
+    expect(await exists(saved.spineImagePath!)).toBe(false);
+  });
+
+  it("removes only a copy's own photo", async () => {
+    const book = await prisma.book.create({
+      data: { title: `${TITLE_PREFIX} Elantris`, copies: { create: [{ format: "OTHER" }, { format: "OTHER" }] } },
+      include: { copies: true },
+    });
+    const target = { kind: "copy" as const, id: book.copies[1].id };
+    expect(await saveSpineFile(target, new File([await picture(100, 900)], "x.jpg"))).toEqual({ ok: true });
+    const withPhoto = await prisma.physicalCopy.findUniqueOrThrow({ where: { id: target.id } });
+    expect(await removeSpineImage(target)).toBe(true);
+    expect(await exists(withPhoto.spineImagePath!)).toBe(false);
+    expect(await removeSpineImage(target)).toBe(false);
   });
 
   it("takes an upload through the route and comes back with the result", async () => {

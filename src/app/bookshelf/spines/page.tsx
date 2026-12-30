@@ -30,7 +30,9 @@ export default async function SpinePhotosPage({
 
       <p className="mb-4 text-sm text-foreground-muted">
         A book with a photo of its real spine shows that photo on the bookshelf. Books without one show
-        a spine colored from their cover, with the title written along it.
+        a spine colored from their cover, with the title written along it. A book you own in more than
+        one print copy stands once for each copy, and each copy after the first can have its own spine
+        photo, so a leatherbound copy doesn&apos;t show the paperback&apos;s spine.
       </p>
 
       {notice && (
@@ -66,7 +68,10 @@ export default async function SpinePhotosPage({
             <a href="/bookshelf/spines/list" download className="text-link underline">
               Download the spines list
             </a>
-            : every book&apos;s id, title and author, and whether it has a spine photo yet.
+            : every book&apos;s id, title and author, and whether it has a spine photo yet. A book you
+            own in more than one print copy has a row for each further copy too, with that copy&apos;s own
+            id and which copy it is (its edition and format) under &quot;copy&quot;. A photo named with
+            the book&apos;s id is for its first copy.
           </li>
           <li>
             Crop each photo to one book&apos;s spine, standing up. A spine photographed lying down (wider
@@ -99,27 +104,32 @@ export default async function SpinePhotosPage({
           id="have-spines"
           className="section-title mb-2 font-display text-lg font-semibold text-foreground-strong"
         >
-          Books with a spine photo ({books.length.toLocaleString()})
+          Spine photos ({books.length.toLocaleString()})
         </h2>
         {books.length === 0 ? (
           <EmptyState>No spine photos yet.</EmptyState>
         ) : (
           <ul className="flex flex-wrap gap-3">
             {books.map((book) => (
-              <li key={book.id} className="paper-card flex w-36 flex-col items-center gap-2 p-2 text-center text-xs">
+              <li key={book.copyId ?? book.id} className="paper-card flex w-36 flex-col items-center gap-2 p-2 text-center text-xs">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={`/api/covers/${encodeURIComponent(book.spineImagePath)}`}
-                  alt={`Spine of ${book.title}`}
+                  alt={`Spine of ${book.title}${book.copyLabel ? ` (${book.copyLabel})` : ""}`}
                   loading="lazy"
                   className="h-32 w-auto max-w-full object-contain"
                 />
-                <Link href={`/books/${book.id}`} className="text-link underline">
+                <Link
+                  href={book.copyId ? `/books/${book.bookId}/edit#copy-${book.copyId}` : `/books/${book.bookId}`}
+                  className="text-link underline"
+                >
                   {book.title}
                 </Link>
+                {book.copyLabel && <span className="text-foreground-muted">{book.copyLabel}</span>}
                 {book.author && <span className="text-foreground-muted">{book.author}</span>}
                 <form action={removeSpinePhoto}>
-                  <input type="hidden" name="bookId" value={book.id} />
+                  <input type="hidden" name="bookId" value={book.bookId} />
+                  {book.copyId && <input type="hidden" name="copyId" value={book.copyId} />}
                   <Button type="submit" variant="secondary">
                     Remove
                   </Button>

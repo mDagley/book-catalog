@@ -49,3 +49,13 @@ export async function removeBookSpine(bookId: string): Promise<void> {
   revalidatePath("/bookshelf/spines");
   redirect(`/books/${bookId}/edit?saved=${removed ? "spine-removed" : "spine-not-removed"}#covers`);
 }
+
+// Takes one print copy's own spine photo off (issue #166); the copy shows a
+// spine drawn with its title again, or the book's spine photo if it's the
+// same edition as the book's first copy.
+export async function removeCopySpine(bookId: string, copyId: string): Promise<void> {
+  const removed = await removeSpineImage({ kind: "copy", id: copyId });
+  revalidateBook(bookId);
+  revalidatePath("/bookshelf/spines");
+  redirect(`/books/${bookId}/edit?saved=${removed ? "spine-removed" : "spine-not-removed"}#copy-${copyId}`);
+}

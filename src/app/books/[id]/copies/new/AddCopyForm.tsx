@@ -14,7 +14,7 @@ export function AddCopyForm({ bookId }: { bookId: string }) {
 
   return (
     <form action={formAction} className="space-y-4">
-      <CopyFormFields showIsbn />
+      <CopyFormFields showIsbn showEdition />
       {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
       <Button type="submit" disabled={isPending} className="w-full">
         {isPending ? "Saving..." : "Save"}

@@ -24,13 +24,16 @@ import {
   SHELF_SHOW_OPTIONS,
   SHELF_SORT_OPTIONS,
   shelfHref,
+  shelfBookHref,
   shelfItemKey,
+  shelfSlots,
   shelfUnits,
   shelfViewLabel,
   showWhere,
   sortShelfBooks,
   spineLabel,
   spineLook,
+  withShelfCovers,
   type ShelfBook,
   type ShelfFormat,
   type ShelfItem,
@@ -68,7 +71,8 @@ function coverSrc(path: string): string {
   return `/api/covers/${encodeURIComponent(path)}`;
 }
 
-// One book on the shelf (issue #140). Standing, it shows its spine, as on a
+// One book on the shelf (issue #140), or one print copy of it: a book you
+// own twice stands twice (issue #166). Standing, it shows its spine, as on a
 // real shelf: its spine photo when it has one, or else a spine colored from
 // its cover picture (or its own tone) with its whole title written along
 // it. About one book in twelve with a cover picture stands face out as a
@@ -95,7 +99,7 @@ function Spine({ book, flat = false, spineOut = false }: { book: ShelfBook; flat
   if (flat) {
     return (
       <Link
-        href={`/books/${book.id}`}
+        href={shelfBookHref(book)}
         aria-label={label}
         title={label}
         className={`spine spine-flat spine-${look.tone}${color}`}
@@ -120,7 +124,7 @@ function Spine({ book, flat = false, spineOut = false }: { book: ShelfBook; flat
   if (shape.stance === "spine") {
     return (
       <Link
-        href={`/books/${book.id}`}
+        href={shelfBookHref(book)}
         aria-label={label}
         title={label}
         className={`shelf-book shelf-spine spine-${look.tone}${color}`}
@@ -137,7 +141,7 @@ function Spine({ book, flat = false, spineOut = false }: { book: ShelfBook; flat
   }
 
   return (
-    <Link href={`/books/${book.id}`} aria-label={label} title={label} className="shelf-book shelf-face-out" style={size}>
+    <Link href={shelfBookHref(book)} aria-label={label} title={label} className="shelf-book shelf-face-out" style={size}>
       {/* The plain cover waits behind the cover picture in case it can't be
           loaded. The picture is fitted whole into the book's box over a
           blurred wash of itself, so a cover of any shape shows uncut and
@@ -312,22 +316,41 @@ export default async function BookshelfPage({
         createdAt: true,
         spineImagePath: true,
         spineAspect: true,
+        // Every print copy stands as its own spine (issue #166).
+        copies: {
+          select: {
+            id: true,
+            format: true,
+            edition: true,
+            spineImagePath: true,
+            spineAspect: true,
+            coverImagePath: true,
+            createdAt: true,
+          },
+        },
       },
     }),
   ]);
-  const books = sortShelfBooks(rows, sort);
+  const books = sortShelfBooks(
+    shelfSlots(
+      rows.map(({ copies, ...book }) => ({ ...book, printCopies: copies })),
+      format,
+    ),
+    sort,
+  );
+  const bookCount = rows.length;
   const pageCount = Math.max(1, Math.ceil(books.length / BOOKS_PER_PAGE));
   const page = Math.min(requestedPage, pageCount);
-  // Cover pictures only for the books on this page: the first of each kind
-  // of copy, picked the way listings pick a book's cover (print, then ebook,
-  // then audiobook).
+  // Cover pictures only for the books on this page: a copy's own cover, or
+  // else the book's, the first of each kind of copy, picked the way
+  // listings pick a book's cover (print, then ebook, then audiobook).
   const shownBooks = books.slice((page - 1) * BOOKS_PER_PAGE, page * BOOKS_PER_PAGE);
   const coverRows = await prisma.book.findMany({
-    where: { id: { in: shownBooks.map((book) => book.id) } },
+    where: { id: { in: [...new Set(shownBooks.map((book) => book.bookId ?? book.id))] } },
     select: { id: true, copies: coverSelect, ebookCopies: coverSelect, audiobookCopies: coverSelect },
   });
   const covers = new Map(coverRows.map((row) => [row.id, resolveListingCover(row)]));
-  const pageBooks = shownBooks.map((book) => ({ ...book, coverImagePath: covers.get(book.id) ?? null }));
+  const pageBooks = withShelfCovers(shownBooks, covers);
   const items = layOutShelf(pageBooks, pool, {
     sort,
     seed: decor.seed,
@@ -359,7 +382,9 @@ export default async function BookshelfPage({
         <Link href="/bookshelf/spines" className="text-link underline">
           spine photos
         </Link>
-        . Press a book to open it. A pink ribbon marks a book you&apos;re reading now. Change the
+        . A book you own in more than one print copy stands once for each copy. Give a copy an
+        Edition (like Leatherbound or UK) on the book&apos;s edit page, and a series you own in two
+        editions stands as two runs, one for each edition. Press a book to open it. A pink ribbon marks a book you&apos;re reading now. Change the
         shelf&apos;s finish, backdrop and how much decor with <strong>Decorate the shelf</strong> below,
         and add your own decor pictures in your{" "}
         <Link href="/bookshelf/decor" className="text-link underline">
@@ -447,7 +472,8 @@ export default async function BookshelfPage({
       ) : (
         <>
           <p className="mb-2 text-sm text-foreground">
-            {viewLabel}: {books.length} {books.length === 1 ? "book" : "books"}
+            {viewLabel}: {bookCount} {bookCount === 1 ? "book" : "books"}
+            {books.length !== bookCount && `, ${books.length} spines (one for each print copy)`}
             {pageCount > 1 && `, shelf ${page} of ${pageCount}`}.
           </p>
           <div className={`shelf-backdrop shelf-backdrop-${decor.backdrop}`}>
