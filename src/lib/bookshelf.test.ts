@@ -765,11 +765,93 @@ describe("bookends", () => {
     expect(bookendRunLength(by("Ann Able", 5))).toBe(5);
     // 4 by one author, then another: the run stops after the 4.
     expect(bookendRunLength([...by("Ann Able", 4), ...by("Bo Bell", 6)])).toBe(4);
-    // A series of 6 then more: no boundary in reach, so the longest run.
-    expect(bookendRunLength([...by("Cy Cole", 6, "Empyrean"), ...by("Cy Cole", 2)])).toBe(MAX_BOOKEND_RUN);
+    // A series of 6 then more: no end in reach keeps it whole, so the run
+    // holds up the whole series (issue #171).
+    expect(bookendRunLength([...by("Cy Cole", 6, "Empyrean"), ...by("Cy Cole", 2)])).toBe(6);
     // Two books then a change: too short, so the latest boundary from 5 down.
     expect(bookendRunLength([...by("Ann Able", 2), ...by("Bo Bell", 3), ...by("Cy Cole", 3)])).toBe(5);
   });
+  describe("never parting a series (issue #171)", () => {
+    const slayers = (n: number, tagged = true) =>
+      Array.from({ length: n }, (_, i) =>
+        book({
+          id: `slayers${i + 1}`,
+          title: `Slayers, Vol. ${i + 1}`,
+          author: "Hajime Kanzaka",
+          seriesName: tagged ? "Slayers" : null,
+          seriesPosition: i + 1,
+        }),
+      );
+    const others = (author: string, n: number) =>
+      Array.from({ length: n }, (_, i) => book({ id: `${author}${i}`, title: `${author} ${i}`, author }));
+
+    it("holds up a whole series rather than ending partway through it", () => {
+      // Melissa's shelf: two books, then Slayers 1 to 8. A run of 3 to 5
+      // would end inside Slayers, so the bookends hold up all 8 too.
+      expect(bookendRunLength([...others("Ann Able", 2), ...slayers(8), ...others("Zed Zane", 4)])).toBe(10);
+      // The same with the series field still blank on the volumes.
+      expect(bookendRunLength([...others("Ann Able", 2), ...slayers(8, false), ...others("Zed Zane", 4)])).toBe(10);
+      // A section that is just the series and more after it.
+      expect(bookendRunLength([...slayers(8), ...others("Zed Zane", 4)])).toBe(8);
+    });
+
+    it("stops before a series too long to hold up whole, or holds up none", () => {
+      expect(bookendRunLength([...others("Ann Able", 2), ...slayers(12)])).toBe(2);
+      expect(bookendRunLength([...slayers(12), ...others("Zed Zane", 4)])).toBe(0);
+      // A short section whose series runs on into the next one.
+      const run = slayers(4);
+      expect(bookendRunLength(run.slice(0, 3), run[3])).toBe(0);
+      expect(bookendRunLength(run.slice(0, 3), others("Zed Zane", 1)[0])).toBe(3);
+      // A short section whose last books run on into the next one: the
+      // books before them.
+      const long = slayers(6);
+      expect(bookendRunLength([...others("Ann Able", 3), ...long.slice(0, 2)], long[2])).toBe(3);
+    });
+
+    it("never puts decor or a bookend between two books of one series", () => {
+      const books = [...others("Ann Able", 2), ...slayers(8), ...others("Zed Zane", 12)];
+      const plant = custom("plant", [], "Plant");
+      let heldUp = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const items = layOutShelf(books, [handLeft, handRight, plant], {
+          ...OPTIONS,
+          sort: "added",
+          density: "lots",
+          seed,
+        });
+        expect(booksOf(items).map((b) => b.id)).toEqual(books.map((b) => b.id));
+        if (items.some((item) => item.kind === "decor" && item.bookend)) heldUp++;
+        // The shelf as books and decor in order; a stack counts as its books.
+        const things: { book: ShelfBook | null }[] = items.flatMap((item): { book: ShelfBook | null }[] =>
+          item.kind === "book"
+            ? [{ book: item.book }]
+            : item.kind === "stack"
+              ? item.books.map((b) => ({ book: b }))
+              : item.kind === "decor"
+                ? [{ book: null }]
+                : [],
+        );
+        things.forEach((thing, i) => {
+          if (thing.book) return;
+          const before = things.slice(0, i).reverse().find((t) => t.book)?.book;
+          const after = things.slice(i + 1).find((t) => t.book)?.book;
+          if (before && after) expect(sameSeries(before, after)).toBe(false);
+        });
+      }
+      expect(heldUp).toBeGreaterThan(0);
+    });
+
+    it("gives a section no bookends when its first book carries on a series", () => {
+      const run = slayers(8);
+      const sections = [
+        { key: "a", name: "A", books: run.slice(0, 2) },
+        { key: "b", name: "B", books: [...run.slice(2), ...others("Zed Zane", 3)] },
+      ];
+      const assigned = assignBookends(sections, bookendSets([handLeft, handRight]), "added", seededRandom(1));
+      expect(assigned.has(1)).toBe(false);
+    });
+  });
+
   it("keeps every book, in order, with bookends on the shelf", () => {
     const books = shelf(BOOKS_PER_PAGE);
     const items = layOutShelf(books, [handLeft, handRight, trex, ampersand], OPTIONS);
