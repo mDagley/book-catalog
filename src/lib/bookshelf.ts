@@ -1858,11 +1858,14 @@ export const SHELF_COVER_ROOM = 148;
 export const COVER_ASPECT = 2 / 3;
 // A book lying flat shows its spine, nearly as long as the book is tall.
 export const FLAT_LENGTH = 0.92;
-// A spine photo is drawn at its own shape, kept between these (as width
-// over height), so a photo with too much around it can't make a book
-// strangely thin or wide.
-export const MIN_SPINE_ASPECT = 0.1;
-export const MAX_SPINE_ASPECT = 0.45;
+// A spine photo is drawn at its own shape (width over height): the book
+// stands at its usual height (one height for a whole series, issue #164)
+// and is as wide as the photo's own proportions make it, so the whole photo
+// shows and none of its lettering is cut off (issue #173). These bounds only
+// guard against a broken saved shape: no real spine is thinner than the
+// floor, and a photo is always turned upright, so it's never wider than tall.
+export const MIN_SPINE_ASPECT = 0.02;
+export const MAX_SPINE_ASPECT = 1;
 // A flat book is as thick as its spine is wide, but never thicker than this
 // share of its height, so a stack of three always fits on its shelf.
 const MAX_FLAT_THICKNESS = 0.3;
@@ -2006,10 +2009,14 @@ export function bookShape(book: ShapeBook, spineOut = false): BookShape {
     : fit.size === "m"
       ? 0.11 + 0.083 * fit.columns
       : 0.11 + 0.067 * fit.columns;
+  // Lying flat, a spine photo runs FLAT_LENGTH of the book's height, so the
+  // book is that share as thick as the photo is wide, keeping the photo's
+  // shape (issue #173).
+  const flatWidth = photo ? spineWidth * FLAT_LENGTH : spineWidth;
   return {
     stance: faceOut ? "face" : "spine",
     widthRatio: faceOut ? COVER_ASPECT : spineWidth,
-    flatThickness: Math.min(MAX_FLAT_THICKNESS, spineWidth),
+    flatThickness: Math.min(MAX_FLAT_THICKNESS, flatWidth),
     titleSize: fit.size,
     titleColumns: fit.columns,
   };

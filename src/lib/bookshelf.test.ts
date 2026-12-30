@@ -1309,12 +1309,30 @@ describe("spines", () => {
     expect(long.widthRatio).toBeLessThan(COVER_ASPECT);
   });
 
-  it("draws a spine photo at its own shape, kept in range, and never faces it out", () => {
+  it("draws a spine photo at its own shape, and never faces it out", () => {
     const photo = (spineAspect: number) =>
       bookShape({ id: "x", title: "Kindred", coverImagePath: "c.jpg", spineImagePath: "s.webp", spineAspect });
     expect(photo(0.14)).toMatchObject({ stance: "spine", widthRatio: 0.14 });
-    expect(photo(0.02).widthRatio).toBe(MIN_SPINE_ASPECT);
-    expect(photo(0.9).widthRatio).toBe(MAX_SPINE_ASPECT);
+    // A thin trade paperback's spine (issue #173): the book stands as thin as
+    // its photo, so the photo isn't stretched across a wider book and cut off
+    // at the top and bottom.
+    expect(photo(0.07).widthRatio).toBe(0.07);
+    // A thick one stands as wide as its photo.
+    expect(photo(0.6).widthRatio).toBe(0.6);
+    // Only a broken saved shape is held in range.
+    expect(photo(0.001).widthRatio).toBe(MIN_SPINE_ASPECT);
+    expect(photo(5).widthRatio).toBe(MAX_SPINE_ASPECT);
+  });
+
+  it("keeps a spine photo's shape when its book lies flat", () => {
+    const photo = (spineAspect: number) =>
+      bookShape({ id: "x", title: "Kindred", spineImagePath: "s.webp", spineAspect });
+    // The photo runs FLAT_LENGTH of the book's height, so the flat book is
+    // that share as thick as the photo is wide.
+    expect(photo(0.07).flatThickness / FLAT_LENGTH).toBeCloseTo(0.07);
+    expect(photo(0.2).flatThickness / FLAT_LENGTH).toBeCloseTo(0.2);
+    // A very thick one still fits three to a stack.
+    expect(3 * photo(0.9).flatThickness).toBeLessThan(1);
   });
 
   it("lays a flat book as thick as its spine, never so thick a stack won't fit", () => {
