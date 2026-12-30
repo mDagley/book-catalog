@@ -360,6 +360,7 @@ describe("deleteCopyData", () => {
 
 describe("a copy's edition (issue #166)", () => {
   const fields = { format: "HARDCOVER", publisher: "", publishYear: "", specialNotes: "" };
+  const noCover = { selectedCoverDataUrl: "", selectedCoverSource: undefined };
 
   it("saves the label tidied, keeps it when the form leaves it out, and clears it when emptied", async () => {
     const bookId = await createTestBook();
@@ -368,13 +369,13 @@ describe("a copy's edition (issue #166)", () => {
     const read = () => prisma.physicalCopy.findUniqueOrThrow({ where: { id: added.copyId } });
     expect((await read()).edition).toBe("Leather bound");
 
-    await updateCopyData(added.copyId, { ...fields });
+    await updateCopyData(added.copyId, { ...fields, ...noCover });
     expect((await read()).edition).toBe("Leather bound");
 
-    await updateCopyData(added.copyId, { ...fields, edition: "FairyLoot" });
+    await updateCopyData(added.copyId, { ...fields, ...noCover, edition: "FairyLoot" });
     expect((await read()).edition).toBe("FairyLoot");
 
-    await updateCopyData(added.copyId, { ...fields, edition: "   " });
+    await updateCopyData(added.copyId, { ...fields, ...noCover, edition: "   " });
     expect((await read()).edition).toBeNull();
   });
 });

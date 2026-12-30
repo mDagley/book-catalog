@@ -480,7 +480,7 @@ export interface ShelfCopy {
 // A spine on the shelf before its cover is known: whether it may show the
 // book's own cover (the one listings show), worked out only for the page
 // being drawn (see withShelfCovers).
-export type ShelfSlot<T extends ShelfBook> = T & { bookCover: boolean };
+export type ShelfSlot<T extends ShelfBook> = T & Pick<ShelfBook, "bookId" | "edition" | "copyLabel"> & { bookCover: boolean };
 
 const FORMAT_WORDS: Record<Format, string | null> = {
   HARDCOVER: "hardcover",
@@ -511,10 +511,11 @@ export function copyLabel(copy: Pick<ShelfCopy, "edition" | "format">, index: nu
 // format as it, an identical second copy; a copy of another edition shows
 // a spine drawn with its title until it gets its own photo, rather than
 // the other edition's.
-export function shelfSlots<T extends ShelfBook>(
-  books: readonly (T & { printCopies: readonly ShelfCopy[] })[],
+export function shelfSlots<B extends ShelfBook & { printCopies: readonly ShelfCopy[] }>(
+  books: readonly B[],
   format: ShelfFormat,
-): ShelfSlot<T>[] {
+): ShelfSlot<Omit<B, "printCopies">>[] {
+  type T = Omit<B, "printCopies">;
   const printFormat = PRINT_FORMATS[format];
   const perCopy = format === "any" || format === "print" || printFormat !== undefined;
   const slots: ShelfSlot<T>[] = [];
