@@ -237,7 +237,9 @@ export function ScanAddForm() {
           role="dialog"
           aria-modal="true"
           aria-label="Take a cover photo"
-          className="fixed inset-0 z-10 overflow-y-auto bg-background p-4"
+          // Above the phone tab bar (z-40) and the masthead dropdowns (z-50),
+          // so nothing outside the camera can be tapped while it's open.
+          className="fixed inset-0 z-[60] overflow-y-auto bg-background p-4"
         >
           <CoverCamera
             onCapture={(dataUrl) => {

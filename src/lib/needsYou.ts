@@ -9,7 +9,11 @@ import { NEEDS_RATING_PARAM } from "@/lib/readingTrackerFields";
 //
 // Missing covers has no count here: working it out means listing the cover
 // files on disk (see src/lib/coverReport.ts), too slow for every home page
-// load, so the list always links to it instead.
+// load, so the home page always links to it instead. Duplicates counts only
+// the catalog's saved duplicate groups; the duplicates page also matches TBR
+// books against the whole catalog (findTbrDuplicateGroups), too slow here
+// too, so when the catalog count is 0 the home page still links the page,
+// uncounted.
 export interface NeedsYouItem {
   key: string;
   label: string;
@@ -30,7 +34,7 @@ export async function getNeedsYou(): Promise<NeedsYouItem[]> {
       href: `/reading?status=${NEEDS_RATING_PARAM}`,
       count: needsRating,
     },
-    { key: "duplicates", label: "Possible duplicates", href: "/books/duplicates", count: duplicateGroups },
+    { key: "duplicates", label: "Duplicate books", href: "/books/duplicates", count: duplicateGroups },
     { key: "preorder-candidates", label: "Preorder candidates", href: "/preorders/candidates", count: candidates },
   ];
   return items.filter((item) => item.count > 0);
