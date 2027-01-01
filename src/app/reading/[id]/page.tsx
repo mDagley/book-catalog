@@ -41,6 +41,7 @@ import { QuoteForm } from "@/components/QuoteForm";
 import { addQuoteAction } from "@/lib/actions/quotes";
 import { isPhotoReadingEnabled } from "@/lib/photoUpload";
 import { listEntryQuotes } from "@/lib/quotes";
+import { ReadingQuickActions } from "@/components/ReadingQuickActions";
 
 export const dynamic = "force-dynamic";
 
@@ -53,10 +54,10 @@ export default async function ReadingEntryPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; quote?: string }>;
 }) {
   const { id } = await params;
-  const { saved } = await searchParams;
+  const { saved, quote: quoteParam } = await searchParams;
   const entry = await prisma.readingEntry.findUnique({
     where: { id },
     include: {
@@ -98,6 +99,19 @@ export default async function ReadingEntryPage({
           </span>
         )}
       </p>
+      {entry.status === "READ" && entry.rating === null && (
+        <p className="mb-2 text-sm text-foreground-muted">
+          No rating yet.{" "}
+          <a href="#details" className="text-link underline">
+            Rate it in Details
+          </a>
+        </p>
+      )}
+      {/* Update progress, Add a quote and Finished, one tap each (issue
+          #178), before the longer sections below. */}
+      <div className="mb-3">
+        <ReadingQuickActions entry={entry} inPage />
+      </div>
       <ReadingNav current={null} />
 
       <EntryTimerSection
@@ -159,7 +173,8 @@ export default async function ReadingEntryPage({
         ) : (
           <p className="text-sm text-foreground-muted">No quotes saved for this book yet.</p>
         )}
-        <details className="text-sm">
+        {/* Opened by the Add a quote buttons (?quote=1#add-quote). */}
+        <details id="add-quote" className="scroll-mt-4 text-sm" open={quoteParam === "1"}>
           <summary className="cursor-pointer font-medium text-link underline">Add a quote</summary>
           <div className="mt-2">
             <QuoteForm

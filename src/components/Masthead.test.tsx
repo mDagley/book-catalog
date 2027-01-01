@@ -11,11 +11,13 @@ describe("Masthead site menu", () => {
     mockPath = "/";
   });
 
-  it("shows the phone Menu button and the five desktop groups on owner pages", () => {
+  it("shows the five desktop groups and the Add dropdown on owner pages", () => {
     mockPath = "/books/new";
     const html = renderToStaticMarkup(<Masthead />);
     expect(html).toContain('aria-label="Site menu"');
-    expect(html).toContain("Menu");
+    // Phones get the bottom tab bar instead of a Menu button (issue #178).
+    expect(html).not.toContain(">Menu<");
+    expect(html).toMatch(/>\+<\/span>Add</);
     for (const label of ["Catalog", "To read", "Reading", "Bookshelf", "Tools"]) {
       expect(html).toContain(`>${label}<`);
     }

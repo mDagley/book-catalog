@@ -3,15 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { NAV_GROUPS, activeNavGroupId, activeNavHref, type NavGroup } from "@/lib/siteNav";
+import { NAV_GROUPS, QUICK_ADD_LINKS, activeNavGroupId, activeNavHref, type NavGroup } from "@/lib/siteNav";
 
-// The site-wide menu in the aqua masthead band (see Masthead.tsx and
-// src/lib/siteNav.ts for the groups).
-//
-// - Phones and tablets (below lg): one "Menu" button that opens a panel with
-//   every group, two short columns of links per group, sized for thumbs.
-// - Computers (lg and up): the five group names sit in the bar, each opening
-//   its own small dropdown.
+// The computer menu in the aqua masthead band (see Masthead.tsx and
+// src/lib/siteNav.ts for the groups): from lg up, the five group names sit
+// in the bar, each opening its own small dropdown, then an Add dropdown with
+// every add page (issue #178). Phones and tablets get the tab bar at the
+// bottom of the screen instead (BottomTabBar.tsx), whose More sheet holds
+// the same groups.
 //
 // Both are plain disclosure buttons (aria-expanded + aria-controls) over
 // lists of ordinary links, not an ARIA "menu" widget: links stay links for
@@ -20,8 +19,7 @@ import { NAV_GROUPS, activeNavGroupId, activeNavHref, type NavGroup } from "@/li
 // click outside the menu.
 export function SiteNav() {
   const pathname = usePathname() ?? "";
-  // Which panel is open: "phone" for the phone panel, a group id for one of
-  // the desktop dropdowns, or null.
+  // Which dropdown is open: a group id, "add", or null.
   const [open, setOpen] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -59,7 +57,8 @@ export function SiteNav() {
   }, [open]);
 
   const toggle = (key: string) => setOpen((current) => (current === key ? null : key));
-  const phonePanelId = `${baseId}-menu`;
+  const addPanelId = `${baseId}-add`;
+  const addGroup: NavGroup = { id: "add", label: "Add", links: QUICK_ADD_LINKS };
 
   return (
     <nav ref={navRef} aria-label="Site menu" className="flex items-center">
@@ -102,45 +101,30 @@ export function SiteNav() {
             </li>
           );
         })}
+        <li className="relative">
+          <button
+            ref={(el) => {
+              buttonRefs.current.add = el;
+            }}
+            type="button"
+            aria-expanded={open === "add"}
+            aria-controls={addPanelId}
+            onClick={() => toggle("add")}
+            className={`ml-1 inline-flex items-center gap-1 rounded-full border-2 border-accent-strong px-3 py-1 font-display text-sm font-semibold text-foreground-strong transition-colors focus:outline-none focus:ring-2 focus:ring-link ${
+              open === "add" ? "bg-surface shadow-sm" : "bg-accent hover:bg-surface"
+            }`}
+          >
+            <span aria-hidden="true">+</span>
+            Add
+          </button>
+          {open === "add" && (
+            <div id={addPanelId} className="paper-card absolute right-0 top-full z-50 mt-2 w-56 p-2">
+              <GroupLinks group={addGroup} currentHref={currentHref} onPick={() => setOpen(null)} />
+            </div>
+          )}
+        </li>
       </ul>
 
-      {/* Phones and tablets: one Menu button and a panel with every group. */}
-      <button
-        ref={(el) => {
-          buttonRefs.current.phone = el;
-        }}
-        type="button"
-        aria-expanded={open === "phone"}
-        aria-controls={phonePanelId}
-        onClick={() => toggle("phone")}
-        className="sticker sticker-paper sticker-button min-h-9 gap-1.5 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-link lg:hidden"
-      >
-        <MenuIcon open={open === "phone"} />
-        Menu
-      </button>
-      {open === "phone" && (
-        <div
-          id={phonePanelId}
-          className="paper-card absolute inset-x-0 top-full z-50 mt-3 max-h-[calc(100dvh-6rem)] overflow-y-auto p-3 lg:hidden"
-        >
-          <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-            {NAV_GROUPS.map((group) => (
-              <section key={group.id} aria-labelledby={`${phonePanelId}-${group.id}`}>
-                <h2
-                  id={`${phonePanelId}-${group.id}`}
-                  className="mb-1 px-2 font-hand text-lg leading-tight text-foreground-strong"
-                >
-                  {group.label}
-                </h2>
-                <GroupLinks group={group} currentHref={currentHref} onPick={() => setOpen(null)} columns />
-              </section>
-            ))}
-          </div>
-          <div className="mt-2 border-t border-dashed border-perforation pt-2">
-            <LogOut />
-          </div>
-        </div>
-      )}
     </nav>
   );
 }
@@ -148,7 +132,7 @@ export function SiteNav() {
 // onPick closes the panel as soon as a link is chosen. The pathname check
 // above isn't enough on its own: picking the page you're already on, or going
 // from /books?sort=createdAt to /books, leaves the pathname unchanged.
-function GroupLinks({
+export function GroupLinks({
   group,
   currentHref,
   onPick,
@@ -239,19 +223,6 @@ function Caret({ open }: { open: boolean }) {
       className={`h-3 w-3 text-accent-strong transition-transform ${open ? "rotate-180" : ""}`}
     >
       <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-// Three rounded lines, turning into an X while the panel is open.
-function MenuIcon({ open }: { open: boolean }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4 text-accent-strong">
-      {open ? (
-        <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      ) : (
-        <path d="M2.5 4h11M2.5 8h11M2.5 12h11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      )}
     </svg>
   );
 }

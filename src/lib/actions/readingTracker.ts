@@ -6,6 +6,7 @@ import {
   createReadingEntry,
   deleteReadingEntry,
   linkReadingEntry,
+  markReadingEntryFinished,
   unlinkReadingEntry,
   updateReadingEntry,
   type ReadingEntryInput,
@@ -66,6 +67,20 @@ export async function saveReadingEntry(
   if ("error" in result) return { error: result.error, values };
   revalidateReadingPages(id);
   redirect(`/reading/${id}?saved=${result.linked ? "reading-saved-linked" : "reading"}`);
+}
+
+// The Finished button (issue #178) on the entry's page, the home page's
+// Reading now strip and Currently Reading cards. Lands on the entry's page,
+// where an unrated book asks for its rating.
+export async function markReadingEntryFinishedAction(id: string, formData: FormData): Promise<void> {
+  const result = await markReadingEntryFinished(id, stringField(formData, "timeZone"));
+  if (result === "not-found") {
+    revalidateReadingPages();
+    redirect("/reading?saved=reading-not-found-finish");
+  }
+  revalidateReadingPages(id);
+  revalidatePath("/");
+  redirect(`/reading/${id}?saved=${result === "finished" ? "reading-finished" : "reading-already-read"}`);
 }
 
 export async function removeReadingEntry(id: string, _formData: FormData): Promise<void> {

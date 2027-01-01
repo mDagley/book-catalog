@@ -3,6 +3,8 @@ import type { Prisma, ReadingEntry, ReadingProgress } from "@prisma/client";
 import { prepareTags, tagFilterWhere, type TagFilter } from "@/lib/tags";
 import { isTitleMatch, titleMatchScore } from "@/lib/matching";
 import { parseDateOnly } from "@/lib/preorderFields";
+import { dayInZone, isTimeZone } from "@/lib/readingDays";
+import { defaultTimeZone } from "@/lib/readingTimer";
 import {
   isReadingRating,
   NEEDS_RATING_VIEW,
@@ -168,6 +170,40 @@ export async function updateReadingEntry(
     linked = result.count > 0;
   }
   return { id, linked };
+}
+
+// One tap "Finished" (issue #178): marks an entry Read, finished today in
+// the owner's time zone (the browser's, else the server default), without
+// the whole details form. A Read entry is left as it is, so pressing it
+// twice never moves the finished date. Its rating is kept; an entry with
+// none lands in the Needs rating queue, and its page asks for one.
+export async function markReadingEntryFinished(
+  id: string,
+  timeZone: string,
+  now: Date = new Date(),
+): Promise<"finished" | "already-read" | "not-found"> {
+  const zone = isTimeZone(timeZone.trim()) ? timeZone.trim() : defaultTimeZone();
+  const finishedOn = new Date(`${dayInZone(now, zone)}T00:00:00Z`);
+  const { count } = await prisma.readingEntry.updateMany({
+    where: { id, status: { not: "READ" } },
+    data: { status: "READ", finishedOn },
+  });
+  if (count > 0) return "finished";
+  const exists = await prisma.readingEntry.count({ where: { id } });
+  return exists > 0 ? "already-read" : "not-found";
+}
+
+// The books marked Currently Reading, most recently changed first, each
+// with the format updated last, for the home page's Reading now strip.
+export async function listCurrentlyReading(): Promise<ReadingEntryWithBook[]> {
+  return prisma.readingEntry.findMany({
+    where: { status: "READING" },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    include: {
+      book: { select: { id: true, title: true } },
+      progress: { orderBy: { updatedAt: "desc" }, take: 1 },
+    },
+  });
 }
 
 export async function deleteReadingEntry(id: string): Promise<boolean> {

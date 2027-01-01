@@ -7,7 +7,9 @@ import {
   deleteReadingEntry,
   findCatalogMatches,
   linkReadingEntry,
+  listCurrentlyReading,
   listReadingEntries,
+  markReadingEntryFinished,
   parseReadingEntryInput,
   unlinkReadingEntry,
   updateReadingEntry,
@@ -417,5 +419,51 @@ describe("linking a hand-added entry to its catalog book (#96)", () => {
     await catalogBook(`${PREFIX} Beach Days: A Novel`, "Ann Author");
     const match = await sureCatalogBook(`${PREFIX} Beach Days: A Novel`, "Ann Author");
     expect(match?.id).toBe(older);
+  });
+});
+
+describe("one-tap Finished (issue #178)", () => {
+  it("marks a book Read, finished today in the given time zone, keeping its rating", async () => {
+    const created = await createReadingEntry(input({ status: "READING", rating: "4" }));
+    if ("error" in created) throw new Error(created.error);
+    // 03:00 UTC on Jan 2 is still Jan 1 in Chicago.
+    const at = new Date("2027-01-02T03:00:00Z");
+    expect(await markReadingEntryFinished(created.id, "America/Chicago", at)).toBe("finished");
+    const entry = await prisma.readingEntry.findUniqueOrThrow({ where: { id: created.id } });
+    expect(entry.status).toBe("READ");
+    expect(entry.finishedOn?.toISOString().slice(0, 10)).toBe("2027-01-01");
+    expect(entry.rating).toBe(4);
+  });
+
+  it("replaces an older finished date from an earlier read", async () => {
+    const created = await createReadingEntry(input({ status: "READING", finishedOn: "2020-05-05" }));
+    if ("error" in created) throw new Error(created.error);
+    await markReadingEntryFinished(created.id, "UTC", new Date("2027-01-01T12:00:00Z"));
+    const entry = await prisma.readingEntry.findUniqueOrThrow({ where: { id: created.id } });
+    expect(entry.finishedOn?.toISOString().slice(0, 10)).toBe("2027-01-01");
+  });
+
+  it("leaves a book that is already Read alone", async () => {
+    const created = await createReadingEntry(input({ status: "READ", finishedOn: "2026-12-01" }));
+    if ("error" in created) throw new Error(created.error);
+    expect(await markReadingEntryFinished(created.id, "UTC")).toBe("already-read");
+    const entry = await prisma.readingEntry.findUniqueOrThrow({ where: { id: created.id } });
+    expect(entry.finishedOn?.toISOString().slice(0, 10)).toBe("2026-12-01");
+  });
+
+  it("falls back to the default zone for a bad time zone, and reports a missing entry", async () => {
+    const created = await createReadingEntry(input({ status: "TO_READ" }));
+    if ("error" in created) throw new Error(created.error);
+    expect(await markReadingEntryFinished(created.id, "Not/AZone")).toBe("finished");
+    expect(await markReadingEntryFinished("no-such-entry", "UTC")).toBe("not-found");
+  });
+
+  it("lists only Currently Reading books, with their latest progress", async () => {
+    const reading = await createReadingEntry(input({ title: `${PREFIX} Reading Now`, status: "READING" }));
+    const done = await createReadingEntry(input({ title: `${PREFIX} Done`, status: "READ" }));
+    if ("error" in reading || "error" in done) throw new Error("fixture");
+    const titles = (await listCurrentlyReading()).map((entry) => entry.title);
+    expect(titles).toContain(`${PREFIX} Reading Now`);
+    expect(titles).not.toContain(`${PREFIX} Done`);
   });
 });
