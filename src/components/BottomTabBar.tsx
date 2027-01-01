@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { GroupLinks, LogOut } from "@/components/SiteNav";
@@ -227,9 +227,20 @@ function TabLink({
       aria-current={current ? (pathname === href ? "page" : "true") : undefined}
       className={tabClass(current)}
     >
-      <IconPill current={current}>{icon}</IconPill>
+      <PendingPill current={current}>{icon}</PendingPill>
       {label}
     </Link>
+  );
+}
+
+// The tapped tab's icon pulses until its page starts to show (useLinkStatus
+// must sit inside the Link), so a tap always gets an answer at once.
+function PendingPill({ current, children }: { current: boolean; children: ReactNode }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span className={pending ? "animate-pulse" : undefined}>
+      <IconPill current={current || pending}>{children}</IconPill>
+    </span>
   );
 }
 
