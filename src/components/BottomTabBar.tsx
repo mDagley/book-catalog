@@ -99,7 +99,7 @@ export function BottomTabBar() {
                     href={link.href}
                     onClick={close}
                     aria-current={link.href === pathname ? "page" : undefined}
-                    className={`flex min-h-11 items-center rounded-xl px-2 text-sm leading-tight focus:outline-none focus:ring-2 focus:ring-link ${
+                    className={`flex min-h-11 items-center rounded-xl px-2 text-sm leading-tight focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-link ${
                       link.href === pathname
                         ? "bg-accent font-bold text-foreground-strong"
                         : "text-foreground hover:bg-accent-soft"
@@ -152,7 +152,7 @@ export function BottomTabBar() {
               aria-expanded={open === "add"}
               aria-controls={addPanelId}
               onClick={() => toggle("add")}
-              className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-bold text-foreground-strong focus:outline-none focus:ring-2 focus:ring-link"
+              className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-bold text-foreground-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-link"
             >
               <span
                 className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-accent-strong shadow-sm transition-transform ${
@@ -194,8 +194,11 @@ export function BottomTabBar() {
   );
 }
 
+// Focus rings show only for keyboard focus (focus-visible), drawn inside the
+// tab: the bar stays on screen across pages, so a tapped tab keeps focus,
+// and a plain focus ring stayed around it as a clipped box on phones.
 function tabClass(current: boolean): string {
-  return `flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl text-xs focus:outline-none focus:ring-2 focus:ring-link ${
+  return `flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-2xl text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-link ${
     current ? "font-bold text-foreground-strong" : "text-foreground-muted"
   }`;
 }

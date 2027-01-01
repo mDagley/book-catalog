@@ -153,7 +153,7 @@ export function GroupLinks({
               href={link.href}
               onClick={onPick}
               aria-current={isCurrent ? "page" : undefined}
-              className={`flex min-h-10 items-center rounded-xl px-2 text-sm leading-tight focus:outline-none focus:ring-2 focus:ring-link ${
+              className={`flex min-h-10 items-center rounded-xl px-2 text-sm leading-tight focus:outline-none focus-visible:ring-2 focus-visible:ring-link ${
                 isCurrent
                   ? "bg-accent font-bold text-foreground-strong"
                   : "text-foreground hover:bg-accent-soft"

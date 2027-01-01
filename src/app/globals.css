@@ -277,9 +277,26 @@
   height: calc(3.75rem + env(safe-area-inset-bottom));
 }
 
+/* Every page's <main> fills the column it sits in (layout.tsx), up to its
+   own max width. Pages center with mx-auto, and in the layout's flex column
+   auto margins make a page as wide as its widest content instead; on a
+   phone, a wide row (a chip row, the reading days table) then made the page
+   wider than the screen and the browser zoomed out, leaving the masthead
+   covering only part of the width. */
+.page-column > main {
+  width: 100%;
+  min-width: 0;
+}
+
 /* A row of chips that scrolls sideways on a phone instead of wrapping into a
    tall block of links (the reading tracker's views, issue #178). */
 .chip-row {
+  /* Its own width never counts toward the page's: without this, the chips'
+     full one-line width pushed its page wider than a phone screen, and the
+     phone browser zoomed the whole page out to fit (seen Jan 1 on the
+     reading tracker). */
+  contain: inline-size;
+  min-width: 0;
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
