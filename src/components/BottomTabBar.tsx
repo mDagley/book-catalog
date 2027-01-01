@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { GroupLinks, LogOut } from "@/components/SiteNav";
 import {
   NAV_GROUPS,
@@ -35,6 +35,7 @@ export function BottomTabBar() {
   const navRef = useRef<HTMLElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const baseId = useId();
 
   // Close after any navigation (see SiteNav for why this runs while
@@ -44,6 +45,14 @@ export function BottomTabBar() {
     setOpenedOn(pathname);
     setOpen(null);
   }
+
+  // The sheets come before the tab buttons in the page, so Tab from the
+  // button that opened one would skip its links: move focus to the sheet's
+  // first link instead. Escape still sends it back to the button.
+  useEffect(() => {
+    if (open === null) return;
+    sheetRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (open === null) return;
@@ -82,7 +91,7 @@ export function BottomTabBar() {
         className="tab-bar fixed inset-x-0 bottom-0 z-40 border-t border-dashed border-perforation bg-accent-soft/95 backdrop-blur-sm lg:hidden"
       >
         {open === "add" && (
-          <Sheet id={addPanelId} title="Add">
+          <Sheet ref={sheetRef} id={addPanelId} title="Add">
             <ul className="grid grid-cols-2 gap-x-2">
               {QUICK_ADD_LINKS.map((link) => (
                 <li key={link.href}>
@@ -104,7 +113,7 @@ export function BottomTabBar() {
           </Sheet>
         )}
         {open === "more" && (
-          <Sheet id={morePanelId} title="Everything">
+          <Sheet ref={sheetRef} id={morePanelId} title="Everything">
             <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
               {NAV_GROUPS.map((group) => (
                 <section key={group.id} aria-labelledby={`${morePanelId}-${group.id}`}>
@@ -229,9 +238,20 @@ function IconPill({ current, children }: { current: boolean; children: ReactNode
   );
 }
 
-function Sheet({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function Sheet({
+  ref,
+  id,
+  title,
+  children,
+}: {
+  ref: Ref<HTMLDivElement>;
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <div
+      ref={ref}
       id={id}
       className="paper-card absolute inset-x-2 bottom-full mb-2 max-h-[calc(100dvh-9rem)] overflow-y-auto p-3"
     >

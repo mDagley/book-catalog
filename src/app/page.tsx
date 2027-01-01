@@ -147,7 +147,7 @@ export default async function HomePage({
           <ul className="space-y-2">
             {readingNow.map((entry) => (
               <li key={entry.id}>
-                <TicketCard className="p-3">
+                <TicketCard as="div" className="p-3">
                   <p className="font-display font-bold leading-tight text-foreground-strong">
                     <Link href={`/reading/${entry.id}`} className="underline">
                       {entry.title}
@@ -174,9 +174,6 @@ export default async function HomePage({
           <h2 id="needs-you" className="mb-2 section-title font-display text-lg font-semibold text-foreground-strong">
             Needs you
           </h2>
-          {needsYou.length === 0 && (
-            <p className="mb-2 text-sm text-foreground-muted">Nothing is waiting on you right now.</p>
-          )}
           <ul className="flex flex-wrap gap-2">
             {needsYou.map((item) => (
               <li key={item.key}>
@@ -188,6 +185,19 @@ export default async function HomePage({
                 </Link>
               </li>
             ))}
+            {/* Lists with no count here, so each is always one tap away:
+                the duplicates page also finds TBR books you now own, and
+                missing covers need the cover files listed (see needsYou.ts). */}
+            {!needsYou.some((item) => item.key === "duplicates") && (
+              <li>
+                <Link
+                  href="/books/duplicates"
+                  className="sticker sticker-paper sticker-button min-h-9 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-link"
+                >
+                  Duplicates
+                </Link>
+              </li>
+            )}
             <li>
               <Link
                 href="/covers"

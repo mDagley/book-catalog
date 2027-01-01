@@ -106,8 +106,10 @@ export default function HelpPage() {
           Before a search, the home page shows the books marked Currently Reading under{" "}
           <strong>Reading now</strong>, each with <strong>Update progress</strong>,{" "}
           <strong>Add a quote</strong> and <strong>Finished</strong> buttons, and a{" "}
-          <strong>Needs you</strong> list: books to rate, possible duplicates and preorder candidates,
-          each with how many are waiting, and a link to Missing covers.
+          <strong>Needs you</strong> list: books to rate, duplicate catalog books and preorder
+          candidates, each with how many are waiting (a list with none waiting is left out), plus
+          links to the Duplicates page (when no catalog duplicates are counted, since it also checks
+          TBR books) and Missing covers, which have no count there.
         </p>
       </section>
 
