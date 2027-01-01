@@ -234,11 +234,12 @@ function TabLink({
 }
 
 // The tapped tab's icon pulses until its page starts to show (useLinkStatus
-// must sit inside the Link), so a tap always gets an answer at once.
+// must sit inside the Link), so a tap always gets an answer at once. With
+// reduced motion it is only filled in, without the pulse.
 function PendingPill({ current, children }: { current: boolean; children: ReactNode }) {
   const { pending } = useLinkStatus();
   return (
-    <span className={pending ? "animate-pulse" : undefined}>
+    <span className={pending ? "motion-safe:animate-pulse" : undefined}>
       <IconPill current={current || pending}>{children}</IconPill>
     </span>
   );
