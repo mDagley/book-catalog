@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getTbrGap, groupByGenre, groupByInitial } from "@/lib/tbrGap";
+import { parseTbrPage, sliceTbrPage } from "@/lib/tbrPages";
 import { listTagOptions, matchesTagFilter, parseTagFilterParam, formatThemes } from "@/lib/tags";
 import { TagFilterSelects } from "@/components/TagFilterSelects";
 import {
@@ -56,6 +57,8 @@ interface TbrPageView {
   byGenre: boolean;
   tag?: string;
   notTag?: string;
+  // The page of the list shown (issue #178 follow-up); 1 when left out.
+  page?: number;
 }
 
 function TbrViewFields({ view }: { view: TbrPageView }) {
@@ -68,14 +71,16 @@ function TbrViewFields({ view }: { view: TbrPageView }) {
       {view.byGenre && <input type="hidden" name="viewGroup" value="genre" />}
       {view.tag && <input type="hidden" name="viewTag" value={view.tag} />}
       {view.notTag && <input type="hidden" name="viewNotTag" value={view.notTag} />}
+      {view.page && view.page > 1 && <input type="hidden" name="page" value={view.page} />}
     </>
   );
 }
 
 // The /tbr URL for this view with a change applied, for the links that
-// switch a filter on or off.
+// switch a filter on or off. Changing a filter starts again from page 1, so
+// the page is kept only when the change names one.
 function tbrViewHref(view: TbrPageView, change: Partial<TbrPageView>): string {
-  const next = { ...view, ...change };
+  const next = { ...view, page: undefined, ...change };
   const params = new URLSearchParams();
   if (next.query) params.set("q", next.query);
   if (next.pendingOnly) params.set("pending", "1");
@@ -84,6 +89,7 @@ function tbrViewHref(view: TbrPageView, change: Partial<TbrPageView>): string {
   if (next.byGenre) params.set("group", "genre");
   if (next.tag) params.set("tag", next.tag);
   if (next.notTag) params.set("notTag", next.notTag);
+  if (next.page && next.page > 1) params.set("page", String(next.page));
   const search = params.toString();
   return search ? `/tbr?${search}` : "/tbr";
 }
@@ -285,6 +291,7 @@ export default async function TbrGapPage({
     group?: string;
     tag?: string;
     notTag?: string;
+    page?: string;
   }>;
 }) {
   const {
@@ -296,6 +303,7 @@ export default async function TbrGapPage({
     group,
     tag: tagParam,
     notTag: notTagParam,
+    page: pageParam,
   } = await searchParams;
   const shelfTagOptions = await listShelfTagOptions("tbr");
   const query = q?.trim() ?? "";
@@ -321,11 +329,41 @@ export default async function TbrGapPage({
       matchesShelfTagFilter(item, view),
   );
   const groups = view.byGenre ? groupByGenre(gap) : groupByInitial(gap);
+  // One page of the list at a time (issue #178 follow-up): the whole
+  // filtered list is grouped and counted, then cut to the page asked for.
+  const slice = sliceTbrPage(groups, parseTbrPage(pageParam));
+  view.page = slice.page;
+  const pageItems = slice.groups.flatMap((group) => group.items);
   // Genre headings can hold any text, so their anchors go by position.
   const groupAnchor = (letter: string, index: number) =>
     view.byGenre ? `genre-${index}` : anchorId(letter);
+  // A jump link goes to the page where its group starts.
+  const groupHref = (letter: string, index: number) => {
+    const onPage = slice.groupPages[index];
+    const anchor = `#${groupAnchor(letter, index)}`;
+    return onPage === slice.page ? anchor : `${tbrViewHref(view, { page: onPage })}${anchor}`;
+  };
+  const pageHref = (page: number) => tbrViewHref(view, { page });
+  const pager =
+    slice.pageCount > 1 ? (
+      <nav aria-label="TBR pages" className="my-4 flex flex-wrap items-center gap-3 text-sm">
+        {slice.page > 1 ? (
+          <Link href={pageHref(slice.page - 1)} className="sticker sticker-paper sticker-button min-h-9 px-3 text-sm">
+            Previous
+          </Link>
+        ) : null}
+        <span className="text-foreground-muted">
+          Page {slice.page} of {slice.pageCount}
+        </span>
+        {slice.page < slice.pageCount ? (
+          <Link href={pageHref(slice.page + 1)} className="sticker sticker-paper sticker-button min-h-9 px-3 text-sm">
+            Next
+          </Link>
+        ) : null}
+      </nav>
+    ) : null;
   const [openPreorders, tagOptions] = await Promise.all([
-    openPreordersByTbrItem(gap.map((item) => item.id)),
+    openPreordersByTbrItem(pageItems.map((item) => item.id)),
     listTagOptions("tbr"),
   ]);
   const viewMode = await getViewMode("tbr");
@@ -420,12 +458,21 @@ export default async function TbrGapPage({
           aria-label={view.byGenre ? "Jump to genre" : "Jump to letter"}
         >
           {groups.map((group, index) => (
-            <a key={group.letter} href={`#${groupAnchor(group.letter, index)}`} className="text-link underline">
+            <a key={group.letter} href={groupHref(group.letter, index)} className="text-link underline">
               {group.letter}
             </a>
           ))}
         </nav>
       )}
+
+      {gap.length > 0 && (
+        <p className="mb-2 text-sm text-foreground-muted">
+          {slice.pageCount > 1
+            ? `Showing ${slice.first}–${slice.last} of ${slice.total} books.`
+            : `${slice.total} book${slice.total === 1 ? "" : "s"}.`}
+        </p>
+      )}
+      {pager}
 
       {gap.length === 0 ? (
         <EmptyState>
@@ -438,13 +485,14 @@ export default async function TbrGapPage({
               : "Everything on your to-read shelf is already owned in some form."}
         </EmptyState>
       ) : (
-        groups.map((group, index) => (
+        slice.groups.map((group) => (
           <section key={group.letter} className="mb-4">
             <h2
-              id={groupAnchor(group.letter, index)}
+              id={groupAnchor(group.letter, group.index)}
               className="section-title mb-2 font-display text-lg font-semibold text-foreground-strong"
             >
               {group.letter}
+              {group.continued && <span className="text-sm font-normal text-foreground-muted"> (continued)</span>}
             </h2>
             {viewMode === "grid" ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4">
@@ -527,6 +575,7 @@ export default async function TbrGapPage({
           </section>
         ))
       )}
+      {pager}
     </main>
   );
 }

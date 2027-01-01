@@ -16,6 +16,10 @@ export interface TbrReturnView {
   viewGroup?: string;
   viewTag?: string;
   viewNotTag?: string;
+  // The page of the list the row was on (issue #178 follow-up), so saving
+  // a row returns to it. Sent as "page"; no row form has a field of that
+  // name.
+  page?: string;
 }
 
 export function tbrReturnUrl(input: TbrReturnView & { saved: string }): string {
@@ -32,6 +36,8 @@ export function tbrReturnUrl(input: TbrReturnView & { saved: string }): string {
   if (tag) params.set("tag", tag);
   const notTag = input.viewNotTag?.trim();
   if (notTag) params.set("notTag", notTag);
+  const page = Number(input.page);
+  if (Number.isInteger(page) && page > 1) params.set("page", String(page));
   params.set("saved", input.saved);
   return `/tbr?${params.toString()}`;
 }
@@ -50,5 +56,6 @@ export function tbrViewFromForm(formData: FormData): TbrReturnView {
     viewGroup: field("viewGroup"),
     viewTag: field("viewTag"),
     viewNotTag: field("viewNotTag"),
+    page: field("page"),
   };
 }

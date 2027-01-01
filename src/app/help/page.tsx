@@ -27,6 +27,7 @@ import {
   PROGRESS_UNITS_BY_FORMAT,
 } from "@/lib/formatProgressFields";
 import { SHORT_LIST_LIMIT } from "@/lib/curatedShelves";
+import { TBR_PAGE_SIZE } from "@/lib/tbrPages";
 import { SHELF_FIELD_HINTS } from "@/components/ShelfDetailsFields";
 
 export const metadata: Metadata = {
@@ -265,6 +266,13 @@ export default function HelpPage() {
           added to the catalog, or the owner takes it off with its <strong>Remove</strong> button. Books
           that came from the owner&apos;s Goodreads to-read shelf stay there too; the Goodreads sync
           ended in October 2026, when Goodreads retired its shelf feeds.
+        </p>
+        <p>
+          The TBR page shows {TBR_PAGE_SIZE} books at a time, with <strong>Previous</strong> and{" "}
+          <strong>Next</strong> links and a line such as &quot;Showing 51–100 of 800 books&quot;
+          (<code>?page=2</code> for the second page). Search, filters and grouping cover the whole
+          list; the letter or genre links jump to the page where that group starts. To find one book,
+          search for it rather than paging through.
         </p>
         <p>
           <strong>Release dates and Coming Soon.</strong> Each TBR book has a{" "}
