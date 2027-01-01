@@ -277,6 +277,26 @@
   height: calc(3.75rem + env(safe-area-inset-bottom));
 }
 
+/* The loading page's panda bobs gently while a page loads (loading.tsx);
+   still when the system asks for reduced motion. */
+@keyframes loading-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.loading-bob {
+  animation: loading-bob 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-bob {
+    animation: none;
+  }
+}
+
 /* Every page's <main> fills the column it sits in (layout.tsx), up to its
    own max width. Pages center with mx-auto, and in the layout's flex column
    auto margins make a page as wide as its widest content instead; on a
