@@ -28,11 +28,13 @@ import { showsOwnerMenu } from "@/lib/siteNav";
 // otherwise be sent to the login page by both.
 //
 // Since 2026-12-28 the bar also carries the site menu (SiteNav, groups in
-// src/lib/siteNav.ts): a Menu button on phones and tablets, five group
-// dropdowns on computers. It is left off the public shelf (same reason as
-// Help) and the login page (every link would bounce back to it). The Help
-// sticker stays beside it (from sm up; on narrower phones Help sits in the
-// menu's Tools group), so the how-to page is always one step away.
+// src/lib/siteNav.ts): on computers, five group dropdowns and an Add
+// dropdown. Since issue #178, phones and tablets get the tab bar at the
+// bottom of the screen instead (BottomTabBar), so the masthead there holds
+// just the wordmark and Help. The menu is left off the public shelf (same
+// reason as Help) and the login page (every link would bounce back to it).
+// The Help sticker stays beside it on every screen size, so the how-to page
+// is always one step away.
 export function Masthead() {
   const pathname = usePathname() ?? "";
   const onPublicShelf = pathname === "/shelf" || pathname.startsWith("/shelf/");
@@ -65,13 +67,7 @@ export function Masthead() {
           {!onPublicShelf && (
             <Link
               href="/help"
-              // On the narrowest phones (below sm) the wordmark, Menu and Help
-              // don't fit on one line, so Help moves into the menu's Tools
-              // group there. The link stays in the page's markup either way,
-              // so an agent reading the page still finds it at once.
-              className={`sticker sticker-paper sticker-button min-h-9 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-link ${
-                withMenu ? "hidden sm:inline-flex" : ""
-              }`}
+              className="sticker sticker-paper sticker-button min-h-9 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-link"
             >
               Help
             </Link>

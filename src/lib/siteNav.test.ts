@@ -1,7 +1,14 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { NAV_GROUPS, activeNavGroupId, activeNavHref, showsOwnerMenu } from "@/lib/siteNav";
+import {
+  NAV_GROUPS,
+  QUICK_ADD_LINKS,
+  activeNavGroupId,
+  activeNavHref,
+  activeTabId,
+  showsOwnerMenu,
+} from "@/lib/siteNav";
 
 const allHrefs = NAV_GROUPS.flatMap((group) => group.links.map((link) => link.href));
 
@@ -81,5 +88,59 @@ describe("showsOwnerMenu", () => {
     expect(showsOwnerMenu("/")).toBe(true);
     expect(showsOwnerMenu("/shelfish")).toBe(true);
     expect(showsOwnerMenu("/bookshelf")).toBe(true);
+  });
+});
+
+describe("quick-add links (issue #178)", () => {
+  it("only lists add pages that exist and are also in their menu group", () => {
+    const appDir = path.resolve(__dirname, "../app");
+    for (const link of QUICK_ADD_LINKS) {
+      expect(fs.existsSync(path.join(appDir, link.href, "page.tsx")), `${link.href} has no page`).toBe(true);
+    }
+    const menuHrefs = new Set(allHrefs);
+    // The preorder form is reached from /preorders, so it's the one add page
+    // that isn't also a menu link.
+    expect(QUICK_ADD_LINKS.filter((link) => !menuHrefs.has(link.href)).map((link) => link.href)).toEqual([
+      "/preorders/new",
+    ]);
+  });
+
+  it("has the common adds", () => {
+    expect(QUICK_ADD_LINKS.map((link) => link.label)).toEqual([
+      "Add a book",
+      "Scan a barcode",
+      "Shelf scan",
+      "Add to TBR",
+      "Add to tracker",
+      "Add a preorder",
+    ]);
+  });
+});
+
+describe("activeTabId (issue #178)", () => {
+  it("lights the tab for the section you're in", () => {
+    expect(activeTabId("/")).toBe("home");
+    expect(activeTabId("/books")).toBe("home");
+    expect(activeTabId("/books/abc123/edit")).toBe("home");
+    expect(activeTabId("/reading")).toBe("reading");
+    expect(activeTabId("/reading/quotes/q1")).toBe("reading");
+    expect(activeTabId("/tbr")).toBe("to-read");
+    expect(activeTabId("/preorders/history")).toBe("to-read");
+  });
+
+  it("lights Add on the add pages", () => {
+    expect(activeTabId("/books/new")).toBe("add");
+    expect(activeTabId("/reading/new")).toBe("add");
+    expect(activeTabId("/preorders/new")).toBe("add");
+  });
+
+  it("lights More for Bookshelf and Tools pages", () => {
+    expect(activeTabId("/bookshelf")).toBe("more");
+    expect(activeTabId("/covers/backfill")).toBe("more");
+    expect(activeTabId("/help")).toBe("more");
+  });
+
+  it("lights nothing off the menu", () => {
+    expect(activeTabId("/login")).toBeNull();
   });
 });

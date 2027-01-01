@@ -118,3 +118,38 @@ export function showsOwnerMenu(pathname: string): boolean {
   if (pathname === "/shelf" || pathname.startsWith("/shelf/")) return false;
   return true;
 }
+
+// The quick-add list (issue #178): every "add" page in one place, behind the
+// phone tab bar's Add button and the computer bar's Add dropdown, so adding
+// anything is two taps from any page. Each page is also in its group above.
+export const QUICK_ADD_LINKS: readonly NavLink[] = [
+  { href: "/books/new", label: "Add a book" },
+  { href: "/books/scan", label: "Scan a barcode" },
+  { href: "/books/shelf-scan", label: "Shelf scan" },
+  { href: "/tbr/new", label: "Add to TBR" },
+  { href: "/reading/new", label: "Add to tracker" },
+  { href: "/preorders/new", label: "Add a preorder" },
+];
+
+// The phone tab bar (issue #178). Home, Reading and To read are the three
+// places she moves between most; Add opens the quick-add sheet and More
+// opens every menu group. Each tab lights up for the menu groups it stands
+// for, so a page deep in a group (a book's page, a quote) still shows where
+// you are. Bookshelf and Tools pages light up More.
+export type TabId = "home" | "reading" | "add" | "to-read" | "more";
+
+const TAB_FOR_GROUP: Record<string, TabId> = {
+  catalog: "home",
+  reading: "reading",
+  "to-read": "to-read",
+  bookshelf: "more",
+  tools: "more",
+};
+
+export function activeTabId(pathname: string): TabId | null {
+  // The add pages live in their groups, but the Add tab is where you went
+  // to reach them.
+  if (QUICK_ADD_LINKS.some((link) => link.href === pathname)) return "add";
+  const group = activeNavGroupId(pathname);
+  return group === null ? null : (TAB_FOR_GROUP[group] ?? null);
+}

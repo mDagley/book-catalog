@@ -20,6 +20,11 @@ import { CoverGridCard } from "@/components/CoverGridCard";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/Kawaii";
 import { LogOut } from "@/components/SiteNav";
+import { TicketCard } from "@/components/ui/TicketCard";
+import { ProgressLine } from "@/components/ProgressBar";
+import { ReadingQuickActions } from "@/components/ReadingQuickActions";
+import { listCurrentlyReading } from "@/lib/readingTracker";
+import { getNeedsYou } from "@/lib/needsYou";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +95,14 @@ export default async function HomePage({
   const hasActiveFilterChrome = Boolean(
     types || format || status || genre || theme || shelfTag || notShelfTag,
   );
-  const tagOptions = await listTagOptions("catalog");
+  const [tagOptions, readingNow, needsYou] = await Promise.all([
+    listTagOptions("catalog"),
+    // The Reading now strip and Needs you list (issue #178) sit above the
+    // recently added books on a plain visit. During a search they step
+    // aside, so the results come straight after the search box.
+    hasActiveSearch ? Promise.resolve([]) : listCurrentlyReading(),
+    hasActiveSearch ? Promise.resolve(null) : getNeedsYou(),
+  ]);
 
   return (
     <main className={`mx-auto w-full min-w-0 p-4 ${viewMode === "grid" ? "max-w-6xl" : "max-w-2xl"}`}>
@@ -122,45 +134,73 @@ export default async function HomePage({
         <Button type="submit">Search</Button>
       </form>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <div className="flex flex-wrap gap-4">
-          <Link href="/books/new" className="text-link underline">
-            Add a book
-          </Link>
-          <Link href="/books" className="text-link underline">
-            Manage all books
-          </Link>
-          <Link href="/tbr" className="text-link underline">
-            TBR: not yet owned
-          </Link>
-          <Link href="/preorders" className="text-link underline">
-            Preorders
-          </Link>
-          <Link href="/tbr/coming-soon" className="text-link underline">
-            Coming soon
-          </Link>
-          <Link href="/reading" className="text-link underline">
-            Reading tracker
-          </Link>
-          <Link href="/series" className="text-link underline">
-            Series
-          </Link>
-          <Link href="/bookshelf" className="text-link underline">
-            Bookshelf
-          </Link>
-          <Link href="/up-next" className="text-link underline">
-            Up next
-          </Link>
-          <Link href="/seasonal" className="text-link underline">
-            Seasonal shelves
-          </Link>
-          <Link href="/stats" className="text-link underline">
-            Library stats
-          </Link>
-          <Link href="/export" className="text-link underline">
-            Download lists
-          </Link>
-        </div>
+      {readingNow.length > 0 && (
+        <section aria-labelledby="reading-now" className="mb-6">
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="reading-now" className="section-title font-display text-lg font-semibold text-foreground-strong">
+              Reading now
+            </h2>
+            <Link href="/reading?status=reading" className="text-sm text-link underline">
+              Reading tracker
+            </Link>
+          </div>
+          <ul className="space-y-2">
+            {readingNow.map((entry) => (
+              <li key={entry.id}>
+                <TicketCard className="p-3">
+                  <p className="font-display font-bold leading-tight text-foreground-strong">
+                    <Link href={`/reading/${entry.id}`} className="underline">
+                      {entry.title}
+                    </Link>
+                  </p>
+                  {entry.author && <p className="text-sm text-foreground-muted">{entry.author}</p>}
+                  {entry.progress?.[0] && (
+                    <div className="my-1">
+                      <ProgressLine progress={entry.progress[0]} />
+                    </div>
+                  )}
+                  <div className="mt-2">
+                    <ReadingQuickActions entry={entry} />
+                  </div>
+                </TicketCard>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {needsYou && (
+        <section aria-labelledby="needs-you" className="mb-6">
+          <h2 id="needs-you" className="mb-2 section-title font-display text-lg font-semibold text-foreground-strong">
+            Needs you
+          </h2>
+          {needsYou.length === 0 && (
+            <p className="mb-2 text-sm text-foreground-muted">Nothing is waiting on you right now.</p>
+          )}
+          <ul className="flex flex-wrap gap-2">
+            {needsYou.map((item) => (
+              <li key={item.key}>
+                <Link
+                  href={item.href}
+                  className="sticker sticker-butter sticker-button min-h-9 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-link"
+                >
+                  {item.label}: {item.count}
+                </Link>
+              </li>
+            ))}
+            <li>
+              <Link
+                href="/covers"
+                className="sticker sticker-paper sticker-button min-h-9 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-link"
+              >
+                Missing covers
+              </Link>
+            </li>
+          </ul>
+        </section>
+      )}
+
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2 text-sm">
         <div className="flex flex-wrap items-center gap-4">
           <form action={setViewMode.bind(null, "home", viewMode === "grid" ? "list" : "grid")}>
             <button type="submit" className="text-link underline">

@@ -90,6 +90,27 @@ export default function HelpPage() {
         </p>
       </div>
 
+      <section className={sectionClass} aria-labelledby="getting-around">
+        <h2 id="getting-around" className={h2Class}>
+          Getting around
+        </h2>
+        <p>
+          On a computer, the aqua bar at the top of every page has five menus (Catalog, To read,
+          Reading, Bookshelf, Tools) and an <strong>+ Add</strong> menu with every page that adds
+          something. On a phone or tablet, a tab bar at the bottom of the screen has{" "}
+          <strong>Home</strong>, <strong>Reading</strong>, <strong>Add</strong>,{" "}
+          <strong>To read</strong> and <strong>More</strong>; More opens every menu page and Log out.
+          Both hold the same pages as ordinary links.
+        </p>
+        <p>
+          Before a search, the home page shows the books marked Currently Reading under{" "}
+          <strong>Reading now</strong>, each with <strong>Update progress</strong>,{" "}
+          <strong>Add a quote</strong> and <strong>Finished</strong> buttons, and a{" "}
+          <strong>Needs you</strong> list: books to rate, possible duplicates and preorder candidates,
+          each with how many are waiting, and a link to Missing covers.
+        </p>
+      </section>
+
       <section className={sectionClass} aria-labelledby="before-you-add">
         <h2 id="before-you-add" className={h2Class}>
           Before you add a book, check whether it is already here
@@ -448,6 +469,14 @@ export default function HelpPage() {
           It also has a <strong>Needs rating</strong> view (<code>?status=needs_rating</code>): only
           books marked Read that have no rating yet, newest finished first. Rating one takes it off
           that list.
+        </p>
+        <p>
+          An entry&apos;s page, and each Currently Reading book on <code>/reading</code> and the home
+          page, has three quick buttons: <strong>Update progress</strong> (jumps to the progress
+          form), <strong>Add a quote</strong> (opens the quote form) and <strong>Finished</strong>.
+          Finished marks the book Read with today&apos;s date as Finished on, in one press, without
+          the details form; the rating stays as it was, so an unrated book then shows under Needs
+          rating. Finished isn&apos;t shown on a book that is already Read.
         </p>
         <FieldList
           fields={[

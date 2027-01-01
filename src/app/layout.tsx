@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Nunito, Patrick_Hand, Quicksand } from "next/font/google";
 import { Masthead } from "@/components/Masthead";
+import { BottomTabBar } from "@/components/BottomTabBar";
 import { FallingPetals, StationeryFooter } from "@/components/Kawaii";
 import "./globals.css";
 
@@ -28,6 +29,17 @@ export const metadata: Metadata = {
   description: "A personal library catalog for physical books, ebooks, and audiobooks.",
 };
 
+// viewportFit "cover" lets the phone tab bar (BottomTabBar) sit flush with
+// the bottom of the screen and pad itself for the home indicator with
+// env(safe-area-inset-bottom). The theme color tints the phone browser's own
+// bar the masthead's aqua wash.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#e3f4f2",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -43,6 +55,7 @@ export default function RootLayout({
         <Masthead />
         <div className="flex flex-1 flex-col">{children}</div>
         <StationeryFooter />
+        <BottomTabBar />
       </body>
     </html>
   );

@@ -5,6 +5,7 @@ import { formatDateOnly } from "@/lib/preorderFields";
 import type { ReadingEntryWithBook } from "@/lib/readingTracker";
 import { ProgressLine } from "@/components/ProgressBar";
 import { statusShowsProgress } from "@/lib/formatProgressFields";
+import { ReadingQuickActions } from "@/components/ReadingQuickActions";
 import {
   formatReadingRating,
   NEEDS_RATING_LABEL,
@@ -76,15 +77,21 @@ export function ReadingNav({
     { key: "quotes", href: "/reading/quotes", label: "Quotes" },
     { key: "stats", href: "/reading/stats", label: "Diversity stats" },
   ];
+  // One row of chips (issue #178): on a phone it scrolls sideways rather
+  // than wrapping into a tall block of links above the list.
   return (
-    <nav aria-label="Reading tracker views" className="mb-4 flex flex-wrap items-center gap-4 text-sm">
+    <nav aria-label="Reading tracker views" className="chip-row mb-4 text-sm">
       {links.map((link) =>
         link.key === current ? (
-          <span key={link.key} aria-current="page" className="sticker sticker-aqua text-sm">
+          <span key={link.key} aria-current="page" className="sticker sticker-aqua shrink-0 px-3 text-sm leading-8">
             {link.label}
           </span>
         ) : (
-          <Link key={link.key} href={link.href} className="text-link underline">
+          <Link
+            key={link.key}
+            href={link.href}
+            className="sticker sticker-paper sticker-button shrink-0 px-3 text-sm leading-8 focus:outline-none focus:ring-2 focus:ring-link"
+          >
             {link.label}
           </Link>
         ),
@@ -136,6 +143,12 @@ export function ReadingEntryCard({ entry }: { entry: ReadingEntryWithBook }) {
         </p>
       )}
       {entry.notes && <p className="text-sm text-foreground-muted">{entry.notes}</p>}
+      {/* One-tap reading actions on books being read (issue #178). */}
+      {entry.status === "READING" && (
+        <div className="mt-2">
+          <ReadingQuickActions entry={entry} />
+        </div>
+      )}
     </TicketCard>
   );
 }

@@ -29,7 +29,7 @@ function browserTimeZone(): string {
 // The browser's time zone, sent with the form so a session counts for the
 // owner's own day. Filled in after the page loads; left blank, the server
 // uses its default.
-function TimeZoneInput() {
+export function TimeZoneInput() {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.value = browserTimeZone();

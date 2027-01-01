@@ -266,6 +266,31 @@
   transform: translateY(0);
 }
 
+/* ---------- Phone tab bar (issue #178, BottomTabBar.tsx) ----------
+   The bar is 3.75rem tall plus the phone's home-indicator inset, and the
+   spacer in the page flow under the footer matches it, so the bar never
+   covers the end of a page. */
+.tab-bar {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tab-bar-spacer {
+  height: calc(3.75rem + env(safe-area-inset-bottom));
+}
+
+/* A row of chips that scrolls sideways on a phone instead of wrapping into a
+   tall block of links (the reading tracker's views, issue #178). */
+.chip-row {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 0.25rem;
+}
+.chip-row::-webkit-scrollbar {
+  display: none;
+}
+
 /* ---------- The decoratable bookshelf (/bookshelf, issue #107) ----------
    Books stand face out on rows of shelves, with decor pieces between
    them. The rows are one wrapping flex line of equal-height slots, and the
