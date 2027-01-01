@@ -49,3 +49,20 @@ describe("tbrReturnUrl with hand-set tag filters (issue #116)", () => {
     );
   });
 });
+
+describe("tbrReturnUrl with pages (issue #178 follow-up)", () => {
+  it("returns to the page the row was on, and drops page 1 or a bad page", () => {
+    expect(tbrReturnUrl({ q: "Dune", page: "3", saved: "tbr-priority" })).toBe(
+      "/tbr?q=Dune&page=3&saved=tbr-priority",
+    );
+    for (const page of ["1", "0", "x", ""]) {
+      expect(tbrReturnUrl({ page, saved: "tbr-priority" })).toBe("/tbr?saved=tbr-priority");
+    }
+  });
+
+  it("reads the page back from a row's form", () => {
+    const form = new FormData();
+    form.set("page", "2");
+    expect(tbrViewFromForm(form).page).toBe("2");
+  });
+});
