@@ -53,7 +53,7 @@ export default function RootLayout({
       <body className="relative isolate min-h-full flex flex-col bg-background font-sans text-foreground">
         <FallingPetals />
         <Masthead />
-        <div className="flex flex-1 flex-col">{children}</div>
+        <div className="page-column flex flex-1 flex-col">{children}</div>
         <StationeryFooter />
         <BottomTabBar />
       </body>
