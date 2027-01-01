@@ -34,7 +34,7 @@ export async function getNeedsYou(): Promise<NeedsYouItem[]> {
       href: `/reading?status=${NEEDS_RATING_PARAM}`,
       count: needsRating,
     },
-    { key: "duplicates", label: "Duplicate books", href: "/books/duplicates", count: duplicateGroups },
+    { key: "duplicates", label: "Duplicate groups", href: "/books/duplicates", count: duplicateGroups },
     { key: "preorder-candidates", label: "Preorder candidates", href: "/preorders/candidates", count: candidates },
   ];
   return items.filter((item) => item.count > 0);
